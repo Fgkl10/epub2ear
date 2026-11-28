@@ -341,11 +341,30 @@ sequenceDiagram
         U->>UI: pick another engine
         UI->>API: PUT {backend}
         API->>S: set_tts(): 400 unknown, 409 while a conversion is queued or running
-        S->>B: create(name), the old backend's unload()
+        S->>B: unavailable(name): Azure without its key → 400 with the reason (D-048)
+        S->>B: create(name), voices(): Azure fetches its voice list, a rejected key → 400
+        S->>B: the old backend's unload()
         S->>B: save_setting(settings.json)
         UI->>UI: loadInfo(): voices, labels and the zh box follow the new engine
     end
 ```
+
+### 6a. One sentence with Azure AI Speech (D-048)
+
+```mermaid
+flowchart TD
+    A["CachedSynth(text)"] -- "cached .npy" --> Z(["audio, nothing sent"])
+    A -- miss --> B["AzureBackend.synth()<br/>SSML: voice, prosody rate from speed"]
+    B --> C["POST https://&lt;region&gt;.tts.speech.microsoft.com/cognitiveservices/v1<br/>key in a header, raw-24khz-16bit-mono-pcm"]
+    C -- 200 --> D["int16 → float32 at 24 kHz"] --> E(["saved to the cache, stitched by build.py"])
+    C -- "429 / 5xx / network" --> F{"try 5 of 5?"}
+    F -- no --> G["wait Retry-After, else 1, 2, 4 s"] --> C
+    F -- yes --> X(["AzureError: the job fails, the cache keeps what was made"])
+    C -- "401 / 403" --> Y(["AzureError: key rejected for the region"])
+```
+
+The voice list comes from `GET /cognitiveservices/voices/list` once and is kept for 7 days in
+`cache/azure-voices-<region>.json`. When a refetch fails, the saved list is used.
 
 ## 7. Voice names (D-046)
 

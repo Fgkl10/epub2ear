@@ -1,7 +1,7 @@
 """The TTS backend interface (D-045): text + voice -> audio, the voices on offer, the languages they speak.
 
-Kokoro (kokoro.py) is the only backend. The rest of the app goes through this interface, so another engine can be
-added later as one more entry in BACKENDS. Nothing heavy is imported here: listing voices never loads a model (CI has
+The backends are Kokoro (kokoro.py, local) and Azure AI Speech (azure.py, cloud, D-048). The rest of the app goes
+through this interface, so another engine is one more entry in BACKENDS. Nothing heavy is imported here: listing voices never loads a model (CI has
 no torch), and a backend loads its model on the first synth().
 """
 from __future__ import annotations
@@ -93,9 +93,28 @@ def _kokoro() -> Backend:
     return KokoroBackend()
 
 
+def _azure() -> Backend:
+    from .azure import AzureBackend
+
+    return AzureBackend()
+
+
+def _azure_unavailable() -> str | None:
+    from .azure import unavailable
+
+    return unavailable()
+
+
 # name -> factory. Creating a backend is cheap: its model loads on the first synth().
-BACKENDS: dict[str, Callable[[], Backend]] = {"kokoro": _kokoro}
-NAMES = {"kokoro": "Kokoro-82M"}  # shown in the page's dropdown
+BACKENDS: dict[str, Callable[[], Backend]] = {"kokoro": _kokoro, "azure": _azure}
+NAMES = {"kokoro": "Kokoro-82M", "azure": "Azure AI Speech"}  # shown in the page's dropdown
+# name -> why it can't be used now (None: it can). A backend not listed here is always usable.
+UNAVAILABLE: dict[str, Callable[[], str | None]] = {"azure": _azure_unavailable}
+
+
+def unavailable(name: str) -> str | None:
+    check = UNAVAILABLE.get(name)
+    return check() if check else None
 
 
 def check_name(name: str) -> None:
@@ -111,13 +130,17 @@ def create(name: str) -> Backend:
 def chosen(root: Path, cli: str | None = None) -> tuple[str, str | None]:
     """The backend to use, and what fixed it: --tts on the command line, then EBOOK_AUDIO_TTS, then the choice saved
     from the page (<data>/settings.json), then Kokoro. The second value is "--tts" / "EBOOK_AUDIO_TTS" when one of
-    those set it (the page can't change it then), else None. An unknown name raises ValueError."""
+    those set it (the page can't change it then), else None. An unknown name, or one that can't be used (Azure
+    without its key), raises ValueError; a saved one of those falls back to Kokoro."""
     for name, source in ((cli, "--tts"), (os.environ.get(ENV), ENV)):
         if name:
             check_name(name)
+            reason = unavailable(name)
+            if reason:
+                raise ValueError(reason)
             return name, source
     saved = read_settings(root).get("tts")
-    return (saved if saved in BACKENDS else DEFAULT_BACKEND), None
+    return (saved if saved in BACKENDS and not unavailable(saved) else DEFAULT_BACKEND), None
 
 
 _settings_lock = threading.Lock()

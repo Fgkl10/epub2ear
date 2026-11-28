@@ -1,6 +1,6 @@
 {
   "app.name": "Ebook Audio",
-  "app.tagline": "Convert ebooks to audiobooks with Kokoro TTS. Phone app connects to:",
+  "app.tagline": "Convert ebooks to audiobooks with local Kokoro or Azure TTS. Phone app connects to:",
   "app.unpaired": "This device isn't paired: scan the QR code shown on the PC's page.",
   "app.not_paired": "not paired",
   "lang.label": "Language",
@@ -39,6 +39,8 @@
   "tts.summary": "Speech engine",
   "tts.label": "Engine",
   "tts.fixed": "Set with {by} when the server started.",
+  "tts.not_set_up": "{name} (not set up)",
+  "tts.cloud": "Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server.",
   "zh.summary": "Better Chinese voices (Kokoro v1.1-zh)",
   "zh.about": "An optional second model with about 100 Mandarin voices that sound clearly better than the 8 built-in ones. It is a ~330 MB download and uses more GPU memory. English voices stay as they are.",
   "zh.install": "Install",

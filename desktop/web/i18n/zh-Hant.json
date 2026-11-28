@@ -1,6 +1,6 @@
 {
   "app.name": "電子書聽書",
-  "app.tagline": "使用 Kokoro TTS 將電子書轉換為有聲書。手機應用程式連線位址：",
+  "app.tagline": "使用本機 Kokoro 或 Azure TTS 將電子書轉換為有聲書。手機應用程式連線位址：",
   "app.unpaired": "這部裝置尚未配對：請掃描電腦頁面上顯示的 QR 碼。",
   "app.not_paired": "未配對",
   "lang.label": "語言",
@@ -39,6 +39,8 @@
   "tts.summary": "語音引擎",
   "tts.label": "引擎",
   "tts.fixed": "已在啟動伺服器時用 {by} 設定。",
+  "tts.not_set_up": "{name}（未設定）",
+  "tts.cloud": "Azure AI 語音會把書的文字傳送到 Microsoft Azure，並按字元計費。請在啟動伺服器前設定 AZURE_SPEECH_KEY 和 AZURE_SPEECH_REGION。",
   "zh.summary": "更好的中文語音（Kokoro v1.1-zh）",
   "zh.about": "可選的第二個模型，約有 100 個國語語音，聽起來明顯比內建的 8 個更好。需下載約 330 MB，並佔用更多顯示記憶體。英文語音維持不變。",
   "zh.install": "安裝",

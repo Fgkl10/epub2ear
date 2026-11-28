@@ -73,6 +73,7 @@ keyword, then read only that entry.
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
+| D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
 
 ---
 
@@ -615,7 +616,8 @@ setting to pick one, without adding other engines yet.
 - `tts/backend.py` defines `Backend`: `languages()`, `voices(lang)` (as `Voice` records: id, language, gender, accent,
   name, number, traits), `default_voice(lang)`, `synth(text, voice, speed) → float32 mono`, `sample_rate`, `unload()`
   and `cache_key(voice, speed, text)`, plus helpers (`voice_ids`, `voice_language`, `voice_for`). `BACKENDS` maps a
-  name to a lazy constructor, so importing it loads no model. Only `kokoro` is registered.
+  name to a lazy constructor, so importing it loads no model. Only `kokoro` was registered at first (`azure` since
+  D-048).
 - `tts/kokoro.py` is `KokoroBackend`. Its `cache_key` stays `voice|speed|text`, so sentences cached before this
   change still resume (checked on a real pre-change cache: 32 of 32 files match). Other backends' keys are prefixed
   with their id. Voice sample files keep their names for Kokoro and are prefixed with the backend id otherwise.
@@ -630,8 +632,8 @@ setting to pick one, without adding other engines yet.
 **Why:** One seam for engines, no shared mutable voice state, and an unchanged cache and sample layout.
 **Consequences:**
 - `SUPPORTED_LANGUAGES` stays in `core`; a backend may offer a subset.
-- Tests use a fake second backend (`OtherTTS`); none ships.
-- The page's subtitle still says "Kokoro TTS".
+- Tests use a fake second backend (`OtherTTS`). Azure ships since D-048.
+- The page's subtitle said "Kokoro TTS" until D-048.
 
 ## D-046 Voice names from measured pitch and pace
 Status: Accepted · Milestone: M8 (TTS backends, voice names)
@@ -672,3 +674,44 @@ down; loading the model at server start was offered as an option and not taken u
 - The phone keeps the samples it played (android A-023).
 **Why:** A visible reason for the wait, and the user decides what stays on disk.
 **Consequences:** Deleting makes the next ▶ of each voice wait again.
+
+## D-048 Azure AI Speech as a second, opt-in backend
+Status: Accepted · Milestone: M9 (Azure TTS) · Amends D-001, D-045
+**Context:** The user asked for Azure support. D-001 chose local TTS for cost and privacy, so a cloud engine has to be
+something the user picks, not a replacement. The user chose Azure AI Speech (not Azure OpenAI TTS and not hosting on
+Azure), a key from environment variables only, and a voice list fetched from Azure.
+**Decision:**
+- `tts/azure.py` `AzureBackend` is registered as `azure` ("Azure AI Speech"). It uses the REST API through `urllib`,
+  with no Speech SDK and no new dependency. `POST https://<region>.tts.speech.microsoft.com/cognitiveservices/v1`
+  sends SSML with `<prosody rate="+N%">` from the speed and gets back `raw-24khz-16bit-mono-pcm`, so `sample_rate`
+  and the m4a pipeline stay as they are. It makes one call per sentence (D-002).
+- The key and region come from `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`. They are never written to a file or
+  sent through this app's API, and the key goes only in the `Ocp-Apim-Subscription-Key` header.
+- `backend.UNAVAILABLE` / `unavailable(name)` say why a backend can't be used now. Without the key, `--tts azure` /
+  `EBOOK_AUDIO_TTS=azure` stops the start, a saved `azure` falls back to Kokoro, `GET /settings/tts` lists it with
+  `available: false` and the reason (the page shows "(not set up)" and disables it), and `PUT` gives 400. `PUT`
+  also fetches the voice list, so a wrong key or region is refused at the switch.
+- Voices: `GET /cognitiveservices/voices/list`, saved as `<data>/cache/azure-voices-<region>.json` and refetched
+  after 7 days. When a refetch fails, the saved copy is used. The backend keeps the Neural voices of en-US (accent
+  `us`), en-GB (`gb`), zh-CN and zh-TW (no accent), because those are the accents the page and the phone already
+  name. Cantonese, the dialect locales and the other English locales are dropped, and so are the HD voices, because
+  their ids contain `:` (`en-US-Ava:DragonHDLatestNeural`), which can't go in a sample file name on Windows. A voice's name is Azure's
+  `DisplayName`, and Azure voices have no traits. The defaults are `en-US-AvaNeural` and `zh-CN-XiaoxiaoNeural`
+  (else the first woman's voice).
+- Errors: 429, 5xx and network errors are retried up to 5 times (Retry-After, else 1, 2, 4 s). 401/403 fails at once.
+  `/info`, an upload's voice check and a voice sample answer 503 (`service.Unavailable`) when Azure can't be reached.
+- The page shows a note while Azure is picked or not yet set up: the book text goes to Microsoft and is billed per
+  character, and the two variables have to be set before the server starts.
+**Why:** It reuses the D-045 seam with no SDK (the Speech SDK is a large native wheel). Keeping the key in the
+environment leaves no secret in the data folder or on the LAN. The sentence cache keeps D-038 resume free: a
+sentence already made is never sent or billed again.
+**Consequences:**
+- The book text leaves the PC. Neural voices cost about $15 per million characters after the free tier
+  (0.5 million a month), so a 500,000-character book costs about $7.50.
+- One request per sentence, one at a time: a book takes as long as its sentences' round trips, with no parallel
+  requests yet (a known gap). A finished book deletes its sentence cache (D-035), so re-converting a whole book bills
+  it again.
+- en-AU, en-IN and similar locales, and Cantonese, aren't offered. Supporting them would need new accent words on
+  the page and the phone.
+- Prosody follows sentence boundaries, as with Kokoro (D-002).
+- Only the offline fake is tested automatically. The real service is the manual case TTS-32.

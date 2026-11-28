@@ -38,7 +38,7 @@
 
 Ebook Audio converts EPUB, PDF and TXT books into audiobooks **locally**. It uses the
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model, so no cloud service and no account
-are needed. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
+are needed. Azure AI Speech can be used instead, as an option: it is a cloud service and needs your own key. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
 Android app uses this to **highlight the sentence being read**, and you can tap any sentence to jump to it.
 
 A small server on the PC holds the library. You control it from a web page or from the phone. The phone downloads
@@ -116,6 +116,20 @@ For clearly better ones, open the web page, expand **Better Chinese voices (Koko
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
+**Azure AI Speech (optional, cloud).** To use Microsoft's neural voices instead of Kokoro, create a Speech resource
+in the Azure portal and set its key and region before you start the server:
+
+```powershell
+$env:AZURE_SPEECH_KEY = "<your key>"
+$env:AZURE_SPEECH_REGION = "westeurope"
+ebook-server
+```
+
+Then pick **Azure AI Speech** in the page's **Speech engine** box (or start with `--tts azure`). The English (US, UK)
+and Chinese (Mainland, Taiwan) neural voices are offered. Note that with Azure **the book text is sent to
+Microsoft** and billed per character. The free tier covers about 0.5 million characters a month, and after it the cost is about $15 per million
+characters, roughly one book. Sentences already made are cached, so a cancelled conversion that resumes isn't billed twice.
+
 ## Quick start
 
 ```powershell
@@ -157,7 +171,8 @@ ebook-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 or 1
 |---|---|
 | `EBOOK_AUDIO_DATA=<folder>` | Keep `library/`, `cache/`, `drafts/` and the pairing token outside the project folder |
 | `EBOOK_AUDIO_ADVERTISE=<address>` / `--advertise` | The address the pairing QR code shows by default |
-| `EBOOK_AUDIO_TTS=<backend>` / `--tts` | The speech engine. Today only `kokoro` (Kokoro-82M). Without it, the engine picked in the page's **Speech engine** box is used |
+| `EBOOK_AUDIO_TTS=<backend>` / `--tts` | The speech engine: `kokoro` (Kokoro-82M, local) or `azure` (Azure AI Speech, cloud). Without it, the engine picked in the page's **Speech engine** box is used |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Your Azure AI Speech resource's key and region (e.g. `westeurope`). Needed only for the `azure` engine |
 | `HF_HOME`, `DOCTR_CACHE_DIR` | Where the TTS and OCR models are stored |
 | `ebook-server --new-token` | Make a new pairing token. This unpairs every phone |
 
@@ -336,6 +351,7 @@ git push origin v0.5.0      # -> a GitHub Release with ebook-audio-0.5.0.apk
 - [x] M6a interface in Simplified and Traditional Chinese; support for all Android phones
 - [x] M7 Chinese voices: convert Chinese books (Simplified and Traditional), optional Kokoro v1.1-zh voices
 - [x] M8 speech engines behind one interface (Kokoro the first), voice names from measured pitch and pace
+- [x] M9 Azure AI Speech as an optional cloud speech engine
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 

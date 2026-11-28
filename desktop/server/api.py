@@ -81,6 +81,8 @@ class TtsModel(BaseModel):
 class TtsBackend(BaseModel):
     id: str
     name: str
+    available: bool = Field(description="False when it can't be used now (Azure without its key, D-048)")
+    reason: Optional[str] = Field(description="Why it can't be used, else null")
 
 
 class TtsSetting(BaseModel):
@@ -277,10 +279,13 @@ def info(request: Request) -> dict:
 def _voices() -> dict:
     """/info's voice fields, from the TTS backend in use (D-045)."""
     tts = service.tts()
-    return {"voices": tts.voice_ids(), "default_voice": tts.default_voice("en"),
-            "languages": [{"code": lang, "voices": tts.voice_ids(lang), "default_voice": tts.default_voice(lang),
-                           "voice_details": [v.public() for v in tts.voices(lang)]}
-                          for lang in tts.languages()]}
+    try:
+        return {"voices": tts.voice_ids(), "default_voice": tts.default_voice("en"),
+                "languages": [{"code": lang, "voices": tts.voice_ids(lang), "default_voice": tts.default_voice(lang),
+                               "voice_details": [v.public() for v in tts.voices(lang)]}
+                              for lang in tts.languages()]}
+    except RuntimeError as e:  # a cloud backend's voice list couldn't be fetched (D-048)
+        raise service.Unavailable(str(e)) from None
 
 
 @router.get("/models/zh", response_model=TtsModel, tags=["server"])

@@ -108,6 +108,16 @@ py -3.10 -m venv .venv
 
 **更好的中文語音（可選）。** 中文書不需額外安裝，使用 Kokoro 內建的 8 個華語語音即可朗讀。想要明顯更好的語音，請開啟網頁，展開頂端的 **更好的中文語音（Kokoro v1.1-zh）**，按 **安裝**（下載約 330 MB，也會多占用一些顯示記憶體）。之後中文語音清單會顯示它的 100 個語音。按 **移除** 可以再刪除。
 
+**Azure AI 語音（可選，雲端）。** 想用微軟的神經網路語音取代 Kokoro，請先在 Azure 入口網站建立語音資源，然後在啟動伺服器前設定它的金鑰和區域：
+
+```powershell
+$env:AZURE_SPEECH_KEY = "<你的金鑰>"
+$env:AZURE_SPEECH_REGION = "eastasia"
+ebook-server
+```
+
+接著在網頁的 **語音引擎** 中選擇 **Azure AI Speech**（或用 `--tts azure` 啟動）。提供英語（美國、英國）和中文（中國大陸、台灣）的神經網路語音。請注意：使用 Azure 時，**書的文字會傳送給微軟**，並按字元計費（免費額度每月約 50 萬字元，超過後約每百萬字元 15 美元，大約一本書）。已合成的句子會快取，所以取消後繼續轉換不會重複計費。
+
 ## 快速上手
 
 ```powershell
@@ -146,7 +156,8 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也可�
 |---|---|
 | `EBOOK_AUDIO_DATA=<資料夾>` | 把 `library/`、`cache/`、`drafts/` 和配對權杖放在專案資料夾之外 |
 | `EBOOK_AUDIO_ADVERTISE=<位址>` / `--advertise` | 配對 QR 碼預設顯示的位址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 語音引擎。目前只有 `kokoro`（Kokoro-82M）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 語音引擎：`kokoro`（Kokoro-82M，本機）或 `azure`（Azure AI 語音，雲端）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 語音資源的金鑰和區域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 語音和 OCR 模型的存放位置 |
 | `ebook-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
 
@@ -306,6 +317,7 @@ git push origin v0.5.0      # -> 產生附有 ebook-audio-0.5.0.apk 的 GitHub R
 - [x] M6a 簡體與繁體中文介面；支援所有 Android 手機
 - [x] M7 中文語音：轉換中文書籍（簡體與繁體），可選 Kokoro v1.1-zh 語音
 - [x] M8 語音引擎統一介面（首個為 Kokoro），依測量的音高和語速為語音命名
+- [x] M9 Azure AI 語音：可選的雲端語音引擎
 - [ ] 中文掃描版 PDF（中文 OCR）
 - [ ] 進一步改善
 

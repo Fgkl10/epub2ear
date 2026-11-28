@@ -150,11 +150,16 @@ async function ttsBackend(choice) {
     : await fetch(`${API}/settings/tts`);
   const ok = r.ok, s = ok ? await r.json() : await (await fetch(`${API}/settings/tts`)).json();
   const pick = $('#ttsbackend');
-  pick.innerHTML = s.backends.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  // A backend that can't be used now (Azure without its key, D-048) is listed but disabled, with the reason.
+  pick.innerHTML = s.backends.map(b => `<option value="${esc(b.id)}"${b.available === false && b.id !== s.backend
+    ? ` disabled title="${esc(b.reason || '')}"` : ''}>${esc(b.available === false
+    ? t('tts.not_set_up', { name: b.name }) : b.name)}</option>`).join('');
   pick.value = s.backend;
   pick.disabled = !!s.fixed_by;
   $('#ttsstate').classList.toggle('err', !ok);
   $('#ttsstate').textContent = !ok ? await errText(r) : s.fixed_by ? t('tts.fixed', { by: s.fixed_by }) : '';
+  // The Azure note (privacy, cost, the two variables) shows while it is picked and while it isn't set up yet.
+  $('#ttscloud').hidden = !s.backends.some(b => b.id === 'azure' && (b.id === s.backend || b.available === false));
   $('#zhbox').hidden = s.backend !== 'kokoro';
   if (choice && ok) loadInfo();
 }

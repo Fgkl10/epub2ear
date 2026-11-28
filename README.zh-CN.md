@@ -108,6 +108,16 @@ py -3.10 -m venv .venv
 
 **更好的中文声音（可选）。** 中文书无需额外安装，使用 Kokoro 自带的 8 个普通话声音即可朗读。想要明显更好的声音，打开网页，展开顶部的 **更好的中文声音（Kokoro v1.1-zh）**，点 **安装**（下载约 330 MB，也会多占一些显存）。之后中文声音列表会显示它的 100 个声音。点 **移除** 可以再删掉。
 
+**Azure AI 语音（可选，云端）。** 想用微软的神经网络声音代替 Kokoro，先在 Azure 门户创建一个语音资源，然后在启动服务器前设置它的密钥和区域：
+
+```powershell
+$env:AZURE_SPEECH_KEY = "<你的密钥>"
+$env:AZURE_SPEECH_REGION = "eastasia"
+ebook-server
+```
+
+然后在网页的 **语音引擎** 里选 **Azure AI Speech**（或用 `--tts azure` 启动）。提供英语（美国、英国）和中文（大陆、台湾）的神经网络声音。注意：使用 Azure 时，**书的文字会发送给微软**，并按字符计费（免费额度每月约 50 万字符，超出后约每百万字符 15 美元，大约一本书）。已合成的句子会缓存，所以取消后继续转换不会重复计费。
+
 ## 快速上手
 
 ```powershell
@@ -146,7 +156,8 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只转换一章（也可�
 |---|---|
 | `EBOOK_AUDIO_DATA=<文件夹>` | 把 `library/`、`cache/`、`drafts/` 和配对令牌放在项目文件夹之外 |
 | `EBOOK_AUDIO_ADVERTISE=<地址>` / `--advertise` | 配对二维码默认显示的地址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 语音引擎。目前只有 `kokoro`（Kokoro-82M）。不设置时，使用网页“语音引擎”里选的引擎 |
+| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 语音引擎：`kokoro`（Kokoro-82M，本地）或 `azure`（Azure AI 语音，云端）。不设置时，使用网页“语音引擎”里选的引擎 |
+| `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 语音资源的密钥和区域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 语音和 OCR 模型的存放位置 |
 | `ebook-server --new-token` | 生成新的配对令牌，所有手机都会解除配对 |
 
@@ -306,6 +317,7 @@ git push origin v0.5.0      # -> 生成附带 ebook-audio-0.5.0.apk 的 GitHub R
 - [x] M6a 简体与繁体中文界面；支持所有 Android 手机
 - [x] M7 中文声音：转换中文书籍（简体与繁体），可选 Kokoro v1.1-zh 声音
 - [x] M8 语音引擎统一接口（首个为 Kokoro），根据测量的音高和语速给声音命名
+- [x] M9 Azure AI 语音：可选的云端语音引擎
 - [ ] 中文扫描版 PDF（中文 OCR）
 - [ ] 进一步完善
 
