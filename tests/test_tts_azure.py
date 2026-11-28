@@ -29,6 +29,8 @@ VOICE_LIST = [
      "VoiceType": "Neural"},
     {"ShortName": "zh-CN-sichuan-YunxiNeural", "DisplayName": "Yunxi Sichuan", "Gender": "Male",
      "Locale": "zh-CN-sichuan", "VoiceType": "Neural"},
+    {"ShortName": "en-US-Ava:DragonHDLatestNeural", "DisplayName": "Ava HD", "Gender": "Female", "Locale": "en-US",
+     "VoiceType": "Neural"},
     {"ShortName": "en-US-OldStandard", "DisplayName": "Old", "Gender": "Female", "Locale": "en-US",
      "VoiceType": "Standard"},
 ]
@@ -172,3 +174,13 @@ def test_tts30_info_when_voice_list_fails(api, fake, monkeypatch):  # noqa: F811
     fake.fail = [500] * azure.TRIES
     r = api.get(f"{V1}/info")
     assert r.status_code == 503 and "failed after" in r.json()["detail"]
+    fake.fail = [500] * azure.TRIES
+    assert api.get(f"{V1}/voices/en-US-AvaNeural/sample").status_code == 503
+
+
+def test_tts31_voice_sample_and_failed_synth(api, fake):  # noqa: F811
+    assert api.put(f"{V1}/settings/tts", json={"backend": "azure"}).status_code == 200
+    fake.fail = [500] * azure.TRIES
+    assert api.get(f"{V1}/voices/en-GB-SoniaNeural/sample").status_code == 503  # Azure down: no crash, no file
+    r = api.get(f"{V1}/voices/en-GB-SoniaNeural/sample")
+    assert r.status_code == 200 and list(service.SAMPLES.glob("azure-en-GB-SoniaNeural-*.m4a"))

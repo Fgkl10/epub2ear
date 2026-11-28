@@ -123,9 +123,17 @@ def set_tts(name: str) -> dict:
     return tts_setting()
 
 
+def _voice_ids(backend: Backend) -> list[str]:
+    """The backend's voices; Azure's list not reachable (and none saved) is a 503, not a crash (D-048)."""
+    try:
+        return backend.voice_ids()
+    except RuntimeError as e:
+        raise Unavailable(str(e)) from None
+
+
 def check_options(voice: str | None, speed: float) -> None:
     """voice None: the backend's default for the book's language, chosen when the language is known."""
-    if voice is not None and voice not in tts().voice_ids():
+    if voice is not None and voice not in _voice_ids(tts()):
         raise Invalid(f"Unknown voice {voice}")
     if not 0.5 <= speed <= 2.0:
         raise Invalid("Speed must be between 0.5 and 2.0")
@@ -691,7 +699,7 @@ _sample_lock = threading.Lock()
 def voice_sample(voice: str) -> Path:
     """About 5 s of the voice reading one fixed sentence; made once, then kept in cache/voice-samples/."""
     backend = tts()
-    if voice not in backend.voice_ids():
+    if voice not in _voice_ids(backend):
         raise NotFound("No such voice")
     text = SAMPLE_TEXTS[backend.voice_language(voice) or "en"]
     digest = hashlib.sha1(text.encode()).hexdigest()[:8]
@@ -699,7 +707,10 @@ def voice_sample(voice: str) -> Path:
     with _sample_lock:  # two first clicks must not make the same file at once
         if not path.exists():
             SAMPLES.mkdir(parents=True, exist_ok=True)
-            audio = backend.synth(text, voice, 1.0)
+            try:
+                audio = backend.synth(text, voice, 1.0)
+            except RuntimeError as e:  # a cloud backend failed (D-048)
+                raise Unavailable(str(e)) from None
             encode_m4a(audio, path, backend.sample_rate)
     return path
 

@@ -158,7 +158,8 @@ async function ttsBackend(choice) {
   pick.disabled = !!s.fixed_by;
   $('#ttsstate').classList.toggle('err', !ok);
   $('#ttsstate').textContent = !ok ? await errText(r) : s.fixed_by ? t('tts.fixed', { by: s.fixed_by }) : '';
-  $('#ttscloud').hidden = s.backend !== 'azure';
+  // The Azure note (privacy, cost, the two variables) shows while it is picked and while it isn't set up yet.
+  $('#ttscloud').hidden = !s.backends.some(b => b.id === 'azure' && (b.id === s.backend || b.available === false));
   $('#zhbox').hidden = s.backend !== 'kokoro';
   if (choice && ok) loadInfo();
 }

@@ -694,12 +694,14 @@ Azure), a key from environment variables only, and a voice list fetched from Azu
 - Voices: `GET /cognitiveservices/voices/list`, saved as `<data>/cache/azure-voices-<region>.json` and refetched
   after 7 days. When a refetch fails, the saved copy is used. The backend keeps the Neural voices of en-US (accent
   `us`), en-GB (`gb`), zh-CN and zh-TW (no accent), because those are the accents the page and the phone already
-  name. Cantonese, the dialect locales and the other English locales are dropped. A voice's name is Azure's
+  name. Cantonese, the dialect locales and the other English locales are dropped, and so are the HD voices, because
+  their ids contain `:` (`en-US-Ava:DragonHDLatestNeural`), which can't go in a sample file name on Windows. A voice's name is Azure's
   `DisplayName`, and Azure voices have no traits. The defaults are `en-US-AvaNeural` and `zh-CN-XiaoxiaoNeural`
   (else the first woman's voice).
 - Errors: 429, 5xx and network errors are retried up to 5 times (Retry-After, else 1, 2, 4 s). 401/403 fails at once.
-  `/info` answers 503 when the list can't be fetched and none is saved.
-- The page shows a note while Azure is picked: the book text goes to Microsoft and is billed per character.
+  `/info`, an upload's voice check and a voice sample answer 503 (`service.Unavailable`) when Azure can't be reached.
+- The page shows a note while Azure is picked or not yet set up: the book text goes to Microsoft and is billed per
+  character, and the two variables have to be set before the server starts.
 **Why:** It reuses the D-045 seam with no SDK (the Speech SDK is a large native wheel). Keeping the key in the
 environment leaves no secret in the data folder or on the LAN. The sentence cache keeps D-038 resume free: a
 sentence already made is never sent or billed again.
@@ -712,4 +714,4 @@ sentence already made is never sent or billed again.
 - en-AU, en-IN and similar locales, and Cantonese, aren't offered. Supporting them would need new accent words on
   the page and the phone.
 - Prosody follows sentence boundaries, as with Kokoro (D-002).
-- Only the offline fake is tested automatically. The real service is the manual case TTS-31.
+- Only the offline fake is tested automatically. The real service is the manual case TTS-32.

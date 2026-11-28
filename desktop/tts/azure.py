@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -31,6 +32,7 @@ LIST_MAX_AGE_S = 7 * 24 * 3600
 # The locales the app reads, and the accent the clients show for them (web voiceLabel, Android ConvertRules).
 LOCALES = {"en-US": ("en", "us"), "en-GB": ("en", "gb"), "zh-CN": ("zh", None), "zh-TW": ("zh", None)}
 DEFAULT_VOICES = {"en": "en-US-AvaNeural", "zh": "zh-CN-XiaoxiaoNeural"}
+_SAFE_ID = re.compile(r"[A-Za-z0-9-]+")  # voice ids end up in sample file names and URLs
 NOT_SET_UP = f"Azure AI Speech is not set up: set {KEY_ENV} and {REGION_ENV} before starting the server"
 
 
@@ -58,6 +60,8 @@ def voices_from_list(raw: list[dict]) -> list[Voice]:
     for v in raw:
         locale, short = v.get("Locale"), v.get("ShortName")
         if locale not in LOCALES or not short or v.get("VoiceType", "Neural") != "Neural":
+            continue
+        if not _SAFE_ID.fullmatch(short):  # HD voices ("en-US-Ava:DragonHDLatestNeural"): ':' can't be in a file name
             continue
         gender = str(v.get("Gender", "")).lower()
         if gender not in ("female", "male"):
