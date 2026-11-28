@@ -696,6 +696,8 @@ The new command names also no longer clash with Calibre's `ebook-convert`; with 
 first on `PATH` wins, as before.
 **Consequences:**
 - `pip install -e .` has to be run again once to get the new commands.
+- The README links point to `github.com/Fgkl10/epub2ear`; the owner renames the GitHub repository after this merges,
+  and GitHub redirects the old URL (clones, links, the old remote).
 - The app finds the PC by QR code, not mDNS, so the new mDNS type changes nothing for it; another tool browsing for
   `_ebookaudio._tcp` would have to look for `_epub2ear._tcp`.
 - The old names stay in the stored formats and in older decision entries, which describe what was true then.

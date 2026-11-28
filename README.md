@@ -4,7 +4,7 @@
 
 **Turn your ebooks into audiobooks on your own PC, then listen on any Android phone with the text highlighted as it is read.**
 
-[![CI](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml)
+[![CI](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10–3.12-3776AB)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
@@ -91,13 +91,13 @@ needs no forced alignment.
 | GPU | NVIDIA with CUDA recommended. CPU works but is much slower |
 | Disk | About 450 MB for the models (Kokoro ~313 MB, OCR ~120 MB), ~330 MB more for the optional Chinese voices, plus the audiobooks |
 | Phone | Any Android phone with Android 8.0 (API 26) or later |
-| Building the app (optional; [releases](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest) have the APK) | JDK 21 (for example Android Studio's bundled `jbr`) and the Android SDK |
+| Building the app (optional; [releases](https://github.com/Fgkl10/epub2ear/releases/latest) have the APK) | JDK 21 (for example Android Studio's bundled `jbr`) and the Android SDK |
 
 ## Installation (PC)
 
 ```powershell
-git clone https://github.com/Fgkl10/ebook-convert-to-audio.git
-cd ebook-convert-to-audio
+git clone https://github.com/Fgkl10/epub2ear.git
+cd epub2ear
 
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # PyTorch with CUDA first
@@ -183,12 +183,12 @@ the VPN address (or type one and press **Show QR**), and scan again.
 
 ### Get the APK
 
-Download `epub2ear-<version>.apk` from the [latest release](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest).
+Download `epub2ear-<version>.apk` from the [latest release](https://github.com/Fgkl10/epub2ear/releases/latest).
 No build is needed. Every APK is signed with the project's key, so a newer one installs over an older one and keeps
 your downloads and settings.
 
 The newest build of `master`, from after the last release, is under
-[Actions → APK](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/apk.yml): open the latest run and
+[Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml): open the latest run and
 download the artifact (a zip with the APK inside; it requires signing in to GitHub).
 
 Or build it yourself:

@@ -4,7 +4,7 @@
 
 **在自己的电脑上把电子书转换成有声书，然后在任意 Android 手机上收听，朗读到哪一句就高亮哪一句。**
 
-[![CI](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml)
+[![CI](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10–3.12-3776AB)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
@@ -87,13 +87,13 @@ flowchart LR
 | 显卡 | 推荐支持 CUDA 的 NVIDIA 显卡；CPU 也能用，但慢很多 |
 | 磁盘 | 模型约 450 MB（Kokoro 约 313 MB，OCR 约 120 MB），可选的中文声音另需约 330 MB，另加有声书本身 |
 | 手机 | 任意 Android 8.0（API 26）及以上的手机 |
-| 编译应用（可选；[发布页](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)提供 APK） | JDK 21（例如 Android Studio 自带的 `jbr`）和 Android SDK |
+| 编译应用（可选；[发布页](https://github.com/Fgkl10/epub2ear/releases/latest)提供 APK） | JDK 21（例如 Android Studio 自带的 `jbr`）和 Android SDK |
 
 ## 安装（电脑）
 
 ```powershell
-git clone https://github.com/Fgkl10/ebook-convert-to-audio.git
-cd ebook-convert-to-audio
+git clone https://github.com/Fgkl10/epub2ear.git
+cd epub2ear
 
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # 先安装带 CUDA 的 PyTorch
@@ -170,11 +170,11 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只转换一章（也�
 
 ### 获取 APK
 
-从[最新版本](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)下载 `epub2ear-<版本>.apk`，无需自己编译。
+从[最新版本](https://github.com/Fgkl10/epub2ear/releases/latest)下载 `epub2ear-<版本>.apk`，无需自己编译。
 所有 APK 都使用本项目的密钥签名，所以新版本可以直接覆盖安装旧版本，下载的书和设置都会保留。
 
 上次发布之后 `master` 的最新构建在
-[Actions → APK](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/apk.yml)：打开最近一次运行，下载其中的构建产物（一个内含 APK 的 zip，需要登录 GitHub）。
+[Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml)：打开最近一次运行，下载其中的构建产物（一个内含 APK 的 zip，需要登录 GitHub）。
 
 也可以自己编译：
 

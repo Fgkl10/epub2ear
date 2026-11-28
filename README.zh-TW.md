@@ -4,7 +4,7 @@
 
 **在自己的電腦上把電子書轉換成有聲書，然後在任何 Android 手機上收聽，唸到哪一句就標示哪一句。**
 
-[![CI](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml)
+[![CI](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10–3.12-3776AB)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
@@ -87,13 +87,13 @@ flowchart LR
 | 顯示卡 | 建議使用支援 CUDA 的 NVIDIA 顯示卡；CPU 也能用，但慢很多 |
 | 磁碟 | 模型約 450 MB（Kokoro 約 313 MB，OCR 約 120 MB），可選的中文語音另需約 330 MB，另加有聲書本身 |
 | 手機 | 任何 Android 8.0（API 26）以上的手機 |
-| 編譯應用程式（選用；[發布頁面](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)提供 APK） | JDK 21（例如 Android Studio 內建的 `jbr`）和 Android SDK |
+| 編譯應用程式（選用；[發布頁面](https://github.com/Fgkl10/epub2ear/releases/latest)提供 APK） | JDK 21（例如 Android Studio 內建的 `jbr`）和 Android SDK |
 
 ## 安裝（電腦）
 
 ```powershell
-git clone https://github.com/Fgkl10/ebook-convert-to-audio.git
-cd ebook-convert-to-audio
+git clone https://github.com/Fgkl10/epub2ear.git
+cd epub2ear
 
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # 先安裝支援 CUDA 的 PyTorch
@@ -170,11 +170,11 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 
 ### 取得 APK
 
-從[最新版本](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)下載 `epub2ear-<版本>.apk`，不需要自己編譯。
+從[最新版本](https://github.com/Fgkl10/epub2ear/releases/latest)下載 `epub2ear-<版本>.apk`，不需要自己編譯。
 所有 APK 都以本專案的金鑰簽署，所以新版本可以直接覆蓋安裝舊版本，下載的書和設定都會保留。
 
 上次發布之後 `master` 的最新建置在
-[Actions → APK](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/apk.yml)：開啟最近一次執行，下載其中的建置成品（一個內含 APK 的 zip，需要登入 GitHub）。
+[Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml)：開啟最近一次執行，下載其中的建置成品（一個內含 APK 的 zip，需要登入 GitHub）。
 
 也可以自己編譯：
 
