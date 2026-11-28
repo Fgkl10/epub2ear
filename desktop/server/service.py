@@ -27,6 +27,7 @@ from ..core.language import detect_language
 from ..tts import build
 from ..tts.backend import BACKENDS, Backend, chosen, create, save_setting
 from ..tts.backend import NAMES as BACKEND_NAMES
+from ..tts.backend import unavailable as backend_unavailable
 from ..tts.models import ZH_REPO, ZH_VOICES, ZhModel
 
 CANCELLED_MESSAGE = "Cancelled: approve again to resume (finished chapters and sentences are kept)."
@@ -55,6 +56,11 @@ class NotFound(ServiceError):
 
 class Conflict(ServiceError):
     status = 409
+
+
+class Unavailable(ServiceError):
+    """A service the server depends on failed (Azure's voice list, D-048)."""
+    status = 503
 
 
 def _write_json(path: Path, data) -> None:
@@ -87,20 +93,32 @@ def tts() -> Backend:
 
 def tts_setting() -> dict:
     current = tts()
-    return {"backend": current.id, "fixed_by": jobs.fixed_by,
-            "backends": [{"id": n, "name": BACKEND_NAMES.get(n, n)} for n in BACKENDS]}
+    backends = []
+    for n in BACKENDS:
+        reason = backend_unavailable(n)
+        backends.append({"id": n, "name": BACKEND_NAMES.get(n, n), "available": reason is None, "reason": reason})
+    return {"backend": current.id, "fixed_by": jobs.fixed_by, "backends": backends}
 
 
 def set_tts(name: str) -> dict:
     """The page's backend choice: saved in <data>/settings.json and used from now on. Refused when --tts or
-    EBOOK_AUDIO_TTS chose it, and while a conversion is queued or running."""
+    EBOOK_AUDIO_TTS chose it, and while a conversion is queued or running. A backend that can't be used (Azure
+    without its key, or a key Azure rejects: its voice list is fetched here) is refused with the reason (D-048)."""
     if name not in BACKENDS:
         raise Invalid(f"Unknown TTS backend {name}: choose one of {', '.join(BACKENDS)}")
     tts()  # fixed_by is known once the backend exists
     if jobs.fixed_by:
         raise Conflict(f"The TTS backend was set with {jobs.fixed_by} when the server started")
+    reason = backend_unavailable(name)
+    if reason:
+        raise Invalid(reason)
     if name != jobs.tts.id:
-        jobs.switch_backend(name)
+        made = create(name)
+        try:
+            made.voices()  # Azure: fetches the voice list, so a wrong key or region fails now, not at /info
+        except RuntimeError as e:
+            raise Invalid(str(e)) from None
+        jobs.switch_backend(name, made)
     save_setting(build.ROOT, "tts", name)
     return tts_setting()
 
@@ -468,13 +486,13 @@ class Jobs:
                 self.tts = create(name)
             return self.tts
 
-    def switch_backend(self, name: str) -> None:
-        """Use another backend from now on; the old one's model is freed (D-045)."""
+    def switch_backend(self, name: str, made: Backend | None = None) -> None:
+        """Use another backend from now on (`made`: already created); the old one's model is freed (D-045)."""
         with self.lock:
             if any(j["status"] in ("queued", "running") for j in self.jobs.values()):
                 raise Conflict("A conversion is queued or running: wait for it or cancel it first")
         with self.model_lock:
-            old, self.tts = self.tts, create(name)
+            old, self.tts = self.tts, made or create(name)
         if old is not None and old.id != name:
             old.unload()
 

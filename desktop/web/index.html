@@ -21,7 +21,7 @@
             <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
           </select>
         </div>
-        <div class="muted"><span data-i18n="app.tagline">Convert ebooks to audiobooks with Kokoro TTS. Phone app connects to:</span> <b id="url">…</b></div>
+        <div class="muted"><span data-i18n="app.tagline">Convert ebooks to audiobooks with local Kokoro or Azure TTS. Phone app connects to:</span> <b id="url">…</b></div>
         <div class="err" id="unpaired" hidden data-i18n="app.unpaired">This device isn't paired: scan the QR code shown on the PC's page.</div>
         <details class="addrbox">
           <summary class="muted" data-i18n="addr.summary">Other addresses (pick the one your phone can reach, e.g. ZeroTier)</summary>
@@ -37,6 +37,7 @@
           <summary class="muted" data-i18n="tts.summary">Speech engine</summary>
           <div class="row"><label><span data-i18n="tts.label">Engine</span> <select id="ttsbackend"></select></label>
             <span id="ttsstate" class="muted"></span></div>
+          <div id="ttscloud" class="muted" data-i18n="tts.cloud" hidden>Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server.</div>
           <div class="row"><span id="samplesinfo" class="muted"></span>
             <button type="button" id="samplesdel" data-i18n="samples.delete">Delete saved samples</button></div>
         </details>

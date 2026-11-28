@@ -193,12 +193,12 @@ Tests: `tests/test_models_cache.py` (the other cases need the real model and sta
 | DEV-01 | Model caches inside the project | Import `desktop` with `HF_HOME` / `DOCTR_CACHE_DIR` unset, then preset | Unset: both point to `models/huggingface` and `models/doctr` in the project; preset: the user's values are kept (D-028) | Automated `test_dev01_model_caches_inside_project`, `test_dev01_preset_cache_kept` |
 | DEV-02 | Models load from the project offline | `HF_HUB_OFFLINE=1`, `KokoroBackend().synth(…)` and `ocr.make_engine()` | Both load from `models/` with no download, and nothing is written to `~/.cache` | Manual (checked after the move) |
 
-## TTS backends and voice names (`tts/backend.py`, `tts/voice_traits.py`, `tests/test_tts_backend.py`, D-045, D-046)
+## TTS backends and voice names (`tts/backend.py`, `tts/azure.py`, `tts/voice_traits.py`, `tests/test_tts_backend.py`, `tests/test_tts_azure.py`, D-045, D-046, D-048)
 
 | ID | Case | Steps / input | Expected | Status |
 |---|---|---|---|---|
 | TTS-10 | Kokoro's cache key unchanged | `KokoroBackend().cache_key("af_heart", 1.0, text)`; the `CachedSynth` path | `"af_heart\|1.0\|text"` and its sha1 file name, as before D-045; the base class prefixes the backend id | Automated `test_tts10_kokoro_cache_key_unchanged`; live Manual, pass (2026-11-28: a cache written before the refactor, 32 of 32 files matched the new keys) |
-| TTS-11 | Backends speak known languages | Every registered backend | Its languages ⊆ `SUPPORTED_LANGUAGES`; each default voice is in its list; ids are unique | Automated `test_tts11_every_backend_speaks_only_known_languages` |
+| TTS-11 | Backends speak known languages | Every registered backend (Azure without its key: languages only, its voices are TTS-23) | Its languages ⊆ `SUPPORTED_LANGUAGES`; each default voice is in its list; ids are unique | Automated `test_tts11_every_backend_speaks_only_known_languages` |
 | TTS-12 | Kokoro voices from their ids | `voice("af_heart")`, `bm_george`, `zf_xiaoxiao`, `zm_012` with v1.1-zh | Language, gender, accent, name or number; a v1.0 Chinese voice is unlisted but its language is still known | Automated `test_tts12_kokoro_voices_from_their_ids` |
 | TTS-13 | Unknown backend | `create("nope")` | `ValueError` naming the known backends | Automated `test_tts13_unknown_backend_refused` |
 | TTS-14 | Which backend | Nothing set; saved `other`; `EBOOK_AUDIO_TTS`; `--tts`; an unknown env value; a saved name no longer in the code | kokoro; other; the env value; `--tts` wins; refused; back to kokoro | Automated `test_tts14_which_backend` |
@@ -209,6 +209,15 @@ Tests: `tests/test_models_cache.py` (the other cases need the real model and sta
 | TTS-19 | Every Kokoro voice measured | `voice_traits.json` | All 14 English, 8 v1.0 Chinese and 100 v1.1-zh voices, only known words | Automated `test_tts19_every_kokoro_voice_is_measured` |
 | TTS-20 | `/info` names every voice | `GET /info` | `voice_details` has the same ids in the same order as `voices`, e.g. `af_nicole` = female, us, Nicole, low+slow | Automated `test_tts20_info_names_every_voice` |
 | TTS-21 | Measurements are stable | Re-measure 13 voices on other sentences | Small shifts in the same direction for every voice; the words hold | Manual, pass (2026-11-28) |
+| TTS-23 | Azure voice list (D-048) | A fake Azure voice list with en-US, en-GB, en-AU, zh-CN, zh-TW, zh-HK, a dialect locale and a Standard voice | en-US/en-GB/zh-CN/zh-TW Neural voices kept in Azure's order, with name, gender and accent (us/gb/none); defaults Ava and Xiaoxiao; saved to `azure-voices-<region>.json` and read from it with no second call | Automated `test_tts23_voice_list_filtered_and_cached` |
+| TTS-24 | Azure synth request | `synth('Tom & "Jerry" <run>', en-GB voice, 1.5)` | SSML escaped, `xml:lang` from the voice, `rate="+50%"`; the key only in a header, never in the URL; 16-bit PCM read as float32; blank text sends nothing | Automated `test_tts24_synth_request` |
+| TTS-25 | Azure retries | 429 then 503; 429 five times; 401 | Retried and succeeds; fails after 5 tries; a rejected key fails at once with the region | Automated `test_tts25_retries_and_rejected_key` |
+| TTS-26 | Azure not set up | No `AZURE_SPEECH_KEY`; `--tts azure`; a saved `azure` | `unavailable` gives the reason; `--tts azure` stops the start; the saved choice falls back to Kokoro | Automated `test_tts26_not_set_up` |
+| TTS-27 | Azure on the page, not set up | `GET/PUT /settings/tts` without the key | Listed with `available: false` and the reason; `PUT` is 400 and nothing is saved | Automated `test_tts27_switch_not_set_up_on_the_page` |
+| TTS-28 | Wrong Azure key | `PUT {backend: azure}`, Azure answers 401 | 400 "rejected the key"; the backend stays as it was | Automated `test_tts28_wrong_key_refused_at_switch` |
+| TTS-29 | Convert with Azure | Fake Azure; switch; `/info`; upload and approve with `en-GB-SoniaNeural`; the same sentence twice through `CachedSynth` | `/info` lists en + zh with Azure defaults; the book uses Sonia and has audio; a cached sentence is not sent again; key `azure\|voice\|speed\|text` | Automated `test_tts29_convert_with_azure` |
+| TTS-30 | Azure voice list unreachable | No saved list, Azure answers 500 | `/info` is 503 with the reason | Automated `test_tts30_info_when_voice_list_fails` |
+| TTS-31 | Real Azure, one chapter | Real `AZURE_SPEECH_KEY`/`REGION`; pick Azure on the page; a voice sample; one chapter of an English and a Chinese book; play on the phone | Named voices in both languages; the sample plays; the highlight follows the audio; the phone lists the Azure voices | Manual, not run yet (needs the user's key) |
 | TTS-22 | Real conversions after the refactor | One chapter each: English `af_nicole`, Chinese `zf_001` (v1.1-zh), `zf_xiaoxiao` (v1.0); a voice sample of `zm_025` | Each book uses the chosen voice; the sample keeps its old file name; build time no slower than the code before the refactor | Manual, pass (2026-11-28) |
 
 ## Build pipeline (`tts/build.py`, command `ebook-convert`)

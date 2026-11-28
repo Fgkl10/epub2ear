@@ -9,7 +9,8 @@ instead of repeating it. The live schemas are in `/openapi.json` (browsable at `
 The web page and the Android app use the same API. All paths are under `/api/v1`, and the schemas are in
 `/openapi.json` (browsable at `/docs`). A breaking change goes into a new `/api/v2`; v1 keeps working. Uploads are
 multipart, every other body is JSON, and every error is `{"detail": "..."}` with 400 (invalid input), 404 (unknown
-id), 409 (wrong state) or 422 (a field of the wrong type, where `detail` is FastAPI's list). `test_api01` pins the exact
+id), 409 (wrong state), 422 (a field of the wrong type, where `detail` is FastAPI's list) or 503 (`GET /info` while
+Azure's voice list can't be fetched and none is saved, D-048). `test_api01` pins the exact
 route list. `tests/test_android_contract.py` pins the shape of `/info`, `/books` and `/books/{id}` that the Android
 app decodes (android/docs A-010, AND-01): a field change there means updating the app's models and its fixtures.
 
@@ -28,9 +29,9 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 
 | Method & path | Purpose |
 |---|---|
-| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, where `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
-| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name}], fixed_by}`; `fixed_by` is `"--tts"` or `"EBOOK_AUDIO_TTS"` when the server's start fixed it, else null |
-| `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend; 409 while a conversion is queued or running, or when `fixed_by` is set |
+| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, where `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
+| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name, available, reason}], fixed_by}`; `fixed_by` is `"--tts"` or `"EBOOK_AUDIO_TTS"` when the server's start fixed it, else null. `available` is false, with `reason`, for a backend that can't be used now: `azure` without `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (D-048) |
+| `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend, one that isn't `available`, or Azure rejecting the key or region (its voice list is fetched here); 409 while a conversion is queued or running, or when `fixed_by` is set |
 | `GET /models/zh` | The optional Kokoro v1.1-zh model (D-044): `{id, installed, installing, done_bytes, total_bytes, error}`. While it is installed, the `zh` voices in `/info` are its 100 voices |
 | `POST /models/zh` | Start downloading it (~327 MB, in the background) → the status; nothing happens when it is installed or installing |
 | `DELETE /models/zh` | Remove it → the status. 409 while it is downloading or while a queued or running conversion uses one of its voices |
