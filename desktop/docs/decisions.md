@@ -73,6 +73,7 @@ keyword, then read only that entry.
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
+| D-048 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 
 ---
 
@@ -672,3 +673,29 @@ down; loading the model at server start was offered as an option and not taken u
 - The phone keeps the samples it played (android A-023).
 **Why:** A visible reason for the wait, and the user decides what stays on disk.
 **Consequences:** Deleting makes the next ▶ of each voice wait again.
+
+## D-048 Renamed to epub2ear; old commands and variables still work
+Status: Accepted · Milestone: M8 (rename)
+**Context:** The user renamed the project from "Ebook Audio" to epub2ear, with the Chinese name
+"epub2ear（电子书听书）". The name says epub, but PDF and TXT work too; the user accepted that, with the README
+saying so in its first lines. The commands, variables and names were in daily use, and some names are stored in
+files and browsers.
+**Decision:**
+- New names: the package `epub2ear`; the commands `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert`; the
+  variables `EPUB2EAR_DATA`, `EPUB2EAR_ADVERTISE`, `EPUB2EAR_TTS`; the mDNS type `_epub2ear._tcp`; the page title,
+  the server banner and the OpenAPI title. In Chinese the page reads "epub2ear（电子书听书）" / "epub2ear（電子書聽書）".
+- Old names keep working: `pyproject.toml` installs `ebook-server`, `ebook-normalize` and `ebook-convert` as aliases
+  of the same `main`s, and `desktop.env(name)` reads `EPUB2EAR_<name>`, else `EBOOK_AUDIO_<name>`. The new variable
+  wins when both are set; `/settings/tts` `fixed_by` names the variable that was used.
+- Unchanged, because they are stored: the `.std.epub` markers `ebook-audio:normalized` / `ebook-audio:source-sha1`
+  and the `ebook-audio-<hash>` identifier (every cleaned book on disk has them), and the page's `localStorage` keys
+  `ebookAudio*` (the pairing token, the language and the voices would be forgotten). The Android app keeps its
+  identity (android A-024).
+**Why:** A new name everywhere a user reads it, without breaking a habit, a script, a cleaned book or a paired phone.
+The new command names also no longer clash with Calibre's `ebook-convert`; with the alias installed, whichever comes
+first on `PATH` wins, as before.
+**Consequences:**
+- `pip install -e .` has to be run again once to get the new commands.
+- The app finds the PC by QR code, not mDNS, so the new mDNS type changes nothing for it; another tool browsing for
+  `_ebookaudio._tcp` would have to look for `_epub2ear._tcp`.
+- The old names stay in the stored formats and in older decision entries, which describe what was true then.

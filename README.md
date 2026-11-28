@@ -1,6 +1,6 @@
 <div align="center">
 
-# Ebook Audio
+# epub2ear
 
 **Turn your ebooks into audiobooks on your own PC, then listen on any Android phone with the text highlighted as it is read.**
 
@@ -36,7 +36,7 @@
 
 ## Overview
 
-Ebook Audio converts EPUB, PDF and TXT books into audiobooks **locally**. It uses the
+epub2ear converts EPUB, PDF and TXT books into audiobooks **locally**. Despite the name, it is not only for EPUB: **PDF and TXT work too** (scanned PDFs with the optional OCR). It uses the
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model, so no cloud service and no account
 are needed. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
 Android app uses this to **highlight the sentence being read**, and you can tap any sentence to jump to it.
@@ -71,7 +71,7 @@ flowchart LR
     CLEAN --> REVIEW["Review<br/>(web page or phone)"]
     REVIEW --> TTS["Kokoro TTS<br/>sentence by sentence<br/>(desktop/tts)"]
     TTS --> LIB[("library/<br/>chNNN.m4a + book.json")]
-    LIB --> API["ebook-server<br/>FastAPI /api/v1"]
+    LIB --> API["epub2ear-server<br/>FastAPI /api/v1"]
     API --> WEB["Web page"]
   end
   API -- "Wi-Fi or VPN<br/>(token-protected)" --> APP["Android app<br/>download · play · read along"]
@@ -102,7 +102,7 @@ cd ebook-convert-to-audio
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # PyTorch with CUDA first
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\pip install -e .            # installs ebook-server, ebook-normalize and ebook-convert
+.venv\Scripts\pip install -e .            # installs epub2ear-server, epub2ear-normalize and epub2ear-convert
 
 # Optional: OCR for scanned PDFs (docTR; keeps the CUDA build of PyTorch)
 .venv\Scripts\pip install -r requirements-ocr.txt
@@ -120,7 +120,7 @@ For clearly better ones, open the web page, expand **Better Chinese voices (Koko
 
 ```powershell
 .venv\Scripts\activate
-ebook-server
+epub2ear-server
 ```
 
 Open <http://localhost:8000> and follow the three tabs:
@@ -139,34 +139,38 @@ Open <http://localhost:8000> and follow the three tabs:
 You can clean and convert without the server:
 
 ```powershell
-ebook-normalize path\to\book.epub                   # writes book.std.epub + book.std.report.txt
-ebook-convert path\to\book.std.epub --voice af_heart   # Chinese book: e.g. --voice zf_xiaoxiao
-ebook-convert path\to\book.std.epub --list-chapters # numbered chapter list
-ebook-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 or 1,3,5-6)
+epub2ear-normalize path\to\book.epub                   # writes book.std.epub + book.std.report.txt
+epub2ear-convert path\to\book.std.epub --voice af_heart   # Chinese book: e.g. --voice zf_xiaoxiao
+epub2ear-convert path\to\book.std.epub --list-chapters # numbered chapter list
+epub2ear-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 or 1,3,5-6)
 ```
 
 | Command | Main options |
 |---|---|
-| `ebook-server` | `--port` (default 8000), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
-| `ebook-normalize` | `--out`, `--ocr auto\|always\|never`, `--ignore-language` |
-| `ebook-convert` | `--voice`, `--speed`, `--chapters`, `--list-chapters`, `--out`, `--ignore-language`, `--tts BACKEND` |
+| `epub2ear-server` | `--port` (default 8000), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
+| `epub2ear-normalize` | `--out`, `--ocr auto\|always\|never`, `--ignore-language` |
+| `epub2ear-convert` | `--voice`, `--speed`, `--chapters`, `--list-chapters`, `--out`, `--ignore-language`, `--tts BACKEND` |
+
+The project used to be called Ebook Audio. The old command names (`ebook-server`, `ebook-normalize`, `ebook-convert`)
+and environment variables (`EBOOK_AUDIO_DATA`, `EBOOK_AUDIO_ADVERTISE`, `EBOOK_AUDIO_TTS`) still work; when both are
+set, the new variable wins. Run `pip install -e .` again after updating to get the new commands.
 
 ## Configuration
 
 | Setting | Purpose |
 |---|---|
-| `EBOOK_AUDIO_DATA=<folder>` | Keep `library/`, `cache/`, `drafts/` and the pairing token outside the project folder |
-| `EBOOK_AUDIO_ADVERTISE=<address>` / `--advertise` | The address the pairing QR code shows by default |
-| `EBOOK_AUDIO_TTS=<backend>` / `--tts` | The speech engine. Today only `kokoro` (Kokoro-82M). Without it, the engine picked in the page's **Speech engine** box is used |
+| `EPUB2EAR_DATA=<folder>` | Keep `library/`, `cache/`, `drafts/` and the pairing token outside the project folder |
+| `EPUB2EAR_ADVERTISE=<address>` / `--advertise` | The address the pairing QR code shows by default |
+| `EPUB2EAR_TTS=<backend>` / `--tts` | The speech engine. Today only `kokoro` (Kokoro-82M). Without it, the engine picked in the page's **Speech engine** box is used |
 | `HF_HOME`, `DOCTR_CACHE_DIR` | Where the TTS and OCR models are stored |
-| `ebook-server --new-token` | Make a new pairing token. This unpairs every phone |
+| `epub2ear-server --new-token` | Make a new pairing token. This unpairs every phone |
 
 The API reference is at <http://localhost:8000/docs> while the server runs. The full route table is in
 [`desktop/docs/api.md`](desktop/docs/api.md).
 
 ## Connecting a phone
 
-1. Start `ebook-server` and open <http://localhost:8000> on the PC.
+1. Start `epub2ear-server` and open <http://localhost:8000> on the PC.
 2. In the app, scan the QR code on that page. It holds the server's address and an access token. Without the token
    the API answers `401`. The PC's own browser needs no token.
 3. **Firewall:** allow inbound TCP on the server's port (8000 by default) for the network the phone uses.
@@ -179,7 +183,7 @@ the VPN address (or type one and press **Show QR**), and scan again.
 
 ### Get the APK
 
-Download `ebook-audio-<version>.apk` from the [latest release](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest).
+Download `epub2ear-<version>.apk` from the [latest release](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest).
 No build is needed. Every APK is signed with the project's key, so a newer one installs over an older one and keeps
 your downloads and settings.
 
@@ -325,7 +329,7 @@ publish a release, tag the commit and push the tag:
 
 ```powershell
 git tag v0.5.0
-git push origin v0.5.0      # -> a GitHub Release with ebook-audio-0.5.0.apk
+git push origin v0.5.0      # -> a GitHub Release with epub2ear-0.5.0.apk
 ```
 
 ## Roadmap

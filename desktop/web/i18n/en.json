@@ -1,5 +1,5 @@
 {
-  "app.name": "Ebook Audio",
+  "app.name": "epub2ear",
   "app.tagline": "Convert ebooks to audiobooks with Kokoro TTS. Phone app connects to:",
   "app.unpaired": "This device isn't paired: scan the QR code shown on the PC's page.",
   "app.not_paired": "not paired",

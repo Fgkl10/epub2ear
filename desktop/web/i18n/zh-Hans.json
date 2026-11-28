@@ -1,5 +1,5 @@
 {
-  "app.name": "电子书听书",
+  "app.name": "epub2ear（电子书听书）",
   "app.tagline": "使用 Kokoro TTS 将电子书转换为有声书。手机应用连接地址：",
   "app.unpaired": "此设备尚未配对：请扫描电脑页面上显示的二维码。",
   "app.not_paired": "未配对",

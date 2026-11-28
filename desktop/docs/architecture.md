@@ -17,23 +17,23 @@ Nothing imports `server` or `web`. `desktop/__init__.py` only sets the model cac
 
 Three commands, installed into the venv once with `pip install -e .` (`pyproject.toml`):
 
-- `ebook-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/PDF/TXT into
+- `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/PDF/TXT into
   `<name>.std.epub` plus `<name>.std.report.txt` for manual review (D-019). `--ignore-language` skips the language
   check (English or Chinese, D-042).
-- `ebook-convert <file.std.epub>` (`desktop.tts.build:main`): the command-line converter.
-  - It only converts cleaned files, and refuses anything else with the `ebook-normalize` command to run.
+- `epub2ear-convert <file.std.epub>` (`desktop.tts.build:main`): the command-line converter.
+  - It only converts cleaned files, and refuses anything else with the `epub2ear-normalize` command to run.
   - `--list-chapters` prints numbered chapters, and `--ignore-language` skips the language check (D-018); the book is
     then read in the voice's language.
   - A voice that doesn't speak the book's language gives way to that language's default voice (D-043).
   - `--chapters 3` / `2-4` / `1,3,5-6` converts only those chapters (1-based, after front matter is skipped) into
     `library/<book_id>-ch<spec>/`. That is a separate folder, so test conversions never touch the full book.
-- `ebook-server [--port 8000]` (`desktop.server.app:main`, also `python -m desktop.server`): one process with three
+- `epub2ear-server [--port 8000]` (`desktop.server.app:main`, also `python -m desktop.server`): one process with three
   layers (D-032):
   - the backend (`server/service.py`);
   - its JSON API under `/api/v1` (`server/api.py`);
   - the web page (`desktop/web/`), which only calls that API.
 
-  Interactive API docs are at `/docs`, and the contract is at `/openapi.json`. `EBOOK_AUDIO_DATA=<folder>` moves
+  Interactive API docs are at `/docs`, and the contract is at `/openapi.json`. `EPUB2EAR_DATA=<folder>` moves
   `library/`, `cache/` and `drafts/` out of the project, for example for a second test server.
 
 ## Module diagram
@@ -41,7 +41,7 @@ Three commands, installed into the venv once with `pip install -e .` (`pyproject
 ```mermaid
 flowchart LR
     subgraph server ["desktop/server (D-032)"]
-        SRV["app.py<br/>app, /static, mDNS<br/>(ebook-server)"]
+        SRV["app.py<br/>app, /static, mDNS<br/>(epub2ear-server)"]
         API["api.py<br/>/api/v1 routes + schemas"]
         SVC["service.py<br/>Drafts, Jobs, library,<br/>voice samples (no HTTP)"]
         AUTH["auth.py<br/>pairing token (D-037)"]
@@ -57,12 +57,12 @@ flowchart LR
     subgraph core ["desktop/core"]
         PARSE["parse.py<br/>load_book()"]
         SEG["segment.py<br/>split_text()"]
-        NORM["normalize.py<br/>clean → .std.epub<br/>(ebook-normalize)"]
+        NORM["normalize.py<br/>clean → .std.epub<br/>(epub2ear-normalize)"]
         LANG["language.py<br/>check_language() → en / zh"]
     end
 
     subgraph tts ["desktop/tts"]
-        BUILD["build.py<br/>build_book()<br/>(ebook-convert)"]
+        BUILD["build.py<br/>build_book()<br/>(epub2ear-convert)"]
         BACKEND["backend.py<br/>Backend interface, which backend<br/>(D-045)"]
         TTS["kokoro.py<br/>KokoroBackend, voices by language"]
         MODELS["models.py<br/>optional Kokoro v1.1-zh<br/>(D-044)"]
@@ -73,7 +73,7 @@ flowchart LR
     TTS --> TRAITS
     SVC -- "/settings/tts" --> BACKEND
     SVC -- "/models/zh" --> MODELS
-    CLI["ebook-convert CLI"] --> BUILD
+    CLI["epub2ear-convert CLI"] --> BUILD
     CACHE[("cache/&lt;book_id&gt;/<br/>*.npy")]
     FFMPEG[["ffmpeg<br/>(external)"]]
 
@@ -87,7 +87,7 @@ flowchart LR
     UP[("drafts/&lt;id&gt;/<br/>upload, book.std.epub,<br/>report.json, draft.json")]
     UI["desktop/web: index.html + app.js + app.css<br/>web UI + player (display only)"]
     PHONE["Phone / browser<br/>(Android app, android/)"]
-    MDNS["zeroconf<br/>_ebookaudio._tcp"]
+    MDNS["zeroconf<br/>_epub2ear._tcp"]
 
     NORM -- "PDF read with OCR<br/>(lazy import)" --> SCAN --> OCRM
     NORM --> LANG
@@ -126,21 +126,21 @@ flowchart LR
 | `ocr/scanned.py` | Pure functions that turn OCR lines (`Line` of `Word`s with boxes) into chapters: page cleanup, paragraphs, word fixes (D-023), chapter cuts and quiz answer placement (D-022). Steps in `workflow.md` section 0b. Returns notes for the report. | `rebuild(pages, lex) -> ScanResult`, `paragraphs(pages, lex, fixes)`, `load_scanned_pdf(path, progress) -> (Book, ScanResult)` |
 | `ocr/words.py` | A yes/no English word check for the OCR fixes: the pronunciation dictionary shipped with Kokoro's G2P (misaki, ~216,000 entries) plus simple inflections ('berries', 'makes'), possessives and hyphenated compounds. Never suggests a replacement. Empty when misaki is not installed (CI), which turns the dictionary fixes off. | `load_lexicon() -> Lexicon`, `Lexicon.knows(word)` |
 | `core/language.py` | Tells a book's language from its text: Chinese when most letters are Chinese characters, English by the share of English function words (D-018, D-042). Refuses anything else. Metadata is only a hint. Called by `normalize` and by `build_book` before TTS loads. Holds `SUPPORTED_LANGUAGES` (moved from the TTS module, so core imports nothing else, D-033). | `check_language(book) -> "en" \| "zh"`, `detect_language(book)`, `english_score`, `chinese_share`, `SUPPORTED_LANGUAGES` |
-| `tts/backend.py` | The TTS backend interface (D-045): what every engine offers, the `Voice` record, the registry of backends (lazy, no model import) and which one to use (`--tts` > `EBOOK_AUDIO_TTS` > `settings.json` > `kokoro`). | `Backend` (`languages()`, `voices(lang)`, `default_voice(lang)`, `synth(text, voice, speed)`, `sample_rate`, `unload()`, `cache_key()`, `voice_ids()`, `voice_for(voice, lang)`, `voice_language(voice)`), `Voice`, `BACKENDS`, `create(name)`, `chosen(root, cli)`, `save_setting()` |
+| `tts/backend.py` | The TTS backend interface (D-045): what every engine offers, the `Voice` record, the registry of backends (lazy, no model import) and which one to use (`--tts` > `EPUB2EAR_TTS` > `settings.json` > `kokoro`). | `Backend` (`languages()`, `voices(lang)`, `default_voice(lang)`, `synth(text, voice, speed)`, `sample_rate`, `unload()`, `cache_key()`, `voice_ids()`, `voice_for(voice, lang)`, `voice_language(voice)`), `Voice`, `BACKENDS`, `create(name)`, `chosen(root, cli)`, `save_setting()` |
 | `tts/kokoro.py` | The Kokoro-82M backend. One model on the GPU with one text pipeline per voice language (a/b/z) sharing it; `synth` is locked so a voice sample can run between two sentences of a conversion (D-031). Voices are grouped by language (D-043) and described from their ids plus measured traits (D-046). Chinese text goes through OpenCC `t2s` for pronunciation, and Latin words in it through an English G2P. With v1.1-zh installed, its voices use a second model, loaded on first use (D-044). One call per sentence, mono float32 at 24 kHz. Uses CUDA when available. Its cache key is the pre-D-045 `voice\|speed\|text`. | `KokoroBackend(device=None)`, the `Backend` methods, `unload(repo=None)`, `V10_VOICES`, `SAMPLE_RATE` |
 | `tts/voice_traits.py` | Measures each Kokoro voice's pitch (median F0) and pace (syllables per second of speech) and turns them into relative words (D-046). Run by hand (`python -m desktop.tts.voice_traits`); the app only reads the committed `voice_traits.json`. Imports Kokoro only inside `main()`. | `load() -> {voice: [traits]}`, `pitch_hz`, `speech_seconds`, `traits(measured)`, `main()` |
 | `tts/models.py` | The optional Kokoro v1.1-zh (D-044): its voice list, whether it is installed, and a background install and remove. No torch import. | `ZhModel`, `zh_installed()`, `repo_of(voice)`, `ZH_VOICES` |
-| `tts/build.py` | Orchestrates the pipeline: plan, synthesize (cached), stitch with silence gaps, compute timestamps, encode m4a with ffmpeg, write `book.json` after each chapter. `ROOT` is the data folder (`EBOOK_AUDIO_DATA` or the project). Stops with `Cancelled` between sentences when its `cancel` event is set (D-038). | `build_book(source, out_root, voice=None, speed, progress, backend=None, chapters, ignore_language, merge, cancel) -> Path` (no backend: the chosen one, D-045), `CachedSynth(backend, voice, speed, dir)`, `Cancelled`, `encode_m4a`, `ROOT`, `main()` (`--tts`) |
+| `tts/build.py` | Orchestrates the pipeline: plan, synthesize (cached), stitch with silence gaps, compute timestamps, encode m4a with ffmpeg, write `book.json` after each chapter. `ROOT` is the data folder (`EPUB2EAR_DATA` or the project). Stops with `Cancelled` between sentences when its `cancel` event is set (D-038). | `build_book(source, out_root, voice=None, speed, progress, backend=None, chapters, ignore_language, merge, cancel) -> Path` (no backend: the chosen one, D-045), `CachedSynth(backend, voice, speed, dir)`, `Cancelled`, `encode_m4a`, `ROOT`, `main()` (`--tts`) |
 | `server/service.py` | The backend, with no HTTP in it (D-032): drafts on disk with a clean worker (upload → `normalize` → review), a separate single-worker conversion queue for approved books (D-029), the library (list, manifest, file, delete) and cached voice samples. Every input check lives here, and refusals raise `Invalid` (400), `NotFound` (404) or `Conflict` (409). | `Drafts`, `Jobs`, `drafts`, `jobs`, `list_books()`, `read_book()`, `book_file()`, `delete_book()`, `voice_sample()`, `saved_samples()`, `delete_samples()`, `tts()`, `tts_setting()`, `set_tts()`, `configure_tts()`, `ServiceError` |
 | `server/api.py` | The JSON API v1 (`APIRouter(prefix="/api/v1")`): thin routes that call `service.py` and return Pydantic models, which are the written contract for the web page and the Android app. Uploads are multipart and every other body is JSON. Every error is `{"detail": ...}`. Every route depends on `auth.require_pairing` (D-037). | `router`, `API_VERSION`, models `Draft`, `DraftDetail`, `Job`, `BookSummary`, `Book`, `Info`, `Address`, `ApproveRequest`, `Error` |
 | `server/auth.py` | The pairing token (D-037), kept in `<data>/server-token`. Lets a request through from the PC's own page or with the token (`Authorization: Bearer` or `?token=`); otherwise 401. The exact local-page rule is in D-037; the flow in `workflow.md` 4b. | `token(new=False)`, `require_pairing(request)`, `is_local(request)` |
-| `server/network.py` | The PC's addresses for the phone (D-037), with no HTTP. It lists IPv4 addresses with adapter names (`ifaddr`, no loopback or link-local) and picks the default (`--advertise`, else `EBOOK_AUDIO_ADVERTISE`, else the default-route address). It also checks a typed address and builds the `#token=` URL and its QR SVG. | `phone_addresses(override)`, `preferred_address()`, `parse_address(text, port)`, `pair_url()`, `qr_svg()` |
+| `server/network.py` | The PC's addresses for the phone (D-037), with no HTTP. It lists IPv4 addresses with adapter names (`ifaddr`, no loopback or link-local) and picks the default (`--advertise`, else `EPUB2EAR_ADVERTISE`, else the default-route address). It also checks a typed address and builds the `#token=` URL and its QR SVG. | `phone_addresses(override)`, `preferred_address()`, `parse_address(text, port)`, `pair_url()`, `qr_svg()` |
 | `server/app.py` | The FastAPI `app`: includes the router, maps `ServiceError` to its status, serves `/` and `/static` (from `desktop/web/`), advertises mDNS on every IPv4 address (`path=/api/v1`) and prints the page and docs URLs at startup (no phone addresses: a phone scans the QR code on the page, which holds the token). Options: `--port`, `--advertise <address>`, `--new-token`. No domain logic. | `app`, `advertise()`, `main()` |
 | `web/` | `index.html` (markup), `app.css`, `app.js`: plain files with no build step. They display data and call only `/api/v1`; they don't clean or convert anything (checked by `test_api03`). Single-page UI with three tabs (D-030): **Clean** (upload with OCR mode, clean or clean & convert, "Cleaning & review" list), **Convert** (upload a cleaned `.std.epub`, approved books, conversion progress), **Library**. Also: review page (check-by-hand list, chapters and their text with a checkbox each to choose what to convert, removed parts, approve / Sigil download and upload / discard), conversion progress, library grid, reader with sentence highlighting and tap-to-seek, previous/next sentence buttons and a text size control kept in `localStorage` (D-039). Home: the QR code, a button for each PC address to switch it, and a field for a typed address (D-037). A token from `#token=` is kept and sent with every API call. Draft and job cards have **Cancel**, and draft cards show "converted N of M" (D-038). Every voice choice is a **Language ▸ Voice** pair (D-043), and a "Better Chinese voices" box installs or removes Kokoro v1.1-zh (D-044). Text in English, Simplified or Traditional Chinese from `i18n/en.json`, `zh-Hans.json`, `zh-Hant.json`: `data-i18n*` attributes in the markup, `t(key, vars)` in the script; the language follows the browser or the language dropdown at the top (English / 简体中文 / 繁體中文) (`localStorage` `ebookAudioLang`, D-040). Server messages stay English. | served at `/`; `i18n/` at `/static/i18n/` |
 
 ## On-disk layout
 
-Data folders sit in the project, or under `EBOOK_AUDIO_DATA` (`library/`, `cache/`, `drafts/`). Model caches always
+Data folders sit in the project, or under `EPUB2EAR_DATA` (`library/`, `cache/`, `drafts/`). Model caches always
 sit in the project.
 
 ```
@@ -245,7 +245,7 @@ The routes, error format, pairing rules and which calls the Android app makes ar
   backend's model.
 - Ctrl+C (D-036): both workers are daemon threads and stop with the process, and every file is written to a temp
   name and renamed (`*.npy.tmp`, `*.tmp.m4a`, `book.tmp`, `draft.tmp`). What an interruption leaves behind is in `workflow.md` 4a. This assumes one server per data
-  folder (a second server needs its own `EBOOK_AUDIO_DATA`).
+  folder (a second server needs its own `EPUB2EAR_DATA`).
 - Cancel (D-038): each job holds a `threading.Event`.
   - For a queued job, `Jobs.cancel` sets the status to `cancelled` under the jobs lock. The worker checks the status
     under the same lock before starting a job.

@@ -102,8 +102,11 @@ def test_lay04_cleaning_without_ocr_never_loads_it():
 
 def test_lay05_installed_commands_point_at_mains():
     text = (PROJECT / "pyproject.toml").read_text(encoding="utf-8")
-    scripts = dict(re.findall(r'^(ebook-[\w-]+)\s*=\s*"([\w.:]+)"', text, re.M))
-    assert set(scripts) == {"ebook-server", "ebook-normalize", "ebook-convert"}
+    scripts = dict(re.findall(r'^((?:epub2ear|ebook)-[\w-]+)\s*=\s*"([\w.:]+)"', text, re.M))
+    assert set(scripts) == {"epub2ear-server", "epub2ear-normalize", "epub2ear-convert",
+                            "ebook-server", "ebook-normalize", "ebook-convert"}
+    for old in ("server", "normalize", "convert"):  # the old names are aliases of the new ones (D-048)
+        assert scripts["ebook-" + old] == scripts["epub2ear-" + old]
     for target in scripts.values():
         module, func = target.split(":")
         out = subprocess.run([sys.executable, "-c", f"import {module} as m; assert callable(m.{func})"],

@@ -111,8 +111,21 @@ def test_api04_backend_has_no_http_in_it():
 
 
 def test_api05_test_data_folder_is_not_the_project():
-    data = Path(os.environ["EBOOK_AUDIO_DATA"]).resolve()
+    data = Path(os.environ["EPUB2EAR_DATA"]).resolve()
     assert data != PROJECT and service.DRAFTS.parent == data  # conftest moved it before the import
+
+
+def test_api06_old_variable_names_still_read(monkeypatch):
+    """D-048: EPUB2EAR_<name> first, else the name before the rename, EBOOK_AUDIO_<name>."""
+    from desktop import env
+
+    monkeypatch.delenv("EPUB2EAR_X", raising=False)
+    monkeypatch.delenv("EBOOK_AUDIO_X", raising=False)
+    assert env("X") == (None, "EPUB2EAR_X")
+    monkeypatch.setenv("EBOOK_AUDIO_X", "old")
+    assert env("X") == ("old", "EBOOK_AUDIO_X")
+    monkeypatch.setenv("EPUB2EAR_X", "new")
+    assert env("X") == ("new", "EPUB2EAR_X")
 
 
 # ---------------------------------------------------------------- page and static files

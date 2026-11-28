@@ -1,4 +1,4 @@
-# Installs the three commands into the venv (D-033):
+# Installs the three commands, plus their old names, into the venv (D-033, D-048):
 #   .venv\Scripts\python -m pip install -e .
 # Dependencies stay in the requirements files, because PyTorch must come from its CUDA index first
 # (requirements.txt; OCR: requirements-ocr.txt). Installing this project never changes them.
@@ -8,13 +8,17 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ebook-audio"
+name = "epub2ear"
 version = "0.1.0"
-description = "Convert ebooks into sentence-timestamped audiobooks with local Kokoro TTS, served over the LAN"
+description = "Convert EPUB, PDF and TXT books into sentence-timestamped audiobooks with local Kokoro TTS, served over the LAN"
 requires-python = ">=3.10,<3.13"
 dependencies = []
 
 [project.scripts]
+epub2ear-server = "desktop.server.app:main"
+epub2ear-normalize = "desktop.core.normalize:main"
+epub2ear-convert = "desktop.tts.build:main"
+# The names before the rename (D-048), kept so old habits and scripts keep working
 ebook-server = "desktop.server.app:main"
 ebook-normalize = "desktop.core.normalize:main"
 ebook-convert = "desktop.tts.build:main"

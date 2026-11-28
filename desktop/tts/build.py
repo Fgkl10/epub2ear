@@ -1,11 +1,11 @@
 """Convert an ebook into library/<book_id>/ with one .m4a per chapter + book.json.
 
 Usage:
-    ebook-normalize path/to/book.epub     # first: writes book.std.epub to review
-    ebook-convert path/to/book.std.epub [--voice af_heart] [--speed 1.0] [--out library]
-    ebook-convert path/to/book.epub --list-chapters
-    ebook-convert path/to/book.epub --chapters 3        # or 2-4, or 1,3,5-6
-    ebook-convert path/to/book.epub --ignore-language   # skip the language check (read in the voice's language)
+    epub2ear-normalize path/to/book.epub     # first: writes book.std.epub to review
+    epub2ear-convert path/to/book.std.epub [--voice af_heart] [--speed 1.0] [--out library]
+    epub2ear-convert path/to/book.epub --list-chapters
+    epub2ear-convert path/to/book.epub --chapters 3        # or 2-4, or 1,3,5-6
+    epub2ear-convert path/to/book.epub --ignore-language   # skip the language check (read in the voice's language)
 
 A Chinese book with an English voice (or the other way round) is read with that language's default voice.
 
@@ -33,15 +33,15 @@ from typing import Callable
 
 import numpy as np
 
-from .. import PROJECT
+from .. import PROJECT, env
 from ..core.language import LANGUAGE_NAMES, check_language, detect_language
 from ..core.parse import Book, load_book
 from ..core.segment import split_text
 from .backend import Backend, chosen, create
 
-# Data folder for library/, cache/ and drafts/: the project, unless EBOOK_AUDIO_DATA points elsewhere (D-032), so a
+# Data folder for library/, cache/ and drafts/: the project, unless EPUB2EAR_DATA (or the old EBOOK_AUDIO_DATA) points elsewhere (D-032), so a
 # second server (e.g. for testing) can run without touching the first one's books.
-ROOT = Path(os.environ.get("EBOOK_AUDIO_DATA") or PROJECT).resolve()
+ROOT = Path(env("DATA")[0] or PROJECT).resolve()
 SAMPLE_RATE = 24000  # Kokoro's; a backend passes its own
 SENTENCE_GAP_S = 0.25
 PARAGRAPH_GAP_S = 0.6
@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("source")
     ap.add_argument("--voice", help="default: the backend's default voice for the book's language")
     ap.add_argument("--tts", metavar="BACKEND",
-                    help="TTS backend (default: EBOOK_AUDIO_TTS, else the one picked on the server's page, else kokoro)")
+                    help="TTS backend (default: EPUB2EAR_TTS, else the one picked on the server's page, else kokoro)")
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--out", default=str(ROOT / "library"))
     ap.add_argument("--chapters", help="convert only these chapters, e.g. 3, 2-4 or 1,3,5-6 (see --list-chapters)")
@@ -398,7 +398,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     if not book.normalized:  # the CLI converts only reviewed, standard EPUBs (D-019)
         sys.exit(f'error: {args.source} has not been cleaned yet. Run:\n'
-                 f'  ebook-normalize "{args.source}"\n'
+                 f'  epub2ear-normalize "{args.source}"\n'
                  f'then check the .std.epub it writes and convert that file.')
 
     start = time.time()

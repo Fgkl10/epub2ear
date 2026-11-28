@@ -27,9 +27,10 @@ jobs:
       - name: Install the commands (D-033)
         run: |
           pip install -e .
-          ebook-normalize --help
-          ebook-convert --help
-          EBOOK_AUDIO_DATA="$RUNNER_TEMP/ebook-data" ebook-server --help
+          epub2ear-normalize --help
+          epub2ear-convert --help
+          EPUB2EAR_DATA="$RUNNER_TEMP/epub2ear-data" epub2ear-server --help
+          ebook-server --help  # the old names stay as aliases (D-048)
 
       - name: Run tests
         run: python -m pytest tests/ -v

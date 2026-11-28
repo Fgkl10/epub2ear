@@ -131,8 +131,11 @@ def test_tts14_which_backend(tmp_path, monkeypatch, other):
     assert backend.chosen(tmp_path) == ("kokoro", None)  # nothing set
     backend.save_setting(tmp_path, "tts", "other")
     assert backend.chosen(tmp_path) == ("other", None)  # picked on the page
+    monkeypatch.setenv("EBOOK_AUDIO_TTS", "other")  # the old name still works (D-048)
+    assert backend.chosen(tmp_path) == ("other", "EBOOK_AUDIO_TTS")
     monkeypatch.setenv(backend.ENV, "kokoro")
-    assert backend.chosen(tmp_path) == ("kokoro", "EBOOK_AUDIO_TTS")
+    assert backend.chosen(tmp_path) == ("kokoro", "EPUB2EAR_TTS")  # the new name wins over the old one
+    monkeypatch.delenv("EBOOK_AUDIO_TTS")
     assert backend.chosen(tmp_path, "other") == ("other", "--tts")  # the command line wins
     monkeypatch.setenv(backend.ENV, "nope")
     with pytest.raises(ValueError, match="Unknown TTS backend 'nope'"):

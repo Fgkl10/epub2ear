@@ -46,6 +46,7 @@ keyword, then read only that entry.
 | A-021 | Chinese voices: Language and Voice pickers, Chinese read-along | convert, player | desktop D-042, D-043 | here |
 | A-022 | Voice names in the Voice dropdown | convert | desktop D-046 | here |
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
+| A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-048 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -257,3 +258,18 @@ Why: The wait is explained, and a voice heard once never waits again.
 Consequences:
 - A sample is kept by voice id only: if the PC changes its sample sentence, the phone keeps the old one until deleted.
 - A failed fetch shows a toast ("Could not play the voice sample").
+
+## A-024 Renamed to epub2ear; the app's identity stays
+Status: Accepted · Milestone: M8 (rename)
+Context: The project was renamed from "Ebook Audio" to epub2ear (desktop D-048). An Android app is identified by its
+applicationId and its signing certificate: changing either makes it a different app that cannot update the one on
+the phone, so the user would lose the pairing, the downloaded books and the listening positions.
+Decision:
+- What the user sees changes: the launcher name is "epub2ear" in every language (the Chinese long form
+  "epub2ear（电子书听书）" is too wide for a launcher label and would be cut), the pairing hint names
+  `epub2ear-server`, the APK files are `epub2ear-<version>.apk` and the Gradle project is `epub2ear`.
+- What identifies the app stays: `applicationId` and `namespace` `app.ebookaudio` (so the Kotlin packages stay
+  `app.ebookaudio.*`), the session command `app.ebookaudio.SLEEP`, and the release key (alias `ebook-audio`,
+  `CN=Ebook Audio`, A-020), which `apk.yml` still checks.
+Why: Installs over the current app; the old names are only seen by developers.
+Consequences: The code and certificate keep the old name. Test AND-M42 checks the update on a phone.

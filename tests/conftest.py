@@ -8,7 +8,12 @@ import tempfile
 
 import pytest
 
-os.environ["EBOOK_AUDIO_DATA"] = tempfile.mkdtemp(prefix="ebook-audio-test-")
+os.environ["EPUB2EAR_DATA"] = tempfile.mkdtemp(prefix="epub2ear-test-")
+# A developer's own settings, under the old or the new names (D-048), must not reach the tests
+for _name in ("DATA", "TTS", "ADVERTISE"):
+    os.environ.pop("EBOOK_AUDIO_" + _name, None)
+for _name in ("TTS", "ADVERTISE"):
+    os.environ.pop("EPUB2EAR_" + _name, None)
 
 
 @pytest.fixture(autouse=True)

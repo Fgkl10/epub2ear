@@ -1,6 +1,6 @@
 <div align="center">
 
-# 電子書聽書（Ebook Audio）
+# epub2ear（電子書聽書）
 
 **在自己的電腦上把電子書轉換成有聲書，然後在任何 Android 手機上收聽，唸到哪一句就標示哪一句。**
 
@@ -36,7 +36,7 @@
 
 ## 簡介
 
-電子書聽書在**本機**把 EPUB、PDF 和 TXT 電子書轉換為有聲書。它使用
+epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名稱裡雖然有 epub，但不只支援 EPUB：**EPUB、PDF 和 TXT 都能轉**（掃描版 PDF 需安裝選用的 OCR）。它使用
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。每個句子各自合成，
 所以應用程式知道每一句的準確起訖時間。Android 應用程式藉此**標示正在朗讀的句子**，輕觸任何句子即可跳到那裡。
 
@@ -68,7 +68,7 @@ flowchart LR
     CLEAN --> REVIEW["審閱<br/>(網頁或手機)"]
     REVIEW --> TTS["Kokoro 語音合成<br/>逐句產生<br/>(desktop/tts)"]
     TTS --> LIB[("library/<br/>chNNN.m4a + book.json")]
-    LIB --> API["ebook-server<br/>FastAPI /api/v1"]
+    LIB --> API["epub2ear-server<br/>FastAPI /api/v1"]
     API --> WEB["網頁"]
   end
   API -- "Wi-Fi 或 VPN<br/>(權杖保護)" --> APP["Android 應用程式<br/>下載 · 播放 · 跟讀"]
@@ -98,7 +98,7 @@ cd ebook-convert-to-audio
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # 先安裝支援 CUDA 的 PyTorch
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\pip install -e .            # 安裝 ebook-server、ebook-normalize 和 ebook-convert 指令
+.venv\Scripts\pip install -e .            # 安裝 epub2ear-server、epub2ear-normalize 和 epub2ear-convert 指令
 
 # 選用：掃描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
 .venv\Scripts\pip install -r requirements-ocr.txt
@@ -112,7 +112,7 @@ py -3.10 -m venv .venv
 
 ```powershell
 .venv\Scripts\activate
-ebook-server
+epub2ear-server
 ```
 
 開啟 <http://localhost:8000>，依序使用三個分頁：
@@ -128,34 +128,38 @@ ebook-server
 不啟動伺服器也可以清理和轉換：
 
 ```powershell
-ebook-normalize path\to\book.epub                   # 產生 book.std.epub 和 book.std.report.txt
-ebook-convert path\to\book.std.epub --voice af_heart   # 中文書：例如 --voice zf_xiaoxiao
-ebook-convert path\to\book.std.epub --list-chapters # 列出編號的章節
-ebook-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也可以 2-4 或 1,3,5-6）
+epub2ear-normalize path\to\book.epub                   # 產生 book.std.epub 和 book.std.report.txt
+epub2ear-convert path\to\book.std.epub --voice af_heart   # 中文書：例如 --voice zf_xiaoxiao
+epub2ear-convert path\to\book.std.epub --list-chapters # 列出編號的章節
+epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也可以 2-4 或 1,3,5-6）
 ```
 
 | 指令 | 主要參數 |
 |---|---|
-| `ebook-server` | `--port`（預設 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
-| `ebook-normalize` | `--out`、`--ocr auto\|always\|never`、`--ignore-language` |
-| `ebook-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
+| `epub2ear-server` | `--port`（預設 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
+| `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ignore-language` |
+| `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
+
+本專案原名 Ebook Audio。舊的指令名稱（`ebook-server`、`ebook-normalize`、`ebook-convert`）和環境變數
+（`EBOOK_AUDIO_DATA`、`EBOOK_AUDIO_ADVERTISE`、`EBOOK_AUDIO_TTS`）仍然可用；新舊變數同時設定時，以新的為準。
+更新程式碼後請重新執行一次 `pip install -e .`，才會裝上新指令。
 
 ## 設定
 
 | 設定 | 用途 |
 |---|---|
-| `EBOOK_AUDIO_DATA=<資料夾>` | 把 `library/`、`cache/`、`drafts/` 和配對權杖放在專案資料夾之外 |
-| `EBOOK_AUDIO_ADVERTISE=<位址>` / `--advertise` | 配對 QR 碼預設顯示的位址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 語音引擎。目前只有 `kokoro`（Kokoro-82M）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `EPUB2EAR_DATA=<資料夾>` | 把 `library/`、`cache/`、`drafts/` 和配對權杖放在專案資料夾之外 |
+| `EPUB2EAR_ADVERTISE=<位址>` / `--advertise` | 配對 QR 碼預設顯示的位址 |
+| `EPUB2EAR_TTS=<引擎>` / `--tts` | 語音引擎。目前只有 `kokoro`（Kokoro-82M）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 語音和 OCR 模型的存放位置 |
-| `ebook-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
+| `epub2ear-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
 
 伺服器執行時，API 文件在 <http://localhost:8000/docs>。完整的路由表請見
 [`desktop/docs/api.md`](desktop/docs/api.md)。
 
 ## 連接手機
 
-1. 啟動 `ebook-server`，在電腦上開啟 <http://localhost:8000>。
+1. 啟動 `epub2ear-server`，在電腦上開啟 <http://localhost:8000>。
 2. 在應用程式中掃描該頁面上的 QR 碼。QR 碼包含伺服器位址和存取權杖；沒有權杖時 API 會回傳 `401`。電腦本身的瀏覽器不需要權杖。
 3. **防火牆：** 為手機使用的網路開放伺服器連接埠（預設 8000）的輸入 TCP 連線。
 
@@ -166,7 +170,7 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也可�
 
 ### 取得 APK
 
-從[最新版本](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)下載 `ebook-audio-<版本>.apk`，不需要自己編譯。
+從[最新版本](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)下載 `epub2ear-<版本>.apk`，不需要自己編譯。
 所有 APK 都以本專案的金鑰簽署，所以新版本可以直接覆蓋安裝舊版本，下載的書和設定都會保留。
 
 上次發布之後 `master` 的最新建置在
@@ -295,7 +299,7 @@ CI（GitHub Actions）會在每個 Pull Request 上執行這兩項。開發流�
 
 ```powershell
 git tag v0.5.0
-git push origin v0.5.0      # -> 產生附有 ebook-audio-0.5.0.apk 的 GitHub Release
+git push origin v0.5.0      # -> 產生附有 epub2ear-0.5.0.apk 的 GitHub Release
 ```
 
 ## 發展藍圖

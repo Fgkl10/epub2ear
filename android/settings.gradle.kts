@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ebook-audio"
+rootProject.name = "epub2ear"
 include(":app")

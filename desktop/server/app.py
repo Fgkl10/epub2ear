@@ -1,7 +1,7 @@
 """LAN server: one process holding the backend (service.py), its JSON API (api.py, under /api/v1) and the web page
 (desktop/web/, plain files that only call the API, served at /static). D-032, D-033.
 
-Run:  ebook-server [--port 8000]      (or: python -m desktop.server)
+Run:  epub2ear-server [--port 8000]      (or: python -m desktop.server)
 Then open http://localhost:8000 on the PC, or the printed LAN address on the phone. API docs: /docs.
 """
 from __future__ import annotations
@@ -19,10 +19,10 @@ from . import auth, network
 from .api import API_VERSION, PREFIX, router, service_error
 
 STATIC = PROJECT / "desktop" / "web"
-SERVICE_TYPE = "_ebookaudio._tcp.local."
+SERVICE_TYPE = "_epub2ear._tcp.local."
 SHUTDOWN_GRACE_S = 1  # seconds a Ctrl+C waits for open requests (downloads, page loads) before closing them
 
-app = FastAPI(title="Ebook Audio Server", version=f"{API_VERSION}",
+app = FastAPI(title="epub2ear server", version=f"{API_VERSION}",
               description="Ebook to audiobook conversion. Clients use only the JSON API under " + PREFIX + ".")
 app.state.port = 8000
 app.include_router(router)
@@ -77,7 +77,7 @@ def main() -> None:
     ap.add_argument("--new-token", action="store_true",
                     help="make a new pairing token: every phone has to scan the QR code again")
     ap.add_argument("--tts", metavar="BACKEND",
-                    help="the TTS backend (also $EBOOK_AUDIO_TTS); then the page can't change it. "
+                    help="the TTS backend (also $EPUB2EAR_TTS); then the page can't change it. "
                          "Default: the one picked on the page, else kokoro")
     args = ap.parse_args()
     try:
@@ -105,7 +105,7 @@ def main() -> None:
     adv = advertise(args.port, [a["address"] for a in addresses if _is_ipv4(a["address"])])
     # No phone addresses here: a phone needs the token, which only the QR code on the page carries (D-037). The page
     # lists every address with its own QR code.
-    print(f"\n  Ebook Audio Server\n  On this PC:   http://localhost:{args.port}\n"
+    print(f"\n  epub2ear server\n  On this PC:   http://localhost:{args.port}\n"
           f"  Phone:        scan the QR code at http://localhost:{args.port}\n"
           f"  API docs:     http://localhost:{args.port}/docs\n"
           f"  Speech:       {service.tts().name}\n"

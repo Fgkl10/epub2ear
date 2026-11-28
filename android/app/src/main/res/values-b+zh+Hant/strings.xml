@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Traditional Chinese (zh-Hant, Taiwan wording). Keep the keys in step with values/strings.xml (A-017). -->
 <resources>
-    <string name="app_name">電子書聽書</string>
+    <string name="app_name">epub2ear</string>
 
     <!-- common -->
     <string name="back">返回</string>
@@ -70,7 +70,7 @@
     <string name="pair_api_version">電腦使用的 API 版本為 %1$d，這個應用程式需要版本 1。請更新應用程式。</string>
     <string name="pair_refused">電腦拒絕了這個配對碼：它可能已產生新的權杖。請重新掃描 QR 碼。</string>
     <string name="pair_cant_reach">無法連線到 %1$s。電腦上的伺服器是否正在執行？這支手機能否連到該位址（同一個 Wi-Fi，或 ZeroTier 等 VPN）？如果手機使用其他網路，請在電腦頁面的「其他位址」中選擇對應位址，然後重新掃描。</string>
-    <string name="pair_intro">在電腦上啟動 ebook-server 並開啟 http://localhost:8000，然後掃描頁面上顯示的 QR 碼。使用 ZeroTier 等 VPN？請先在「其他位址」中點選它的位址。</string>
+    <string name="pair_intro">在電腦上啟動 epub2ear-server 並開啟 http://localhost:8000，然後掃描頁面上顯示的 QR 碼。使用 ZeroTier 等 VPN？請先在「其他位址」中點選它的位址。</string>
     <string name="pair_scan_camera">用相機掃描</string>
     <string name="pair_or_paste">或貼上配對連結（http://…/#token=…）：</string>
     <string name="pair_link">配對連結</string>
