@@ -141,18 +141,34 @@
     <string name="bg_steps_vivo">1. Settings → Battery → Background power consumption → this app → Allow\n2. App info → Permissions → Autostart → on\n3. In Recents, lock the app\'s card</string>
     <string name="bg_steps_other">1. App info → Battery → Unrestricted (or \"Don\'t optimize\")\n2. If the phone has an autostart or background-app setting, allow this app there too</string>
     <string name="open_app_info">Open app info</string>
+    <string name="pc_engine_title">Speech engine on the PC</string>
+    <string name="pc_engine_label">Engine</string>
+    <string name="pc_engine_fixed">Set with %1$s when the PC\'s server started.</string>
+    <string name="pc_engine_not_set_up">%1$s (not set up)</string>
+    <string name="pc_engine_azure_note">Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION on the PC before starting the server.</string>
+    <string name="pc_engine_more">Voice downloads for each engine are in Settings on the PC\'s page.</string>
+    <string name="pc_engine_not_paired">Pair with the PC to see its speech engine.</string>
+    <string name="pc_samples">Voice samples saved on the PC: %1$s</string>
+    <string name="pc_samples_delete">Delete samples on the PC</string>
 
     <!-- convert -->
     <string name="convert_title">Convert on the PC</string>
     <string name="add_book">Add a book</string>
     <string name="convert_pair_hint">Pair with the PC to convert books from this phone.</string>
     <string name="convert_cant_reach">Can\'t reach the PC (%1$s). Is the server running, and is this phone on the same network or VPN?</string>
-    <string name="conversions_running">Conversions running</string>
+    <string name="cleaning_title">Cleaning</string>
+    <string name="cleaning_empty">Nothing cleaning. Add a book; once cleaned it waits under Ready to convert.</string>
+    <string name="ready_title">Ready to convert (%1$d)</string>
+    <string name="ready_empty">No cleaned books waiting.</string>
+    <string name="convert">Convert</string>
+    <string name="nothing_new">Every chapter is already in the library. Open Review to convert them again.</string>
+    <string name="wrong_language">This book is in %1$s, but %2$s is a %3$s voice.</string>
+    <string name="convert_anyway_question">Convert anyway?</string>
+    <string name="convert_anyway">Convert</string>
+    <string name="converting_title">Converting &amp; converted</string>
+    <string name="converting_empty">Nothing converting yet. Tap Convert on a book above.</string>
+    <string name="conversion_progress">Conversion progress</string>
     <string name="no_conversions">No conversions running.</string>
-    <string name="cleaned_to_review">Cleaned, to review</string>
-    <string name="cleaned_empty">Nothing here. Add a book to clean it on the PC.</string>
-    <string name="approved">Approved</string>
-    <string name="approved_empty">No approved books yet.</string>
     <string name="confirm_cancel_conversion">Cancel this conversion? Finished chapters stay in the library; approving again resumes where it stopped.</string>
     <string name="confirm_discard_draft">Discard this cleaned book? The uploaded file and the cleaned version are deleted on the PC. A converted book stays in the library.</string>
     <string name="job_progress">%1$d/%2$d sentences · %3$s%%</string>
@@ -167,7 +183,7 @@
     <string name="review_again">Review again</string>
     <string name="listen">Listen</string>
     <string name="status_cleaning">cleaning</string>
-    <string name="status_review">ready for review</string>
+    <string name="status_review">cleaned</string>
     <string name="status_queued">waiting to convert</string>
     <string name="status_converting">converting</string>
     <string name="status_done">converted</string>
@@ -204,8 +220,8 @@
     <string name="choose_another">Choose another file</string>
     <string name="already_cleaned">Already cleaned (.std.epub)</string>
     <string name="already_cleaned_hint">From the PC\'s cleaner or Sigil: converts right away, no review.</string>
-    <string name="skip_review">Skip review</string>
-    <string name="skip_review_hint">Convert right after cleaning, without checking the chapters first.</string>
+    <string name="skip_review">Convert right after cleaning</string>
+    <string name="skip_review_hint">Skip review: the chapters aren\'t checked first. Otherwise the book waits under Ready to convert.</string>
     <string name="ocr_title">OCR (scanned PDFs)</string>
     <string name="ocr_auto">auto</string>
     <string name="ocr_always">always</string>
@@ -221,7 +237,7 @@
     <string name="upload_failed">Upload failed</string>
     <string name="cant_read">Can\'t read %1$s</string>
     <string name="not_cleaned_title">Not cleaned yet</string>
-    <string name="not_cleaned_text">\"%1$s\" is not cleaned yet, so it can\'t be converted directly. Clean it now? It will appear under \"Cleaned, to review\".</string>
+    <string name="not_cleaned_text">\"%1$s\" is not cleaned yet, so it can\'t be converted directly. Clean it now? Once cleaned it waits under \"Ready to convert\".</string>
     <string name="clean_it">Clean it</string>
 
     <!-- voice picker -->

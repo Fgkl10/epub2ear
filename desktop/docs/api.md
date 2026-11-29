@@ -95,10 +95,9 @@ Removed in D-052, with no client left that called them: `/models/zh` (GET, POST,
 
 ## What the Android app calls
 
-The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes, the three
-`/engines/{engine}/assets` routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those are the
-web page's typed-address QR code, the Sigil round-trip, an engine's models and voices, picking the speech engine and
-the PC's saved samples, which stay on the PC's page).
+The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes and the three
+`/engines/{engine}/assets` routes (those are the web page's typed-address QR code, the Sigil round-trip and an
+engine's models and voices, which stay on the PC's page).
 
 | Call | Used for |
 |---|---|
@@ -110,8 +109,10 @@ the PC's saved samples, which stay on the PC's page).
 | `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible) |
 | `POST /drafts` (multipart: file, voice, speed, auto, ocr) | Upload a book to clean |
 | `POST /drafts/cleaned` (multipart: file, voice, speed) | Upload an already-cleaned .std.epub; converts at once |
-| `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text |
-| `POST /drafts/{id}/approve` (`{voice, speed, chapters}`; `null` = all) | Convert |
+| `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text; Convert's voice dialog: the book's voice and language, mixed-voice check (A-025) |
+| `POST /drafts/{id}/approve` (`{voice, speed, chapters}`; `null` = all) | Convert (from Review or the voice dialog) |
+| `GET /settings/tts`, `PUT /settings/tts` | Settings → Speech engine on the PC: show and switch the engine (A-025; 409 while converting or when fixed at start) |
+| `GET /voices/samples`, `DELETE /voices/samples` | Settings: the PC's saved samples and Delete samples on the PC (A-025) |
 | `POST /drafts/{id}/cancel`, `POST /jobs/{id}/cancel`, `DELETE /drafts/{id}` | Cancel, discard |
 | `GET /voices/{voice}/sample` | ▶ voice sample, fetched with the Bearer header and kept on the phone (A-023) |
 

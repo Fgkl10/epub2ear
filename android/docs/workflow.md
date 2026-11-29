@@ -96,7 +96,10 @@ sequenceDiagram
   end
 ```
 
-## Convert on the PC from the phone (M4b)
+## Convert on the PC from the phone (M4b, M12)
+
+The Convert screen lists, top to bottom: Cleaning, Ready to convert (n), Converting & converted, Conversion progress
+(A-025, like the web page's D-049).
 
 ```mermaid
 flowchart TD
@@ -105,18 +108,31 @@ flowchart TD
   P -- no --> PR[Pair screen] --> B
   P -- yes --> B
   B --> C{Already cleaned?}
-  C -- "yes (.std.epub)" --> D["POST /drafts/cleaned"]
+  C -- "yes (.std.epub): voice shown" --> D["POST /drafts/cleaned"]
   D -- "400 Not a cleaned book" --> E["Clean it now?"] --> F
   D -- ok --> J
-  C -- no --> F["POST /drafts (voice, speed, auto, ocr)"]
-  F --> G["PC cleans it: draft 'cleaning'"]
-  G -- "auto (skip review)" --> J
-  G --> H["Review: report, chapter text, picks, Language ▸ Voice + sample<br/>(starts on the book's language, A-021), speed"]
-  H -- "Approve (chapters, or null = all)" --> J["Job runs: Convert tab shows progress (polled every 2 s)"]
-  H -- Discard --> X[Draft deleted]
+  C -- no --> F["POST /drafts (voice, speed, auto, ocr)<br/>voice shown only with 'Convert right after cleaning';<br/>else the remembered voice is sent"]
+  F --> G["PC cleans it: under Cleaning"]
+  G -- "auto" --> J
+  G --> R["Ready to convert (n): status 'cleaned'"]
+  R -- Convert --> Q["Voice dialog: Language ▸ Voice ▸ ▶ ▸ Speed<br/>starts on the book's voice, else the last one for its language"]
+  R -- Review --> H["Review: report, chapter text, picks, Language ▸ Voice + sample, speed<br/>(same start voice)"]
+  R -- Discard --> X[Draft deleted]
+  Q --> W{"Voice in another language,<br/>or would mix voices?"}
+  H --> W
+  W -- "yes: Convert anyway?" --> Y{Answer}
+  Y -- Back --> Q
+  W -- no --> J["POST /drafts/{id}/approve (chapters, or null = all)<br/>Job runs: progress polled every 2 s"]
+  Y -- Convert --> J
   J -- Cancel --> K["Job cancelled, finished chapters kept"]
-  J -- done --> L["Listen: book screen (stream or download)"]
+  J -- done --> L["Converting & converted: Listen (book screen), Review again"]
 ```
+
+Settings → **Speech engine on the PC** (A-025): `GET /settings/tts` and `GET /voices/samples` when Settings opens
+(paired only). Picking an engine sends `PUT /settings/tts`; an engine that isn't set up shows its reason instead, and
+a 409 (a conversion runs, or the PC's start fixed the engine) shows the PC's message. The Convert screen reads `/info`
+again on its next visit, so the voice lists follow the new engine. **Delete samples on the PC** sends
+`DELETE /voices/samples`.
 
 ## Building and publishing the APK (A-020)
 

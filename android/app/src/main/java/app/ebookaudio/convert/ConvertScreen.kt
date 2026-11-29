@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -39,9 +40,11 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.media3.session.MediaController
 import app.ebookaudio.R
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Draft
+import app.ebookaudio.api.Info
 import app.ebookaudio.api.Job
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.graph
@@ -52,10 +55,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** What the PC is cleaning and converting, like the web page's Clean and Convert tabs (A-011). Polls every 2 s. */
+/**
+ * What the PC is cleaning and converting, in the web page's order (desktop D-049, A-025): books cleaning, books ready
+ * to convert (Convert opens a voice dialog), books converting or converted, and the conversions' progress.
+ * Polls every 2 s while shown (A-011).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConvertScreen(
+    book: MediaController?,
     onAdd: () -> Unit,
     onReview: (String) -> Unit,
     onListen: (String) -> Unit,
@@ -66,12 +74,16 @@ fun ConvertScreen(
     val res = LocalResources.current
     val graph = context.graph
     val scope = rememberCoroutineScope()
+    val sample = rememberSamplePlayer()
     var api by remember { mutableStateOf<ApiClient?>(null) }
+    var info by remember { mutableStateOf<Info?>(null) }
+    var dialog by remember { mutableStateOf<Pair<Draft, QuickConvert>?>(null) } // the voice dialog of a Convert tap
     var drafts by remember { mutableStateOf<List<Draft>?>(null) }
     var jobs by remember { mutableStateOf<List<Job>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var notPaired by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    var starting by remember { mutableStateOf(emptySet<String>()) } // drafts whose Convert is on its way
 
     suspend fun refresh() {
         try {
@@ -88,6 +100,7 @@ fun ConvertScreen(
     }
 
     LifecycleResumeEffect(Unit) {
+        info = null // the PC's voices are read again: the speech engine may have changed in Settings
         val poll = scope.launch { while (isActive) { refresh(); delay(2_000) } }
         onPauseOrDispose { poll.cancel() }
     }
@@ -97,6 +110,35 @@ fun ConvertScreen(
         scope.launch {
             try { block(a) } catch (e: IOException) { error = res.errorText(e) }
             refresh()
+        }
+    }
+
+    /** Approves [d] with the voice picked in the dialog and its default chapters. */
+    fun approve(d: Draft, v: String, s: Double) {
+        val a = api ?: return
+        starting = starting + d.id
+        scope.launch {
+            try { a.approve(d.id, v, s, ConvertRules.quickChapters(d)) } catch (e: IOException) { error = res.errorText(e) }
+            refresh()
+            starting = starting - d.id
+        }
+    }
+
+    /** Convert on a ready book: opens the voice dialog, starting where Review would (A-025). */
+    fun quickConvert(d: Draft) {
+        val a = api ?: return
+        starting = starting + d.id
+        scope.launch {
+            try {
+                val i = info ?: a.info().also { info = it }
+                val detail = a.draft(d.id)
+                val saved = graph.settings.convertVoice()
+                dialog = d to QuickConvert(detail, ConvertRules.defaultChapters(d).toSet(),
+                    ConvertRules.startVoiceFor(detail, i.languages, saved.voices), detail.bookSpeed ?: saved.speed)
+            } catch (e: IOException) {
+                error = res.errorText(e)
+            }
+            starting = starting - d.id
         }
     }
 
@@ -124,12 +166,13 @@ fun ConvertScreen(
         }
         val cancelText = stringResource(R.string.confirm_cancel_conversion)
         val discardText = stringResource(R.string.confirm_discard_draft)
-        val runningTitle = stringResource(R.string.conversions_running)
+        val cleaningTitle = stringResource(R.string.cleaning_title)
+        val cleaningEmpty = stringResource(R.string.cleaning_empty)
+        val convertingTitle = stringResource(R.string.converting_title)
+        val convertingEmpty = stringResource(R.string.converting_empty)
+        val progressTitle = stringResource(R.string.conversion_progress)
         val noRunning = stringResource(R.string.no_conversions)
-        val cleanedTitle = stringResource(R.string.cleaned_to_review)
-        val cleanedEmpty = stringResource(R.string.cleaned_empty)
-        val approvedTitle = stringResource(R.string.approved)
-        val approvedEmpty = stringResource(R.string.approved_empty)
+        val readyEmpty = stringResource(R.string.ready_empty)
         val all = drafts
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 88.dp)) {
             error?.let { item { Message(it, isError = true) } }
@@ -137,26 +180,44 @@ fun ConvertScreen(
                 item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
                 return@LazyColumn
             }
+            val cleaning = all.filter(ConvertRules::isCleaning)
+            section("cleaning", cleaningTitle, cleaning.isEmpty(), cleaningEmpty)
+            items(cleaning, key = { "draft-" + it.id }) { d ->
+                DraftCard(d, onReview, onListen, onCancel = {},
+                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
+            }
+
+            val ready = all.filter(ConvertRules::isReady)
+            val readyTitle = res.getString(R.string.ready_title, ready.size)
+            section("ready", readyTitle, ready.isEmpty(), readyEmpty)
+            items(ready, key = { "draft-" + it.id }) { d ->
+                DraftCard(d, onReview, onListen, onCancel = {},
+                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } },
+                    onConvert = { quickConvert(d) },
+                    convertEnabled = d.id !in starting)
+            }
+
+            val converting = all.filter(ConvertRules::isConverting)
+            section("converting", convertingTitle, converting.isEmpty(), convertingEmpty)
+            items(converting, key = { "draft-" + it.id }) { d ->
+                DraftCard(d, onReview, onListen,
+                    onCancel = { confirm = Confirm(cancelText) { it.cancelDraft(d.id) } },
+                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
+            }
+
             val visible = ConvertRules.visibleJobs(jobs, System.currentTimeMillis() / 1000.0)
-            section("running", runningTitle, visible.isEmpty(), noRunning)
+            section("progress", progressTitle, visible.isEmpty(), noRunning)
             items(visible, key = { "job-" + it.id }) { j ->
                 JobCard(j, onCancel = {
                     confirm = Confirm(cancelText) { it.cancelJob(j.id) }
                 })
             }
-            val cleaning = all.filter(ConvertRules::isCleaning)
-            section("cleaned", cleanedTitle, cleaning.isEmpty(), cleanedEmpty)
-            items(cleaning, key = { "draft-" + it.id }) { d ->
-                DraftCard(d, onReview, onListen, onCancel = {}, onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
-            }
-            val approved = all.filterNot(ConvertRules::isCleaning)
-            section("approved", approvedTitle, approved.isEmpty(), approvedEmpty)
-            items(approved, key = { "draft-" + it.id }) { d ->
-                DraftCard(d, onReview, onListen,
-                    onCancel = { confirm = Confirm(cancelText) { it.cancelDraft(d.id) } },
-                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
-            }
         }
+    }
+
+    dialog?.let { (d, q) ->
+        ConvertDialog(q, info?.languages.orEmpty(), api, sample, book, onDismiss = { dialog = null },
+            onConvert = { v, s -> dialog = null; approve(d, v, s) })
     }
 
     confirm?.let { c ->
@@ -199,6 +260,7 @@ private fun JobCard(j: Job, onCancel: () -> Unit) {
     }
 }
 
+/** A draft; a ready one ([onConvert] set) has the one-tap Convert button first. */
 @Composable
 private fun DraftCard(
     d: Draft,
@@ -206,6 +268,8 @@ private fun DraftCard(
     onListen: (String) -> Unit,
     onCancel: () -> Unit,
     onDiscard: () -> Unit,
+    onConvert: (() -> Unit)? = null,
+    convertEnabled: Boolean = false,
 ) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -215,14 +279,21 @@ private fun DraftCard(
                 parts += stringResource(R.string.draft_chapters, d.chapters)
                 if (d.checks > 0) parts += stringResource(R.string.draft_checks, d.checks)
             }
+            if (ConvertRules.isConverting(d) && d.voice.isNotBlank()) parts += d.voice
             Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             if (d.status == "cleaning" && d.total > 0) {
                 LinearProgressIndicator(progress = { d.done.toFloat() / d.total }, modifier = Modifier.fillMaxWidth())
             }
             val note = d.error ?: d.message
-            if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall,
+            if (note.isNotBlank() && !ConvertRules.isReady(d)) Text(note, style = MaterialTheme.typography.bodySmall,
                 color = if (d.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            val nothingNew = onConvert != null && !ConvertRules.canQuickConvert(d)
+            if (nothingNew) Text(stringResource(R.string.nothing_new), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onConvert != null) Button(onClick = onConvert, enabled = convertEnabled && !nothingNew) {
+                    Text(stringResource(R.string.convert))
+                }
                 if (ConvertRules.canCancel(d)) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 if (ConvertRules.canReview(d)) TextButton(onClick = { onReview(d.id) }) {
                     Text(stringResource(if (d.status == "done") R.string.review_again else R.string.review))

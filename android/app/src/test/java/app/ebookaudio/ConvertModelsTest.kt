@@ -6,7 +6,11 @@ import app.ebookaudio.api.DraftDetail
 import app.ebookaudio.api.JSON
 import app.ebookaudio.api.Job
 import app.ebookaudio.api.Report
+import app.ebookaudio.api.SampleCount
+import app.ebookaudio.api.TtsSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,5 +61,20 @@ class ConvertModelsTest {
             assertEquals(done, total)
             assertTrue(draftId != null && bookId != null)
         }
+    }
+
+    @Test // AND-16: the PC's speech engine and saved samples, for Settings (A-025)
+    fun pcSettings() {
+        val t = JSON.decodeFromString<TtsSettings>(fixture("settings_tts.json"))
+        assertEquals("kokoro", t.backend)
+        assertNull(t.fixedBy)
+        val azure = t.backends.single { it.id == "azure" }
+        assertFalse(azure.available)
+        assertTrue(azure.reason!!.isNotBlank())
+        assertEquals("engine.azure.note", azure.noteKey)
+        assertTrue(t.backends.single { it.id == "kokoro" }.available)
+        assertEquals(SampleCount(0, 0), JSON.decodeFromString<SampleCount>(fixture("voice_samples.json")))
+        // a start that fixed the engine
+        assertEquals("--tts", JSON.decodeFromString<TtsSettings>("""{"backend": "piper", "fixed_by": "--tts"}""").fixedBy)
     }
 }
