@@ -355,7 +355,8 @@ git push origin v0.5.0      # -> a GitHub Release with ebook-audio-0.5.0.apk
 - [x] M7 Chinese voices: convert Chinese books (Simplified and Traditional), optional Kokoro v1.1-zh voices
 - [x] M8 speech engines behind one interface (Kokoro the first), voice names from measured pitch and pace
 - [x] M9 Azure AI Speech as an optional cloud speech engine
-- [x] M10 Simpler web flow: cleaned books go straight to Convert; a Settings tab
+- [x] M10 Simpler web flow: cleaned books go straight to Convert; Settings as a pop-up
+- [ ] M11 Android app follows the web flow (cleaned books ready to convert in one tap, Settings apart)
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 
