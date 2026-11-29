@@ -1,6 +1,7 @@
 """The TTS backend interface (D-045): text + voice -> audio, the voices on offer, the languages they speak.
 
-The backends are Kokoro (kokoro.py, local) and Azure AI Speech (azure.py, cloud, D-048). The rest of the app goes
+The backends are Kokoro (kokoro.py, local), Azure AI Speech (azure.py, cloud, D-048) and Piper (piper.py, local,
+optional install, D-050). The rest of the app goes
 through this interface, so another engine is one more entry in BACKENDS. Nothing heavy is imported here: listing voices never loads a model (CI has
 no torch), and a backend loads its model on the first synth().
 """
@@ -105,11 +106,23 @@ def _azure_unavailable() -> str | None:
     return unavailable()
 
 
+def _piper() -> Backend:
+    from .piper import PiperBackend
+
+    return PiperBackend()
+
+
+def _piper_unavailable() -> str | None:
+    from .piper import unavailable  # imports no piper: it only looks whether it is installed (D-050)
+
+    return unavailable()
+
+
 # name -> factory. Creating a backend is cheap: its model loads on the first synth().
-BACKENDS: dict[str, Callable[[], Backend]] = {"kokoro": _kokoro, "azure": _azure}
-NAMES = {"kokoro": "Kokoro-82M", "azure": "Azure AI Speech"}  # shown in the page's dropdown
+BACKENDS: dict[str, Callable[[], Backend]] = {"kokoro": _kokoro, "azure": _azure, "piper": _piper}
+NAMES = {"kokoro": "Kokoro-82M", "azure": "Azure AI Speech", "piper": "Piper"}  # shown in the page's dropdown
 # name -> why it can't be used now (None: it can). A backend not listed here is always usable.
-UNAVAILABLE: dict[str, Callable[[], str | None]] = {"azure": _azure_unavailable}
+UNAVAILABLE: dict[str, Callable[[], str | None]] = {"azure": _azure_unavailable, "piper": _piper_unavailable}
 
 
 def unavailable(name: str) -> str | None:

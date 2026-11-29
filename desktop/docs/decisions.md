@@ -75,6 +75,7 @@ keyword, then read only that entry.
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
 | D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
 | D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
+| D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
 
 ---
 
@@ -753,3 +754,75 @@ picker and keeping the voice on the Clean form were both considered; the user pi
 **Consequences:** The upload-time voice now matters only for "convert right after cleaning". A draft's
 `status.review` label reads "cleaned". The server's draft message ("Ready for review") is still English and still says
 review (UI-G01). Long voice names no longer widen a phone-width page: selects are capped to their row.
+
+## D-050 Piper as a third, optional local backend; voices downloaded in Settings
+Status: Accepted · Milestone: M11 (Piper TTS) · Amends D-045
+**Context:** The user asked for [Piper](https://github.com/OHF-Voice/piper1-gpl) as an optional engine. IndexTTS was
+considered first and dropped by the user. Its pins (Python ≤3.11, torch 2.8, transformers 4.52) can't share this
+venv, so it would have needed a helper process. Piper 1.8.0 (`piper-tts`) is an abi3 wheel that installs into the
+existing venv with no conflicts: onnxruntime, no torch. Piper is GPL-3.0 and this project is MIT. The user chose an
+optional install with a note. For voices, the user chose a fixed catalog with download and delete in Settings, plus
+the user's own voice files.
+**Decision:**
+- `tts/piper.py` `PiperBackend` is registered as `piper` ("Piper").
+  - It runs on the CPU only (`use_cuda=False`) and imports `piper` only on the first sentence.
+  - Each voice loads once and stays loaded until `unload()`. One lock covers synthesis, because espeak-ng and the
+    phonemizers aren't thread-safe.
+  - Speed maps to `length_scale = voice's own length_scale / speed`.
+  - `normalize_audio=False`. Piper's default per-sentence peak normalization put every sentence at 0 dB, a mean of
+    −16 dB, which is about 10 dB louder than Kokoro (−26 dB). The raw output measured −21 to −23 dB mean and about
+    −3 dB peak.
+  - `sample_rate` is 22050, the rate of every catalog voice. An own voice at another rate (16 kHz "low") is raised to
+    it by linear interpolation (numpy; CI has no scipy). So `build.py` and the m4a pipeline are unchanged.
+  - Chinese text goes through `to_simplified` first, as with Kokoro (D-043).
+- Installing: `requirements-piper.txt` holds `piper-tts[zh]==1.8.0`, and it is not in `requirements.txt`. The `[zh]`
+  extra (g2pW) is needed because `zh_CN-chaowen` and `xiao_ya` use `phoneme_type: pinyin`; `huayan` uses espeak `cmn`.
+  - `unavailable("piper")` reports "not installed" (checked with `importlib.util.find_spec`, so nothing is imported)
+    or "no voice yet".
+  - A saved `piper` falls back to Kokoro (D-045), and the page lists Piper as "(not set up)".
+- `tts/piper_voices.py` has the catalog and the downloads.
+  - The `CATALOG` is a committed list of the 28 single-speaker en_US, en_GB and zh_CN voices of medium or high
+    quality in `rhasspy/piper-voices`. Each entry gives its name, gender, size and dataset license from its
+    MODEL_CARD.
+  - Where the card doesn't say the gender, it was read from the measured median pitch with `voice_traits.pitch_hz`:
+    chaowen 145 Hz (male), joe 96 Hz, amy 197 Hz.
+  - `en_US-sam` is left out. It is a non-binary voice, and the clients name a voice woman or man.
+  - Multi-speaker voices (vctk, libritts, arctic…) and low quality are left out.
+  - The defaults are `en_US-hifi_tts_92-medium` (CC BY 4.0) and `zh_CN-chaowen-medium` (CC0) when they are
+    downloaded. Otherwise the default is the language's first downloaded voice.
+  - `PiperVoices` downloads one voice at a time in a background thread, with `hf_hub_download` into the project's
+    HF cache (D-028), and deletes a voice's two files.
+- Own voices: each `models/piper/<name>.onnx` that has its `.onnx.json` is listed.
+  - The language comes from `language.code`; other languages are skipped.
+  - The id is the file name, made safe as a Windows filename (D-048). An id that clashes with the catalog is skipped.
+  - The gender is unknown (`Voice.gender == ""`). `/info` leaves such a voice out of `voice_details`, and both
+    clients then show its id. That way the phone app needs no change, and an older app doesn't hit an unknown
+    gender word.
+- Piper keeps its g2pW model (and the `bert-base-chinese` tokenizer, through `HF_HOME`) inside the project:
+  `models/piper/g2pW/` and `models/huggingface/`. The first Chinese sentence takes about 45 s while it downloads.
+- API (api.md): `GET /models/piper` → `{engine_installed, voices[]}`.
+  - `POST /models/piper/{voice}` downloads a voice: 400 without the engine, 404 for an unknown voice, 409 while
+    another voice downloads.
+  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 400 for an own voice.
+    The loaded copy is dropped.
+- Page: the Settings box **Piper voices** shows whenever the engine is installed, even while another engine is
+  picked. Each voice has a row with its label, quality, size, license, a model card link, and Download or Delete.
+  - The rows are grouped by language. Progress is polled every 1.5 s.
+  - A change in the downloaded set refreshes the engine list, and refreshes the voice lists too while Piper is
+    picked.
+  - The box notes that Piper is GPL-3.0 and that voice licenses vary.
+**Why:**
+- Piper is the cheapest local engine to add: same venv, no GPU, and well under real time on the CPU.
+- A curated catalog keeps the pickers named (gender and accent words). Own voices cover everything else.
+- Keeping Piper out of the default install, and loading it only when picked, keeps the shipped project MIT.
+**Consequences:**
+- Measured on this PC's CPU:
+  - A 6,670-character English chapter became 398 s of audio in 18 s (81 s the first time, with the voice loading).
+  - A 1,727-character Traditional Chinese chapter became 413 s in 22–26 s.
+- Piper voices have no traits (D-046) yet. `python -m desktop.tts.voice_traits` covers Kokoro only.
+- Several voices are non-commercial or research only (hfc, ryan, xiao_ya, lessac). The page shows each license, but
+  the app doesn't enforce any.
+- Download progress often stays near 0 MB until the end, because Hugging Face's xet transfer writes the file last
+  (as in D-044).
+- One download at a time: a second Download is refused (409), and the page disables the other buttons meanwhile.
+- The phone app is unchanged. It lists Piper's voices from `/info`, and own voices appear by id.

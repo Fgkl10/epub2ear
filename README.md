@@ -38,7 +38,8 @@
 
 Ebook Audio converts EPUB, PDF and TXT books into audiobooks **locally**. It uses the
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model, so no cloud service and no account
-are needed. Azure AI Speech can be used instead, as an option: it is a cloud service and needs your own key. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
+are needed. Two other engines are optional: [Piper](https://github.com/OHF-Voice/piper1-gpl), also local, and
+Azure AI Speech, a cloud service that needs your own key. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
 Android app uses this to **highlight the sentence being read**, and you can tap any sentence to jump to it.
 
 A small server on the PC holds the library. You control it from a web page or from the phone. The phone downloads
@@ -48,7 +49,7 @@ books over Wi-Fi (or a VPN) and plays them offline.
 
 | | |
 |---|---|
-| **Local, private TTS** | Kokoro-82M on an NVIDIA GPU (CPU works, slowly). Your books never leave your devices. |
+| **Local, private TTS** | Kokoro-82M on an NVIDIA GPU (CPU works, slowly), or optionally Piper, which is fast on the CPU. Your books never leave your devices. |
 | **Book cleaning with review** | Headers, footers, page numbers, footnote markers and other clutter are removed. The book is split into chapters, and you review the result before converting. |
 | **Scanned PDFs** | Optional OCR (docTR) for image-only or garbled PDFs. |
 | **Sentence-accurate read-along** | The text follows the audio sentence by sentence, on the phone and in the browser. |
@@ -116,6 +117,23 @@ For clearly better ones, open the web page's **⚙ Settings** (top right), find 
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
+**Piper (optional, local, CPU).** [Piper](https://github.com/OHF-Voice/piper1-gpl) is a second local engine. It
+needs no GPU and reads a chapter in well under real time on the CPU. Install it into the same venv and restart the
+server:
+
+```powershell
+.venv\Scripts\pip install -r requirements-piper.txt
+```
+
+Then open **⚙ Settings**. Under **Piper voices**, download the voices you want: about 30 English (US, UK) and
+Chinese voices, each 60–120 MB. Next, pick **Piper** under **Speech engine**, or start the server with `--tts piper`.
+To use your own Piper voices, put each `.onnx` file with its `.onnx.json` in `models/piper/`. They are listed too,
+by file name.
+
+Piper is **GPL-3.0** software. This project stays MIT because it doesn't ship Piper: you install it yourself, and
+the app loads it only when Piper is picked. Each voice also has its own license, shown next to it with a link to its
+model card. Some voices are for non-commercial or research use only.
+
 **Azure AI Speech (optional, cloud, experimental: not yet tested against the real service).** To use Microsoft's neural voices instead of Kokoro, create a Speech resource
 in the Azure portal and set its key and region before you start the server:
 
@@ -174,7 +192,7 @@ ebook-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 or 1
 |---|---|
 | `EBOOK_AUDIO_DATA=<folder>` | Keep `library/`, `cache/`, `drafts/` and the pairing token outside the project folder |
 | `EBOOK_AUDIO_ADVERTISE=<address>` / `--advertise` | The address the pairing QR code shows by default |
-| `EBOOK_AUDIO_TTS=<backend>` / `--tts` | The speech engine: `kokoro` (Kokoro-82M, local) or `azure` (Azure AI Speech, cloud). Without it, the engine picked in the page's **Speech engine** box is used |
+| `EBOOK_AUDIO_TTS=<backend>` / `--tts` | The speech engine: `kokoro` (Kokoro-82M, local), `piper` (Piper, local, optional install) or `azure` (Azure AI Speech, cloud). Without it, the engine picked in the page's **Speech engine** box is used |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Your Azure AI Speech resource's key and region (e.g. `westeurope`). Needed only for the `azure` engine |
 | `HF_HOME`, `DOCTR_CACHE_DIR` | Where the TTS and OCR models are stored |
 | `ebook-server --new-token` | Make a new pairing token. This unpairs every phone |
@@ -308,7 +326,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 |---|---|
 | `desktop/core/` | Book text: parsing, chapter splitting, cleaning (no web or GPU code) |
 | `desktop/ocr/` | Scanned-PDF OCR (optional, docTR) |
-| `desktop/tts/` | Kokoro speech, sentence timing, the converter |
+| `desktop/tts/` | The speech engines (Kokoro, Piper, Azure), sentence timing, the converter |
 | `desktop/server/` | Backend and the JSON API under `/api/v1` |
 | `desktop/web/` | The web page (HTML/JS/CSS) and its translations (`i18n/`) |
 | `android/` | Android app (Kotlin, Jetpack Compose, Media3) |
@@ -356,7 +374,8 @@ git push origin v0.5.0      # -> a GitHub Release with ebook-audio-0.5.0.apk
 - [x] M8 speech engines behind one interface (Kokoro the first), voice names from measured pitch and pace
 - [x] M9 Azure AI Speech as an optional cloud speech engine
 - [x] M10 Simpler web flow: cleaned books go straight to Convert; Settings as a pop-up
-- [ ] M11 Android app follows the web flow (cleaned books ready to convert in one tap, Settings apart)
+- [x] M11 Piper as an optional local speech engine, with voice downloads in Settings
+- [ ] M12 Android app follows the web flow (cleaned books ready to convert in one tap, Settings apart)
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 
@@ -366,4 +385,6 @@ The source code is released under the [MIT License](LICENSE).
 
 Third-party components keep their own licenses. The Kokoro-82M and Kokoro-82M-v1.1-zh models are Apache-2.0. Some Python dependencies are
 **AGPL-3.0**, notably [PyMuPDF](https://pymupdf.readthedocs.io/) and [EbookLib](https://github.com/aerkalov/ebooklib).
-If you redistribute a bundled build, check that those terms fit your use.
+If you redistribute a bundled build, check that those terms fit your use. The optional Piper engine
+(`requirements-piper.txt`) is **GPL-3.0** and not part of this project. Each Piper voice has its own license: see
+its model card.

@@ -25,7 +25,7 @@
     </div>
     <div class="row" style="justify-content:space-between">
       <div>
-        <div class="muted"><span data-i18n="app.tagline">Convert ebooks to audiobooks with local Kokoro or Azure TTS. Phone app connects to:</span> <b id="url">…</b></div>
+        <div class="muted"><span data-i18n="app.tagline">Convert ebooks to audiobooks with local Kokoro or Piper, or Azure TTS. Phone app connects to:</span> <b id="url">…</b></div>
         <div class="err" id="unpaired" hidden data-i18n="app.unpaired">This device isn't paired: scan the QR code shown on the PC's page.</div>
         <details class="addrbox">
           <summary class="muted" data-i18n="addr.summary">Other addresses (pick the one your phone can reach, e.g. ZeroTier)</summary>
@@ -118,6 +118,15 @@
         <div class="card settings">
           <div class="muted" data-i18n="zh.about">An optional second model with about 100 Mandarin voices that sound clearly better than the 8 built-in ones. It is a ~330 MB download and uses more GPU memory. English voices stay as they are.</div>
           <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
+        </div>
+      </div>
+      <!-- Piper's voices (D-050): shown once the Piper engine is installed, whichever engine is picked -->
+      <div id="piperbox" hidden>
+        <h2 data-i18n="piper.summary">Piper voices</h2>
+        <div class="card settings">
+          <div class="muted" data-i18n="piper.about">Piper runs on the CPU. Download the voices you want; each is 60–120 MB. Piper is GPL-3.0 software, and each voice has its own license: some are for non-commercial or research use only, so check the model card. Your own Piper voices (.onnx with its .onnx.json) in models/piper/ are listed too.</div>
+          <div id="piperstate" class="muted"></div>
+          <div id="pipervoices" class="pipervoices"></div>
         </div>
       </div>
   </dialog>

@@ -372,6 +372,38 @@ flowchart TD
 The voice list comes from `GET /cognitiveservices/voices/list` once and is kept for 7 days in
 `cache/azure-voices-<region>.json`. When a refetch fails, the saved list is used.
 
+### 6b. Piper: download a voice, then switch (D-050)
+
+```mermaid
+sequenceDiagram
+    actor U as User (PC's page)
+    participant UI as app.js: "Piper voices" box
+    participant API as /api/v1/models/piper
+    participant V as tts/piper_voices.py PiperVoices
+    participant P as PiperBackend
+
+    Note over UI: the box shows only when the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
+    UI->>API: GET → {engine_installed, voices: catalog + own}
+    Note over UI: Speech engine lists "Piper (not set up)" until a voice is downloaded
+    U->>UI: Download (a voice)
+    UI->>API: POST /{voice} (409 while another voice downloads)
+    API->>V: install(): background thread, hf_hub_download(.onnx, .onnx.json)<br/>into models/huggingface/
+    loop every 1.5 s while downloading
+        UI->>API: GET → installing, done_bytes
+    end
+    UI->>UI: the downloaded set changed → refresh the engine list (Piper usable now)
+    U->>UI: pick Piper under Speech engine (section 6)
+    Note over P: first sentence of a voice: PiperVoice.load(model, CPU)<br/>pinyin voices first fetch g2pW into models/piper/g2pW/
+    U->>UI: Delete (confirm)
+    UI->>API: DELETE /{voice} (409 while a job uses it, 400 for an own voice)
+    API->>P: unload(voice)
+    API->>V: delete its two files
+```
+
+One Piper sentence: `length_scale = voice's length_scale / speed`, no peak normalization, chunks joined, Chinese
+text simplified first, own voices at another rate interpolated to 22050 Hz. The result is cached and stitched by
+`build.py` like any backend's.
+
 ## 7. Voice names (D-046)
 
 ```mermaid

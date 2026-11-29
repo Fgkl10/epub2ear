@@ -54,7 +54,8 @@ class VoiceLanguage(BaseModel):
     voices: list[str]
     default_voice: str
     voice_details: list[VoiceDetail] = Field(description="The same voices, in the same order, with what to call "
-                                                         "them (D-046)")
+                                                         "them (D-046). A voice of unknown gender (a Piper own "
+                                                         "voice, D-050) is left out: clients show its id")
 
 
 class Info(BaseModel):
@@ -76,6 +77,28 @@ class TtsModel(BaseModel):
     done_bytes: int = Field(description="Downloaded so far, while installing")
     total_bytes: int
     error: Optional[str]
+
+
+class PiperVoiceRow(BaseModel):
+    id: str = Field(description="Piper's voice key (en_US-amy-medium), or an own voice's file name")
+    name: str
+    language: Literal["en", "zh"]
+    accent: Optional[Literal["us", "gb"]]
+    gender: Optional[Literal["female", "male"]] = Field(description="null for an own voice")
+    quality: Optional[str] = Field(description="medium / high; null for an own voice")
+    size_bytes: int
+    license: Optional[str] = Field(description="The voice's dataset license in short, from its model card")
+    card_url: Optional[str] = Field(description="The voice's model card on Hugging Face")
+    own: bool = Field(description="A voice file the user put in models/piper/ (can't be deleted here)")
+    installed: bool
+    installing: bool
+    done_bytes: int = Field(description="Downloaded so far, while installing")
+    error: Optional[str]
+
+
+class PiperVoices(BaseModel):
+    engine_installed: bool = Field(description="False until requirements-piper.txt is installed (D-050)")
+    voices: list[PiperVoiceRow] = Field(description="The catalog, then the own voices")
 
 
 class TtsBackend(BaseModel):
@@ -282,7 +305,8 @@ def _voices() -> dict:
     try:
         return {"voices": tts.voice_ids(), "default_voice": tts.default_voice("en"),
                 "languages": [{"code": lang, "voices": tts.voice_ids(lang), "default_voice": tts.default_voice(lang),
-                               "voice_details": [v.public() for v in tts.voices(lang)]}
+                               # a voice of unknown gender (a Piper own voice, D-050) has no details: shown as its id
+                               "voice_details": [v.public() for v in tts.voices(lang) if v.gender]}
                               for lang in tts.languages()]}
     except RuntimeError as e:  # a cloud backend's voice list couldn't be fetched (D-048)
         raise service.Unavailable(str(e)) from None
@@ -306,6 +330,27 @@ def remove_zh_model() -> dict:
     """Remove Kokoro v1.1-zh. Refused while a conversion uses one of its voices. Chinese goes back to v1.0's voices."""
     service.remove_zh_model()
     return service.zh_model.status()
+
+
+@router.get("/models/piper", response_model=PiperVoices, tags=["server"])
+def piper_voices() -> dict:
+    """Piper's voices (D-050): the catalog with what is downloaded or downloading, and the user's own voices."""
+    return service.piper_status()
+
+
+@router.post("/models/piper/{voice}", response_model=PiperVoices, responses=ERRORS, tags=["server"])
+def install_piper_voice(voice: str) -> dict:
+    """Start downloading a catalog voice (~60–120 MB); poll GET to follow it. 400 without the Piper engine, 409
+    while another voice downloads. Nothing happens when it is downloaded already."""
+    service.install_piper_voice(voice)
+    return service.piper_status()
+
+
+@router.delete("/models/piper/{voice}", response_model=PiperVoices, responses=ERRORS, tags=["server"])
+def remove_piper_voice(voice: str) -> dict:
+    """Delete a downloaded catalog voice. 409 while a conversion uses it, 400 for an own voice."""
+    service.remove_piper_voice(voice)
+    return service.piper_status()
 
 
 @router.get("/settings/tts", response_model=TtsSetting, tags=["server"])

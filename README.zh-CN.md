@@ -37,7 +37,8 @@
 ## 简介
 
 电子书听书在**本地**把 EPUB、PDF 和 TXT 电子书转换为有声书。它使用
-[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 语音合成模型，不需要云服务，也不需要注册账号。每个句子单独合成，
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 语音合成模型，不需要云服务，也不需要注册账号。另有两个可选引擎：同样在本地运行的
+[Piper](https://github.com/OHF-Voice/piper1-gpl)，以及需要你自己密钥的云服务 Azure AI 语音。每个句子单独合成，
 所以应用知道每一句的准确起止时间。Android 应用借此**高亮正在朗读的句子**，点按任意句子即可跳转到那里。
 
 电脑上运行一个小型服务器来管理书库，可以通过网页或手机来操作。手机通过 Wi-Fi（或 VPN）下载书籍，下载后可离线播放。
@@ -108,6 +109,16 @@ py -3.10 -m venv .venv
 
 **更好的中文声音（可选）。** 中文书无需额外安装，使用 Kokoro 自带的 8 个普通话声音即可朗读。想要明显更好的声音，打开网页右上角的 **⚙ 设置**，找到 **更好的中文声音（Kokoro v1.1-zh）**，点 **安装**（下载约 330 MB，也会多占一些显存）。之后中文声音列表会显示它的 100 个声音。点 **移除** 可以再删掉。
 
+**Piper（可选，本地，CPU）。** [Piper](https://github.com/OHF-Voice/piper1-gpl) 是第二个本地引擎，不需要 GPU，在 CPU 上合成一章的时间远少于朗读时长。把它装进同一个 venv，然后重启服务器：
+
+```powershell
+.venv\Scripts\pip install -r requirements-piper.txt
+```
+
+然后打开 **⚙ 设置**，在 **Piper 声音** 里下载你想要的声音（约 30 个英语（美国、英国）和中文声音，每个 60–120 MB），再在 **语音引擎** 里选 **Piper**（或用 `--tts piper` 启动）。你自己的 Piper 声音（`.onnx` 及其 `.onnx.json`）放进 `models/piper/` 也会按文件名列出。
+
+Piper 是 **GPL-3.0** 软件。本项目不附带 Piper：由你自己安装，只有选中 Piper 时应用才会加载它，所以本项目仍是 MIT 许可。每个声音另有自己的许可，显示在声音旁边，并附有模型卡链接；有些声音仅限非商业或研究用途。
+
 **Azure AI 语音（可选，云端，实验性：尚未在真实服务上测试）。** 想用微软的神经网络声音代替 Kokoro，先在 Azure 门户创建一个语音资源，然后在启动服务器前设置它的密钥和区域：
 
 ```powershell
@@ -159,7 +170,7 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只转换一章（也可�
 |---|---|
 | `EBOOK_AUDIO_DATA=<文件夹>` | 把 `library/`、`cache/`、`drafts/` 和配对令牌放在项目文件夹之外 |
 | `EBOOK_AUDIO_ADVERTISE=<地址>` / `--advertise` | 配对二维码默认显示的地址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 语音引擎：`kokoro`（Kokoro-82M，本地）或 `azure`（Azure AI 语音，云端）。不设置时，使用网页“语音引擎”里选的引擎 |
+| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 语音引擎：`kokoro`（Kokoro-82M，本地）、`piper`（Piper，本地，需另行安装）或 `azure`（Azure AI 语音，云端）。不设置时，使用网页“语音引擎”里选的引擎 |
 | `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 语音资源的密钥和区域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 语音和 OCR 模型的存放位置 |
 | `ebook-server --new-token` | 生成新的配对令牌，所有手机都会解除配对 |
@@ -276,7 +287,7 @@ Android 系统，尤其是很多厂商定制系统，会为了省电停止后台
 |---|---|
 | `desktop/core/` | 书籍文字：解析、分章、清理（不含网页或 GPU 代码） |
 | `desktop/ocr/` | 扫描版 PDF 的 OCR（可选，docTR） |
-| `desktop/tts/` | Kokoro 语音、句子时间、转换器 |
+| `desktop/tts/` | 语音引擎（Kokoro、Piper、Azure）、句子时间、转换器 |
 | `desktop/server/` | 后端和 `/api/v1` 下的 JSON API |
 | `desktop/web/` | 网页（HTML/JS/CSS）及其翻译（`i18n/`） |
 | `android/` | Android 应用（Kotlin、Jetpack Compose、Media3） |
@@ -322,7 +333,8 @@ git push origin v0.5.0      # -> 生成附带 ebook-audio-0.5.0.apk 的 GitHub R
 - [x] M8 语音引擎统一接口（首个为 Kokoro），根据测量的音高和语速给声音命名
 - [x] M9 Azure AI 语音：可选的云端语音引擎
 - [x] M10 更简单的网页流程：清理好的书直接进入“转换”；“设置”改为弹出窗口
-- [ ] M11 Android 应用采用与网页相同的流程（清理好的书一键转换，设置单独打开）
+- [x] M11 Piper：可选的本地语音引擎，在设置里下载声音
+- [ ] M12 Android 应用采用与网页相同的流程（清理好的书一键转换，设置单独打开）
 - [ ] 中文扫描版 PDF（中文 OCR）
 - [ ] 进一步完善
 
@@ -332,4 +344,4 @@ git push origin v0.5.0      # -> 生成附带 ebook-audio-0.5.0.apk 的 GitHub R
 
 第三方组件遵循各自的许可证。Kokoro-82M 和 Kokoro-82M-v1.1-zh 模型为 Apache-2.0。部分 Python 依赖为 **AGPL-3.0**，主要是
 [PyMuPDF](https://pymupdf.readthedocs.io/) 和 [EbookLib](https://github.com/aerkalov/ebooklib)。
-如果你要分发打包后的版本，请确认这些条款适合你的用途。
+如果你要分发打包后的版本，请确认这些条款适合你的用途。可选的 Piper 引擎（`requirements-piper.txt`）为 **GPL-3.0**，不属于本项目；每个 Piper 声音另有自己的许可，见其模型卡。

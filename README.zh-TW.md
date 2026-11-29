@@ -37,7 +37,8 @@
 ## 簡介
 
 電子書聽書在**本機**把 EPUB、PDF 和 TXT 電子書轉換為有聲書。它使用
-[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。每個句子各自合成，
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。另有兩個可選引擎：同樣在本機執行的
+[Piper](https://github.com/OHF-Voice/piper1-gpl)，以及需要你自己金鑰的雲端服務 Azure AI 語音。每個句子各自合成，
 所以應用程式知道每一句的準確起訖時間。Android 應用程式藉此**標示正在朗讀的句子**，輕觸任何句子即可跳到那裡。
 
 電腦上執行一個小型伺服器來管理書庫，可以透過網頁或手機操作。手機透過 Wi-Fi（或 VPN）下載書籍，下載後即可離線播放。
@@ -108,6 +109,16 @@ py -3.10 -m venv .venv
 
 **更好的中文語音（可選）。** 中文書不需額外安裝，使用 Kokoro 內建的 8 個華語語音即可朗讀。想要明顯更好的語音，請開啟網頁右上角的 **⚙ 設定**，找到 **更好的中文語音（Kokoro v1.1-zh）**，按 **安裝**（下載約 330 MB，也會多占用一些顯示記憶體）。之後中文語音清單會顯示它的 100 個語音。按 **移除** 可以再刪除。
 
+**Piper（可選，本機，CPU）。** [Piper](https://github.com/OHF-Voice/piper1-gpl) 是第二個本機引擎，不需要 GPU，在 CPU 上合成一章的時間遠少於朗讀時長。把它裝進同一個 venv，然後重新啟動伺服器：
+
+```powershell
+.venv\Scripts\pip install -r requirements-piper.txt
+```
+
+接著開啟 **⚙ 設定**，在 **Piper 語音** 中下載你想要的語音（約 30 個英語（美國、英國）和中文語音，每個 60–120 MB），再在 **語音引擎** 中選擇 **Piper**（或用 `--tts piper` 啟動）。你自己的 Piper 語音（`.onnx` 及其 `.onnx.json`）放進 `models/piper/` 也會依檔名列出。
+
+Piper 是 **GPL-3.0** 軟體。本專案不附帶 Piper：由你自行安裝，只有選取 Piper 時應用程式才會載入它，所以本專案仍是 MIT 授權。每個語音另有自己的授權，顯示在語音旁邊，並附有模型卡連結；有些語音僅限非商業或研究用途。
+
 **Azure AI 語音（可選，雲端，實驗性：尚未在真實服務上測試）。** 想用微軟的神經網路語音取代 Kokoro，請先在 Azure 入口網站建立語音資源，然後在啟動伺服器前設定它的金鑰和區域：
 
 ```powershell
@@ -159,7 +170,7 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也可�
 |---|---|
 | `EBOOK_AUDIO_DATA=<資料夾>` | 把 `library/`、`cache/`、`drafts/` 和配對權杖放在專案資料夾之外 |
 | `EBOOK_AUDIO_ADVERTISE=<位址>` / `--advertise` | 配對 QR 碼預設顯示的位址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 語音引擎：`kokoro`（Kokoro-82M，本機）或 `azure`（Azure AI 語音，雲端）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 語音引擎：`kokoro`（Kokoro-82M，本機）、`piper`（Piper，本機，需另行安裝）或 `azure`（Azure AI 語音，雲端）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
 | `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 語音資源的金鑰和區域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 語音和 OCR 模型的存放位置 |
 | `ebook-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
@@ -276,7 +287,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 |---|---|
 | `desktop/core/` | 書籍文字：解析、分章、清理（不含網頁或 GPU 程式碼） |
 | `desktop/ocr/` | 掃描版 PDF 的 OCR（選用，docTR） |
-| `desktop/tts/` | Kokoro 語音、句子時間、轉換器 |
+| `desktop/tts/` | 語音引擎（Kokoro、Piper、Azure）、句子時間、轉換器 |
 | `desktop/server/` | 後端和 `/api/v1` 下的 JSON API |
 | `desktop/web/` | 網頁（HTML/JS/CSS）及其翻譯（`i18n/`） |
 | `android/` | Android 應用程式（Kotlin、Jetpack Compose、Media3） |
@@ -322,7 +333,8 @@ git push origin v0.5.0      # -> 產生附有 ebook-audio-0.5.0.apk 的 GitHub R
 - [x] M8 語音引擎統一介面（首個為 Kokoro），依測量的音高和語速為語音命名
 - [x] M9 Azure AI 語音：可選的雲端語音引擎
 - [x] M10 更簡單的網頁流程：清理好的書直接進入「轉換」；「設定」改為彈出視窗
-- [ ] M11 Android 應用程式採用與網頁相同的流程（清理好的書一鍵轉換，設定單獨開啟）
+- [x] M11 Piper：可選的本機語音引擎，在設定中下載語音
+- [ ] M12 Android 應用程式採用與網頁相同的流程（清理好的書一鍵轉換，設定單獨開啟）
 - [ ] 中文掃描版 PDF（中文 OCR）
 - [ ] 進一步改善
 
@@ -332,4 +344,4 @@ git push origin v0.5.0      # -> 產生附有 ebook-audio-0.5.0.apk 的 GitHub R
 
 第三方元件遵循各自的授權條款。Kokoro-82M 和 Kokoro-82M-v1.1-zh 模型為 Apache-2.0。部分 Python 相依套件為 **AGPL-3.0**，主要是
 [PyMuPDF](https://pymupdf.readthedocs.io/) 和 [EbookLib](https://github.com/aerkalov/ebooklib)。
-如果你要散布打包後的版本，請確認這些條款符合你的用途。
+如果你要散布打包後的版本，請確認這些條款符合你的用途。可選的 Piper 引擎（`requirements-piper.txt`）為 **GPL-3.0**，不屬於本專案；每個 Piper 語音另有自己的授權，見其模型卡。
