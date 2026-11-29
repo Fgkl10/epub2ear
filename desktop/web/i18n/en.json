@@ -16,6 +16,7 @@
   "tab.clean": "1 · Clean",
   "tab.convert": "2 · Convert",
   "tab.library": "3 · Library",
+  "tab.settings": "4 · Settings",
 
   "form.voice": "Voice",
   "form.voice_lang": "Language",
@@ -69,14 +70,18 @@
   "clean.auto": "Convert right after cleaning (skip review)",
   "clean.go": "Clean",
   "clean.go_auto": "Clean & convert",
-  "clean.list": "Cleaning & review",
-  "clean.empty": "Nothing here. Add a book above.",
+  "clean.list": "Cleaning",
+  "clean.empty": "Nothing cleaning. Add a book above; once cleaned it waits on the Convert page.",
 
-  "convert.heading": "Convert a cleaned book",
+  "convert.voice": "Voice for converting",
+  "convert.ready": "Ready to convert",
+  "convert.ready_empty": "No cleaned books waiting. Clean one on the Clean page.",
+  "convert.upload": "Upload a cleaned book",
+  "convert.nothing_new": "Every chapter is already in the library. Open Review to convert them again.",
   "convert.go": "Convert",
-  "convert.note": "Only for a <b>.std.epub</b> that is already cleaned (from the command line, or edited in Sigil). To convert an original book, use the Clean page. Books approved there appear below too.",
-  "convert.approved": "Approved books",
-  "convert.approved_empty": "No approved books yet. Approve one on the Clean page, or upload a cleaned book above.",
+  "convert.note": "Only for a <b>.std.epub</b> that is already cleaned (from the command line, or edited in Sigil); it is read with the voice above. To convert an original book, use the Clean page.",
+  "convert.approved": "Converting & converted",
+  "convert.approved_empty": "Nothing converting yet. Press Convert on a book above.",
   "convert.progress": "Conversion progress",
 
   "library.heading": "Library",
@@ -86,7 +91,7 @@
   "library.converting": "converting…",
 
   "status.cleaning": "cleaning",
-  "status.review": "ready for review",
+  "status.review": "cleaned",
   "status.queued": "waiting to convert",
   "status.converting": "converting",
   "status.done": "converted",
@@ -103,6 +108,7 @@
   "job.progress": "{done}/{total} sentences · {pct}%",
   "job.empty": "No conversions running.",
 
+  "btn.convert": "Convert",
   "btn.cancel": "Cancel",
   "btn.review": "Review",
   "btn.listen": "Listen",
@@ -110,11 +116,13 @@
 
   "confirm.cancel": "Cancel this conversion? Finished chapters stay in the library; approving again resumes where it stopped.",
   "confirm.discard": "Discard this cleaned book? The uploaded file and the cleaned version are deleted.",
-  "confirm.clean": "\"{name}\" is not cleaned yet, so it can't be converted directly.\n\nClean it now? It will appear on the Clean page for review.",
+  "confirm.clean": "\"{name}\" is not cleaned yet, so it can't be converted directly.\n\nClean it now? It is cleaned on the Clean page, then waits here under \"Ready to convert\".",
+  "confirm.mix": "Other chapters of this book use {voice} at {speed}×; converting with the voice picked here would mix voices.\n\nConvert anyway?",
 
   "msg.uploading": "Uploading {name}…",
   "msg.uploading_clean": "Uploading {name} to clean…",
-  "msg.uploaded": "{name}: uploaded, cleaning below.",
+  "msg.uploaded": "{name}: uploaded, cleaning below. When it is done it moves to the Convert page.",
+  "msg.uploaded_auto": "{name}: uploaded, cleaning below; it converts as soon as it is cleaned.",
   "msg.converting": "{name}: converting, see below.",
   "msg.not_cleaned": "{name} is not cleaned yet.",
 

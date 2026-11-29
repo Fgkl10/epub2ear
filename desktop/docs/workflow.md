@@ -150,8 +150,8 @@ stateDiagram-v2
     [*] --> cleaning: POST /api/v1/drafts (file, voice, speed, auto, ocr) · Clean page
     [*] --> queued: POST /api/v1/drafts/cleaned (a cleaned .std.epub) · Convert page
     cleaning --> error: normalize() fails (language, no text, OCR not installed)
-    cleaning --> review: .std.epub + report.json written
-    review --> queued: Approve & convert (or auto=true right away)
+    cleaning --> review: .std.epub + report.json written (moves to "Ready to convert", D-049)
+    review --> queued: Convert (one click) or Approve & convert on Review (or auto=true right away)
     review --> review: upload edited .std.epub (rewritten with the original sha1)
     queued --> converting: Jobs worker takes it
     converting --> done: book in library/
@@ -176,7 +176,7 @@ sequenceDiagram
     participant Q as service.Jobs: queue + convert worker
     participant B as build_book
 
-    U->>UI: pick file, language ▸ voice, speed, (skip review?) → Clean
+    U->>UI: Clean tab: pick file, OCR, (skip review? then also language ▸ voice, speed, D-049) → Clean
     UI->>API: POST /api/v1/drafts (multipart)
     API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ext ∈ {epub,pdf,txt}
     C->>C: drafts/<id>/ with the upload + draft.json, status=cleaning
@@ -188,12 +188,18 @@ sequenceDiagram
     C->>C: normalize(upload, drafts/<id>/book.std.epub, progress)
     C-->>UI: message "Reading scanned pages n/N" (OCR)
     C->>C: report.json, status=review (auto: approve at once)
-    U->>UI: Review
+    UI->>UI: the draft leaves the Clean tab's "Cleaning" list for "Ready to convert" on the Convert tab (count badge on the tab)
+    alt one click (D-049)
+        U->>UI: Convert tab: shared language ▸ voice, speed → Convert on the book's row
+        UI->>UI: chapters = defaultChapters(draft) (not converted, after a cut-short run only its chapters),<br/>disabled if none, asks first if the library book has another voice/speed
+        UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"} (all → null)
+    end
+    U->>UI: or Review (review voice starts on the library book's voice, else the Convert tab's picker)
     UI->>API: GET /api/v1/drafts/{id} (report), GET …/chapters/{n} (one chapter's text)
     opt fix in Sigil
         U->>API: GET …/std.epub, edit, PUT …/std.epub
     end
-    UI->>UI: chapter checkboxes: ✓ converted ones (detail.converted) start unticked,<br/>language = report.language, voice/speed default to the library book's (warning if they differ)
+    UI->>UI: chapter checkboxes: ticked = defaultChapters(draft) (✓ converted ones start unticked),<br/>language = report.language, voice/speed default to the library book's (warning if they differ)
     U->>UI: Approve & convert / Convert N chapters (voice, speed, ticked chapters)
     UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"} (all optional, all ticked → chapters null)
     API->>Q: check chapters (400 if bad), book_id = make_book_id(std),<br/>voice = voice_for(voice, report.language) (D-043),<br/>submit(book.std.epub, draft_id, chapters, book_id) → draft status=queued, voice, book_id, last_chapters → {job_id}

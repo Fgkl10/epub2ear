@@ -215,9 +215,9 @@ $('#addrform').onsubmit = async (e) => {
 };
 const show = (id) => ['#home', '#review', '#reader'].forEach(s => $(s).style.display = s === id ? 'block' : 'none');
 
-// ---------------- tabs: Clean | Convert | Library (kept in the URL hash, so a reload stays on the tab)
+// ---------------- tabs: Clean | Convert | Library | Settings (kept in the URL hash, so a reload stays on the tab)
 function showTab() {
-  const tab = ['clean', 'convert', 'library'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'clean';
+  const tab = ['clean', 'convert', 'library', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'clean';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${tab}`));
 }
@@ -283,11 +283,28 @@ const draftStatus = (s) => ({ cleaning: t('status.cleaning'), review: t('status.
 const jobStatus = (s) => ({ queued: t('job.queued'), running: t('job.running'), done: t('job.done'),
   error: t('job.error'), cancelled: t('job.cancelled') })[s] || s;
 
-const CLEAN_STATES = ['cleaning', 'review', 'error'];
+// A draft is on the Clean page while it is cleaning (or failed to); once cleaned it waits on the Convert page
+// (D-049), under "Ready to convert" until approved, then under "Converting & converted".
+const CLEAN_STATES = ['cleaning', 'error'];
+let DRAFTS = [];
+
+// The chapters a conversion takes unless the user picks others: the ones not converted yet; after an interrupted or
+// failed run, only the ones it was doing. Shared by the Convert button and the review page's ticks.
+function defaultChapters(d) {
+  const conv = new Set(d.converted || []), last = d.last_chapters;
+  const resume = last && d.status === 'review';
+  return Array.from({ length: d.chapters }, (_, i) => i + 1).filter(n => !conv.has(n) && (!resume || last.includes(n)));
+}
 
 function renderDrafts(drafts) {
+  DRAFTS = drafts;
+  const ready = drafts.filter(d => d.status === 'review');
   draftList('#drafts', drafts.filter(d => CLEAN_STATES.includes(d.status)), t('clean.empty'));
-  draftList('#approved', drafts.filter(d => !CLEAN_STATES.includes(d.status)), t('convert.approved_empty'));
+  draftList('#ready', ready, t('convert.ready_empty'));
+  draftList('#approved', drafts.filter(d => ['queued', 'converting', 'done'].includes(d.status)), t('convert.approved_empty'));
+  $('#readycount').textContent = ready.length;
+  $('#readycount').hidden = !ready.length;
+  document.querySelectorAll('[data-convert]').forEach(el => el.onclick = () => quickConvert(el.dataset.convert, el));
   document.querySelectorAll('[data-review]').forEach(el => el.onclick = () => openReview(el.dataset.review));
   document.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openBook(el.dataset.open));
   document.querySelectorAll('[data-discard]').forEach(el => el.onclick = () => discard(el.dataset.discard));
@@ -310,17 +327,41 @@ function draftList(target, drafts, empty) {
     const some = d.converted && d.converted.length && d.converted.length < d.chapters
       ? t('draft.partial', { n: d.converted.length, total: d.chapters }) : '';
     const label = some && d.status === 'done' ? some : draftStatus(d.status) + (some ? ` · ${some}` : '');
+    // the voice it is (or was) read with, once approved: a one-click Convert shows what it used
+    const voice = ['queued', 'converting', 'done'].includes(d.status) && d.voice ? ` · ${esc(d.voice)}` : '';
     const btns = [
+      // every chapter already in the library: nothing new to convert; Review can convert them again
+      d.status === 'review' ? `<button class="primary" data-convert="${d.id}"${defaultChapters(d).length ? ''
+        : ` disabled title="${esc(t('convert.nothing_new'))}"`}>${t('btn.convert')}</button>` : '',
       ['queued', 'converting'].includes(d.status) ? `<button data-cancel="${d.id}">${t('btn.cancel')}</button>` : '',
       ['review', 'done'].includes(d.status) ? `<button data-review="${d.id}">${t('btn.review')}</button>` : '',
       d.status === 'done' && d.book_id ? `<button data-open="${d.book_id}">${t('btn.listen')}</button>` : '',
       ['review', 'done', 'error'].includes(d.status) ? `<button data-discard="${d.id}">${t('btn.discard')}</button>` : '',
     ].join(' ');
     return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(d.file)}</b>
-        <span class="muted">${label}${info}</span></div>
+        <span class="muted">${label}${info}${voice}</span></div>
       <div class="row" style="justify-content:space-between"><span class="muted ${d.error?'err':''}">${esc(d.error || d.message)}</span><span>${btns}</span></div>
       ${d.status==='cleaning' && d.total ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="muted">${empty}</div>`;
+}
+
+// Convert from "Ready to convert" in one click (D-049): the voice and speed of the Convert page's picker, the default
+// chapters. The server swaps a voice of the other language for the book's own (D-043). Review picks anything else.
+async function quickConvert(id, btn) {
+  const d = DRAFTS.find(x => x.id === id);
+  if (!d) return;
+  const chapters = defaultChapters(d), [voice, speed] = [$('#stdvoice').value, +$('#stdspeed').value];
+  btn.disabled = true;
+  if ((d.converted || []).length) {  // chapters already in the library stay: warn when the voice would differ
+    const det = await getJSON(`/drafts/${id}`);
+    if (det.book_voice && (voice !== det.book_voice || speed !== det.book_speed)
+        && !confirm(t('confirm.mix', { voice: det.book_voice, speed: det.book_speed }))) { btn.disabled = false; return; }
+  }
+  const body = JSON.stringify({ voice, speed,
+                                chapters: chapters.length === d.chapters ? null : chapters });
+  const r = await fetch(`${API}/drafts/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  if (!r.ok) { btn.disabled = false; alert(await errText(r)); }
+  pollNow();
 }
 
 let lastJobsSig = '';
@@ -357,7 +398,12 @@ async function cleanUpload(file, voice, speed, auto, ocr) {
   return r.ok ? null : await errText(r);
 }
 
-$('#auto').onchange = () => $('#go').textContent = $('#auto').checked ? t('clean.go_auto') : t('clean.go');
+// The voice shows only for "convert right after cleaning"; otherwise it is picked on the Convert page (D-049).
+// Hidden, it still goes with the upload (the API checks it) as the remembered voice.
+$('#auto').onchange = () => {
+  $('#go').textContent = $('#auto').checked ? t('clean.go_auto') : t('clean.go');
+  $('#autovoice').hidden = !$('#auto').checked;
+};
 $('#form').onsubmit = async (e) => {
   e.preventDefault();
   const file = $('#file').files[0];
@@ -366,7 +412,7 @@ $('#form').onsubmit = async (e) => {
   const err = await cleanUpload(file, $('#voice').value, $('#speed').value, $('#auto').checked, $('#ocr').value);
   $('#go').disabled = false;
   if (err) { formMsg('#cleanmsg', err, true); return; }
-  formMsg('#cleanmsg', t('msg.uploaded', { name: file.name }));
+  formMsg('#cleanmsg', $('#auto').checked ? t('msg.uploaded_auto', { name: file.name }) : t('msg.uploaded', { name: file.name }));
   $('#file').value = ''; ocrForFile();
   pollNow();
 };
@@ -430,16 +476,16 @@ async function openReview(id) {
   $('#rvmethod').textContent = rep.method;
   // Chapters added to a book keep its voice unless the user picks another (D-035). The Language starts on the book's
   // own (D-043): a voice picked at upload in another language gives way to that language's voice.
-  setVoice('#rvvoice', rep.language || voiceLang(draft.voice) || 'en', draft.book_voice || draft.voice);
-  $('#rvspeed').value = draft.book_speed || draft.speed;
+  // Otherwise they start on the Convert page's picker (D-049), which the Convert button would use too.
+  setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.book_voice || $('#stdvoice').value);
+  $('#rvspeed').value = draft.book_speed || $('#stdspeed').value;
   $('#rvdownload').href = tok(`${API}/drafts/${id}/std.epub`);
   $('#rvchecks').innerHTML = rep.checks.length
     ? `<div class="card checks"><b>${t('review.checks', { n: rep.checks.length })}</b>${list(rep.checks)}</div>` : '';
-  // Ticked by default: chapters not converted yet; after an interrupted or failed run, only the ones it was doing.
-  const conv = new Set(draft.converted || []), last = draft.last_chapters;
-  const resume = last && draft.status === 'review';
+  // Ticked by default: the same chapters the Convert button would take.
+  const conv = new Set(draft.converted || []), ticked = new Set(defaultChapters(draft));
   $('#rvchapters').innerHTML = rep.chapters.map(([title, n], i) => {
-    const on = !conv.has(i + 1) && (!resume || last.includes(i + 1));
+    const on = ticked.has(i + 1);
     return `<div data-i="${i}"><input type="checkbox" class="pick" data-n="${i+1}"${on ? ' checked' : ''} aria-label="${esc(t('review.pick_aria', { n: i + 1 }))}"> `
       + `${i+1}. ${esc(title)} <span class="muted">${t('review.chars', { n: n.toLocaleString() })}</span>${conv.has(i + 1) ? ` <span class="ok">${t('review.converted')}</span>` : ''}</div>`;
   }).join('');

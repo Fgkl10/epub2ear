@@ -16,6 +16,7 @@
   "tab.clean": "1 · 清理",
   "tab.convert": "2 · 转换",
   "tab.library": "3 · 书库",
+  "tab.settings": "4 · 设置",
 
   "form.voice": "声音",
   "form.voice_lang": "语言",
@@ -69,14 +70,18 @@
   "clean.auto": "清理后直接转换（跳过审阅）",
   "clean.go": "清理",
   "clean.go_auto": "清理并转换",
-  "clean.list": "清理与审阅",
-  "clean.empty": "这里还没有内容。请在上方添加一本书。",
+  "clean.list": "清理中",
+  "clean.empty": "没有正在清理的书。请在上方添加一本书；清理完成后它会出现在“转换”页面。",
 
-  "convert.heading": "转换已清理的书",
+  "convert.voice": "转换使用的声音",
+  "convert.ready": "可以转换",
+  "convert.ready_empty": "没有等待转换的书。请在“清理”页面清理一本。",
+  "convert.upload": "上传已清理的书",
+  "convert.nothing_new": "所有章节都已在书库中。打开“审阅”可以重新转换。",
   "convert.go": "转换",
-  "convert.note": "仅适用于已经清理过的 <b>.std.epub</b>（来自命令行，或在 Sigil 中编辑过）。要转换原始的书，请使用“清理”页面。在那里批准的书也会显示在下方。",
-  "convert.approved": "已批准的书",
-  "convert.approved_empty": "还没有已批准的书。请在“清理”页面批准一本，或在上方上传已清理的书。",
+  "convert.note": "仅适用于已经清理过的 <b>.std.epub</b>（来自命令行，或在 Sigil 中编辑过），会用上面的声音朗读。要转换原始的书，请使用“清理”页面。",
+  "convert.approved": "转换中与已转换",
+  "convert.approved_empty": "还没有正在转换的书。请在上方的书旁点击“转换”。",
   "convert.progress": "转换进度",
 
   "library.heading": "书库",
@@ -86,7 +91,7 @@
   "library.converting": "转换中…",
 
   "status.cleaning": "清理中",
-  "status.review": "待审阅",
+  "status.review": "已清理",
   "status.queued": "等待转换",
   "status.converting": "转换中",
   "status.done": "已转换",
@@ -103,6 +108,7 @@
   "job.progress": "{done}/{total} 句 · {pct}%",
   "job.empty": "没有正在进行的转换。",
 
+  "btn.convert": "转换",
   "btn.cancel": "取消",
   "btn.review": "审阅",
   "btn.listen": "收听",
@@ -110,11 +116,13 @@
 
   "confirm.cancel": "取消此次转换？已完成的章节会保留在书库中；再次批准会从中断处继续。",
   "confirm.discard": "丢弃这本已清理的书？上传的文件和清理后的版本都会被删除。",
-  "confirm.clean": "“{name}”尚未清理，无法直接转换。\n\n现在清理吗？它会出现在“清理”页面等待审阅。",
+  "confirm.clean": "“{name}”尚未清理，无法直接转换。\n\n现在清理吗？它会在“清理”页面清理，完成后回到这里的“可以转换”。",
+  "confirm.mix": "这本书的其他章节使用 {voice}，语速 {speed}×；用这里选的声音转换会混用声音。\n\n仍然转换吗？",
 
   "msg.uploading": "正在上传 {name}…",
   "msg.uploading_clean": "正在上传 {name} 进行清理…",
-  "msg.uploaded": "{name}：已上传，正在下方清理。",
+  "msg.uploaded": "{name}：已上传，正在下方清理。完成后会移到“转换”页面。",
+  "msg.uploaded_auto": "{name}：已上传，正在下方清理；清理完成后立即转换。",
   "msg.converting": "{name}：正在转换，见下方。",
   "msg.not_cleaned": "{name} 尚未清理。",
 

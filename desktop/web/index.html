@@ -33,27 +33,15 @@
           </form>
           <div class="muted formmsg" id="addrmsg"></div>
         </details>
-        <details class="addrbox" id="ttsbox">
-          <summary class="muted" data-i18n="tts.summary">Speech engine</summary>
-          <div class="row"><label><span data-i18n="tts.label">Engine</span> <select id="ttsbackend"></select></label>
-            <span id="ttsstate" class="muted"></span></div>
-          <div id="ttscloud" class="muted" data-i18n="tts.cloud" hidden>Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server.</div>
-          <div class="row"><span id="samplesinfo" class="muted"></span>
-            <button type="button" id="samplesdel" data-i18n="samples.delete">Delete saved samples</button></div>
-        </details>
-        <details class="addrbox" id="zhbox">
-          <summary class="muted" data-i18n="zh.summary">Better Chinese voices (Kokoro v1.1-zh)</summary>
-          <div class="muted formmsg" data-i18n="zh.about">An optional second model with about 100 Mandarin voices that sound clearly better than the 8 built-in ones. It is a ~330 MB download and uses more GPU memory. English voices stay as they are.</div>
-          <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
-        </details>
       </div>
       <div id="qr" title="Scan with the phone to pair it" data-i18n-title="qr.title"></div>
     </div>
 
     <nav class="tabs">
       <a href="#clean" data-tab="clean" data-i18n="tab.clean">1 · Clean</a>
-      <a href="#convert" data-tab="convert" data-i18n="tab.convert">2 · Convert</a>
+      <a href="#convert" data-tab="convert"><span data-i18n="tab.convert">2 · Convert</span> <span class="badge" id="readycount" hidden></span></a>
       <a href="#library" data-tab="library" data-i18n="tab.library">3 · Library</a>
+      <a href="#settings" data-tab="settings" data-i18n="tab.settings">4 · Settings</a>
     </nav>
 
     <div class="tab" id="tab-clean">
@@ -62,38 +50,66 @@
         <input type="file" id="file" accept=".epub,.pdf,.txt" required>
         <label data-i18n-title="ocr.title" title="PDF only. Auto: OCR when the PDF is a scan. Always: OCR every page (garbled text layer, partly scanned book). Never: the PDF's own text only.">
           <span data-i18n="ocr.label">OCR (PDF only)</span> <select id="ocr" disabled><option value="auto" data-i18n="ocr.auto">Auto</option><option value="always" data-i18n="ocr.always">Always</option><option value="never" data-i18n="ocr.never">Never</option></select></label>
-        <label><span data-i18n="form.voice_lang">Language</span> <select id="voicelang" class="vlang" data-for="#voice"></select></label>
-        <label><span data-i18n="form.voice">Voice</span> <select id="voice"></select></label><button type="button" class="hear" data-for="#voice" title="Hear this voice" data-i18n-title="form.hear">▶</button>
-        <label><span data-i18n="form.speed">Speed</span> <input id="speed" type="number" min="0.5" max="2" step="0.05" value="1" style="width:80px"></label>
         <label><input type="checkbox" id="auto"> <span data-i18n="clean.auto">Convert right after cleaning (skip review)</span></label>
+        <!-- the voice only matters when the book converts straight away; otherwise it is picked on the Convert page -->
+        <span class="row" id="autovoice" hidden>
+          <label><span data-i18n="form.voice_lang">Language</span> <select id="voicelang" class="vlang" data-for="#voice"></select></label>
+          <label><span data-i18n="form.voice">Voice</span> <select id="voice"></select></label><button type="button" class="hear" data-for="#voice" title="Hear this voice" data-i18n-title="form.hear">▶</button>
+          <label><span data-i18n="form.speed">Speed</span> <input id="speed" type="number" min="0.5" max="2" step="0.05" value="1" style="width:80px"></label>
+        </span>
         <button class="primary" type="submit" id="go" data-i18n="clean.go">Clean</button>
       </form>
       <div class="muted formmsg" id="ocrhint" data-i18n="ocr.hint">OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB and TXT files have their own text, so they need no OCR.</div>
       <div class="muted formmsg" id="cleanmsg"></div>
-      <h2 data-i18n="clean.list">Cleaning &amp; review</h2>
+      <h2 data-i18n="clean.list">Cleaning</h2>
       <div id="drafts"></div>
     </div>
 
     <div class="tab" id="tab-convert">
-      <h2 data-i18n="convert.heading">Convert a cleaned book</h2>
-      <form id="stdform" class="card row">
-        <input type="file" id="stdfile" accept=".epub" required>
+      <h2 data-i18n="convert.voice">Voice for converting</h2>
+      <div class="card row">
         <label><span data-i18n="form.voice_lang">Language</span> <select id="stdvoicelang" class="vlang" data-for="#stdvoice"></select></label>
         <label><span data-i18n="form.voice">Voice</span> <select id="stdvoice"></select></label><button type="button" class="hear" data-for="#stdvoice" title="Hear this voice" data-i18n-title="form.hear">▶</button>
         <label><span data-i18n="form.speed">Speed</span> <input id="stdspeed" type="number" min="0.5" max="2" step="0.05" value="1" style="width:80px"></label>
-        <button class="primary" type="submit" id="stdgo" data-i18n="convert.go">Convert</button>
-      </form>
-      <div class="muted formmsg" data-i18n-html="convert.note">Only for a <b>.std.epub</b> that is already cleaned (from the command line, or edited in Sigil). To convert an original book, use the Clean page. Books approved there appear below too.</div>
-      <div class="muted formmsg" id="stdmsg"></div>
-      <h2 data-i18n="convert.approved">Approved books</h2>
+      </div>
+      <h2 data-i18n="convert.ready">Ready to convert</h2>
+      <div id="ready"></div>
+      <h2 data-i18n="convert.approved">Converting &amp; converted</h2>
       <div id="approved"></div>
       <h2 data-i18n="convert.progress">Conversion progress</h2>
       <div id="jobs"></div>
+      <h2 data-i18n="convert.upload">Upload a cleaned book</h2>
+      <form id="stdform" class="card row">
+        <input type="file" id="stdfile" accept=".epub" required>
+        <button class="primary" type="submit" id="stdgo" data-i18n="convert.go">Convert</button>
+      </form>
+      <div class="muted formmsg" data-i18n-html="convert.note">Only for a <b>.std.epub</b> that is already cleaned (from the command line, or edited in Sigil); it is read with the voice above. To convert an original book, use the Clean page.</div>
+      <div class="muted formmsg" id="stdmsg"></div>
     </div>
 
     <div class="tab" id="tab-library">
       <h2 data-i18n="library.heading">Library</h2>
       <div id="books" class="books"></div>
+    </div>
+
+    <div class="tab" id="tab-settings">
+      <div id="ttsbox">
+        <h2 data-i18n="tts.summary">Speech engine</h2>
+        <div class="card settings">
+          <div class="row"><label><span data-i18n="tts.label">Engine</span> <select id="ttsbackend"></select></label>
+            <span id="ttsstate" class="muted"></span></div>
+          <div id="ttscloud" class="muted" data-i18n="tts.cloud" hidden>Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server.</div>
+          <div class="row"><span id="samplesinfo" class="muted"></span>
+            <button type="button" id="samplesdel" data-i18n="samples.delete">Delete saved samples</button></div>
+        </div>
+      </div>
+      <div id="zhbox">
+        <h2 data-i18n="zh.summary">Better Chinese voices (Kokoro v1.1-zh)</h2>
+        <div class="card settings">
+          <div class="muted" data-i18n="zh.about">An optional second model with about 100 Mandarin voices that sound clearly better than the 8 built-in ones. It is a ~330 MB download and uses more GPU memory. English voices stay as they are.</div>
+          <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
+        </div>
+      </div>
     </div>
   </section>
 

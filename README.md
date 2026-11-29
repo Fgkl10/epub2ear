@@ -112,7 +112,7 @@ The models download on first use into `models/` inside the project. Set `HF_HOME
 somewhere else.
 
 **Better Chinese voices (optional).** Chinese books work out of the box with Kokoro's 8 built-in Mandarin voices.
-For clearly better ones, open the web page, expand **Better Chinese voices (Kokoro v1.1-zh)** at the top and click
+For clearly better ones, open the web page's **Settings** tab, find **Better Chinese voices (Kokoro v1.1-zh)** and click
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
@@ -125,7 +125,7 @@ $env:AZURE_SPEECH_REGION = "westeurope"
 ebook-server
 ```
 
-Then pick **Azure AI Speech** in the page's **Speech engine** box (or start with `--tts azure`). The English (US, UK)
+Then pick **Azure AI Speech** under **Speech engine** on the page's **Settings** tab (or start with `--tts azure`). The English (US, UK)
 and Chinese (Mainland, Taiwan) neural voices are offered. Note that with Azure **the book text is sent to
 Microsoft** and billed per character. The free tier covers about 0.5 million characters a month, and after it the cost is about $15 per million
 characters, roughly one book. Sentences already made are cached, so a cancelled conversion that resumes isn't billed twice.
@@ -137,14 +137,15 @@ characters, roughly one book. Sentences already made are cached, so a cancelled 
 ebook-server
 ```
 
-Open <http://localhost:8000> and follow the three tabs:
+Open <http://localhost:8000> and follow the tabs:
 
-1. **Clean**: upload a book. It is cleaned and split into chapters. Review the report and the chapter text, or tick
-   "skip review".
-2. **Convert**: choose the language and the voice (▶ plays a sample), the speed and the chapters, then
-   **Approve & convert**. The review starts on the book's own language. Progress is
-   shown live, and you can cancel and resume later.
+1. **Clean**: upload a book. It is cleaned and split into chapters. When it's done it moves to the Convert tab. Tick
+   "skip review" (and pick a voice) to have it converted right away instead.
+2. **Convert**: choose the language and the voice (▶ plays a sample) and the speed, then click **Convert** next to
+   the cleaned book. To check the report and the chapter text or to pick chapters first, click **Review**. Progress
+   is shown live, and you can cancel and resume later.
 3. **Library**: play a book in the browser with the sentence highlighting, or open it on your phone.
+4. **Settings**: the speech engine, saved voice samples and the optional better Chinese voices.
 
 > **Tip:** to try a voice, convert a single chapter first.
 
@@ -352,6 +353,7 @@ git push origin v0.5.0      # -> a GitHub Release with ebook-audio-0.5.0.apk
 - [x] M7 Chinese voices: convert Chinese books (Simplified and Traditional), optional Kokoro v1.1-zh voices
 - [x] M8 speech engines behind one interface (Kokoro the first), voice names from measured pitch and pace
 - [x] M9 Azure AI Speech as an optional cloud speech engine
+- [x] M10 Simpler web flow: cleaned books go straight to Convert; a Settings tab
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 
