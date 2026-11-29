@@ -1,0 +1,129 @@
+"""The Piper backend (D-050): https://github.com/OHF-Voice/piper1-gpl, local, on the CPU (onnxruntime).
+
+An optional install (requirements-piper.txt; Piper is GPL-3.0, this project MIT): nothing here imports piper until
+the first sentence. Its voices are the catalog voices the user downloaded in Settings plus their own voice files
+(tts/piper_voices.py). Each voice is a small model of its own, loaded on first use and kept until unload().
+"""
+from __future__ import annotations
+
+import importlib.util
+import threading
+
+import numpy as np
+
+from . import piper_voices
+from .backend import Backend, Voice
+
+SAMPLE_RATE = 22050  # every catalog voice's; a voice at another rate (an own low-quality one) is resampled to it
+_SPEC = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
+
+NOT_INSTALLED = "Piper isn't installed: pip install -r requirements-piper.txt, then restart the server"
+NO_VOICES = "No Piper voice yet: download one under Piper voices in Settings"
+
+
+def engine_installed() -> bool:
+    return importlib.util.find_spec(_SPEC) is not None
+
+
+def _voices() -> list[Voice]:
+    """The installed voices: downloaded catalog voices in catalog order, then the own voices. An own voice has no
+    gender (""), so the clients show only its id (api._voices leaves it out of voice_details)."""
+    found = [Voice(id=v.id, language=v.language, gender=v.gender, accent=v.accent, name=v.name)
+             for v in piper_voices.CATALOG if piper_voices.installed_paths(v.id)]
+    found += [Voice(id=o.id, language=o.language, gender="", accent=o.accent, name=o.id)
+              for o in piper_voices.own_voices()]
+    return found
+
+
+def unavailable() -> str | None:
+    if not engine_installed():
+        return NOT_INSTALLED
+    return None if _voices() else NO_VOICES
+
+
+def _files(voice_id: str):
+    paths = piper_voices.installed_paths(voice_id)
+    if paths:
+        return paths
+    own = next((o for o in piper_voices.own_voices() if o.id == voice_id), None)
+    if own is None:
+        raise RuntimeError(f"The Piper voice {voice_id} isn't installed")
+    return own.model, own.config
+
+
+def resample(audio: np.ndarray, rate: int, to: int = SAMPLE_RATE) -> np.ndarray:
+    """Linear interpolation: enough for the one case, an own 16 kHz "low" voice raised to 22.05 kHz (numpy only;
+    the catalog voices are all 22050 Hz already)."""
+    if rate == to or len(audio) == 0:
+        return audio
+    n = round(len(audio) * to / rate)
+    return np.interp(np.arange(n) * (rate / to), np.arange(len(audio)), audio).astype(np.float32)
+
+
+class PiperBackend(Backend):
+    id = "piper"
+    name = "Piper"
+    sample_rate = SAMPLE_RATE
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()  # espeak-ng and the phonemizers are not thread-safe
+        self._loaded: dict = {}  # voice id -> PiperVoice
+
+    def voices(self, lang: str | None = None) -> list[Voice]:
+        return [v for v in _voices() if lang is None or v.language == lang]
+
+    def languages(self) -> list[str]:
+        langs = {v.language for v in _voices()}
+        return [lang for lang in ("en", "zh") if lang in langs]
+
+    def default_voice(self, lang: str) -> str:
+        ids = self.voice_ids(lang)
+        preferred = piper_voices.PREFERRED.get(lang)
+        if preferred in ids:
+            return preferred
+        if ids:
+            return ids[0]
+        any_voice = self.voice_ids()  # no voice of that language: the caller refuses the book (D-045)
+        return any_voice[0] if any_voice else ""
+
+    def _voice(self, voice_id: str):
+        v = self._loaded.get(voice_id)
+        if v is None:
+            from piper import PiperVoice
+
+            model, config = _files(voice_id)
+            piper_voices.OWN_DIR.mkdir(parents=True, exist_ok=True)
+            # download_dir: where Piper puts the g2pW model its pinyin voices need (inside the project, D-028)
+            v = PiperVoice.load(model, config_path=config, use_cuda=False, download_dir=piper_voices.OWN_DIR)
+            self._loaded[voice_id] = v
+        return v
+
+    def synth(self, text: str, voice: str, speed: float = 1.0) -> np.ndarray:
+        """Mono float32 audio at 22050 Hz for one sentence."""
+        if not text.strip():
+            return np.zeros(0, dtype=np.float32)
+        from piper import SynthesisConfig
+
+        with self._lock:
+            v = self._voice(voice)
+            known = piper_voices.BY_ID.get(voice)
+            if (known.language if known else self.voice_language(voice)) == "zh":
+                from .kokoro import to_simplified  # pronunciation only, as for Kokoro (D-043)
+
+                text = to_simplified(text)
+            # length_scale < 1 is faster; the voice's own setting is the 1.0x pace. No per-sentence peak
+            # normalization: it makes every sentence hit 0 dB (about 10 dB louder than Kokoro) and evens out
+            # nothing between sentences; the raw level is about Kokoro's (D-050).
+            cfg = SynthesisConfig(length_scale=v.config.length_scale / max(speed, 0.1), normalize_audio=False)
+            chunks = [c.audio_float_array for c in v.synthesize(text, cfg)]
+            rate = v.config.sample_rate
+        audio = np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, dtype=np.float32)
+        return resample(audio, rate)
+
+    def unload(self, voice_id: str | None = None) -> None:
+        """Free every loaded voice, or one (it was deleted)."""
+        with self._lock:
+            if voice_id is None:
+                self._loaded.clear()
+            else:
+                self._loaded.pop(voice_id, None)

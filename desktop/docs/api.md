@@ -29,12 +29,15 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 
 | Method & path | Purpose |
 |---|---|
-| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, where `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
-| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name, available, reason}], fixed_by}`; `fixed_by` is `"--tts"` or `"EBOOK_AUDIO_TTS"` when the server's start fixed it, else null. `available` is false, with `reason`, for a backend that can't be used now: `azure` without `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (D-048) |
+| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, except a voice of unknown gender (a Piper own voice, D-050), which is left out so clients show its id. In it, `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
+| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name, available, reason}], fixed_by}`; `fixed_by` is `"--tts"` or `"EBOOK_AUDIO_TTS"` when the server's start fixed it, else null. `available` is false, with `reason`, for a backend that can't be used now: `azure` without `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (D-048), `piper` without the `piper-tts` package or with no voice downloaded (D-050) |
 | `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend, one that isn't `available`, or Azure rejecting the key or region (its voice list is fetched here); 409 while a conversion is queued or running, or when `fixed_by` is set |
 | `GET /models/zh` | The optional Kokoro v1.1-zh model (D-044): `{id, installed, installing, done_bytes, total_bytes, error}`. While it is installed, the `zh` voices in `/info` are its 100 voices |
 | `POST /models/zh` | Start downloading it (~327 MB, in the background) → the status; nothing happens when it is installed or installing |
 | `DELETE /models/zh` | Remove it → the status. 409 while it is downloading or while a queued or running conversion uses one of its voices |
+| `GET /models/piper` | Piper's voices (D-050): `{engine_installed, voices: [{id, name, language, accent, gender, quality, size_bytes, license, card_url, own, installed, installing, done_bytes, error}]}`. The catalog comes first, then the own voices from `models/piper/` (`own: true`, `gender`, `quality`, `license` and `card_url` null) |
+| `POST /models/piper/{voice}` | Start downloading a catalog voice (60–120 MB, in the background) → the same as GET. Nothing happens when it is downloaded. 400 without the `piper-tts` package, 404 for an unknown voice, 409 while another voice downloads |
+| `DELETE /models/piper/{voice}` | Delete a downloaded catalog voice → the same as GET. 400 for an own voice (delete the file yourself), 404 for an unknown voice, 409 while it downloads, while a queued or running conversion uses it, or when it is Piper's last voice and Piper is the engine in use |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
@@ -63,9 +66,9 @@ names reject `/`, `\`, and a leading `.` (path-traversal guard).
 ## What the Android app calls
 
 The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes, the three `/models/zh`
-routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those are the web page's typed-address
-QR code, the Sigil round-trip, installing Kokoro v1.1-zh, picking the speech engine and the PC's saved samples, which
-stay on the PC's page).
+routes, the three `/models/piper` routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those
+are the web page's typed-address QR code, the Sigil round-trip, installing Kokoro v1.1-zh, downloading Piper voices,
+picking the speech engine and the PC's saved samples, which stay on the PC's page).
 
 | Call | Used for |
 |---|---|

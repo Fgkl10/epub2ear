@@ -29,6 +29,8 @@ from ..tts.backend import BACKENDS, Backend, chosen, create, save_setting
 from ..tts.backend import NAMES as BACKEND_NAMES
 from ..tts.backend import unavailable as backend_unavailable
 from ..tts.models import ZH_REPO, ZH_VOICES, ZhModel
+from ..tts import piper as piper_tts
+from ..tts import piper_voices as piper_catalog
 
 CANCELLED_MESSAGE = "Cancelled: approve again to resume (finished chapters and sentences are kept)."
 LIBRARY = ROOT / "library"
@@ -749,6 +751,48 @@ def remove_zh_model() -> None:
         raise Conflict(str(e)) from None
     if jobs.tts is not None and jobs.tts.id == "kokoro":
         jobs.tts.unload(ZH_REPO)
+
+
+# ---------------------------------------------------------------- Piper's voices (D-050)
+
+piper_voices = piper_catalog.PiperVoices()
+
+
+def piper_status() -> dict:
+    return {"engine_installed": piper_tts.engine_installed(), "voices": piper_voices.status()}
+
+
+def install_piper_voice(voice: str) -> None:
+    """Start downloading a catalog voice. 400 without the Piper engine, 404 for an unknown voice, 409 while another
+    voice downloads."""
+    if not piper_tts.engine_installed():
+        raise Invalid(piper_tts.NOT_INSTALLED)
+    try:
+        piper_voices.install(voice)
+    except KeyError:
+        raise NotFound("No such Piper voice") from None
+    except RuntimeError as e:
+        raise Conflict(str(e)) from None
+
+
+def remove_piper_voice(voice: str) -> None:
+    """Delete a downloaded catalog voice. Refused while a queued or running conversion reads with it; an own voice
+    is the user's file and stays (they delete it from models/piper/)."""
+    if any(o.id == voice for o in piper_catalog.own_voices()):
+        raise Invalid("This is your own voice file: delete it from models/piper/ yourself")
+    with jobs.lock:
+        if any(j["status"] in ("queued", "running") and j["voice"] == voice for j in jobs.jobs.values()):
+            raise Conflict("A conversion is using this voice: wait for it or cancel it first")
+    if jobs.tts is not None and jobs.tts.id == "piper" and jobs.tts.voice_ids() == [voice]:
+        raise Conflict("This is Piper's last voice and Piper is the speech engine: pick another engine first")
+    try:
+        piper_voices.remove(voice)
+    except KeyError:
+        raise NotFound("No such Piper voice") from None
+    except RuntimeError as e:
+        raise Conflict(str(e)) from None
+    if jobs.tts is not None and jobs.tts.id == "piper":
+        jobs.tts.unload(voice)
 
 
 jobs = Jobs()

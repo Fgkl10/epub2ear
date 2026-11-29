@@ -155,6 +155,7 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
     assert [{k: b[k] for k in ("id", "name", "available")} for b in s["backends"]] == [
         {"id": "kokoro", "name": "Kokoro-82M", "available": True},
         {"id": "azure", "name": "Azure AI Speech", "available": False},
+        {"id": "piper", "name": "Piper", "available": False},  # not installed in tests (conftest, D-050)
         {"id": "other", "name": "Other TTS", "available": True}]
     draft_id = _upload(api, "story.txt", STORY.encode())  # af_heart, picked with Kokoro
     _wait(api, draft_id, "review")

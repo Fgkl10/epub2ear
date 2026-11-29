@@ -142,7 +142,8 @@ PICKERS.forEach(s => $(s).addEventListener('change', () => {
 }));
 
 // The TTS backend (D-045): which speech engine converts. Fixed by --tts / EBOOK_AUDIO_TTS, the dropdown is
-// disabled and says so. A switch reloads the voice lists; Kokoro's v1.1-zh box shows only with Kokoro.
+// disabled and says so. A switch reloads the voice lists; Kokoro's v1.1-zh box shows only with Kokoro. Piper
+// without a downloaded voice is "not set up" until one is downloaded below (D-050).
 async function ttsBackend(choice) {
   const r = choice
     ? await fetch(`${API}/settings/tts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -155,6 +156,7 @@ async function ttsBackend(choice) {
     ? ` disabled title="${esc(b.reason || '')}"` : ''}>${esc(b.available === false
     ? t('tts.not_set_up', { name: b.name }) : b.name)}</option>`).join('');
   pick.value = s.backend;
+  ttsBackend.current = s.backend;
   pick.disabled = !!s.fixed_by;
   $('#ttsstate').classList.toggle('err', !ok);
   $('#ttsstate').textContent = !ok ? await errText(r) : s.fixed_by ? t('tts.fixed', { by: s.fixed_by }) : '';
@@ -186,6 +188,53 @@ async function zhModel(method = 'GET') {
 }
 $('#zhinstall').onclick = () => zhModel('POST');
 $('#zhremove').onclick = () => { if (confirm(t('zh.confirm_remove'))) zhModel('DELETE'); };
+
+// Piper's voices (D-050): the catalog to download or delete, and the user's own voice files. The box shows once
+// the Piper engine is installed, whichever engine is picked, so voices can be fetched before switching to it.
+let piperTimer = null;
+async function piperVoices(method = 'GET', voice = '') {
+  const r = await fetch(voice ? `${API}/models/piper/${encodeURIComponent(voice)}` : `${API}/models/piper`, { method });
+  const state = $('#piperstate');
+  state.classList.toggle('err', !r.ok);
+  state.textContent = r.ok ? '' : await errText(r);
+  const s = r.ok ? await r.json() : await getJSON('/models/piper');
+  $('#piperbox').hidden = !s.engine_installed;
+  if (!s.engine_installed) return;
+  const busy = s.voices.some(v => v.installing);
+  const mb = (n) => Math.round(n / 1e6);
+  const row = (v) => {
+    const label = v.own ? t('piper.own', { id: v.id }) : voiceLabel({ ...v, traits: [] });
+    const facts = v.own ? [t('piper.size', { mb: mb(v.size_bytes) })]
+      : [v.quality, t('piper.size', { mb: mb(v.size_bytes) }), t('piper.license', { license: v.license })];
+    const card = v.card_url ? ` · <a href="${esc(v.card_url)}" target="_blank" rel="noopener">${esc(t('piper.card'))}</a>` : '';
+    const act = v.installing
+      ? `<span class="muted">${esc(v.done_bytes ? t('piper.downloading', { done: mb(v.done_bytes), total: mb(v.size_bytes) })
+        : t('piper.downloading_start'))}</span>`
+      : v.own ? ''
+      : v.installed ? `<button type="button" data-del="${esc(v.id)}">${esc(t('piper.delete'))}</button>`
+      : `<button type="button" data-get="${esc(v.id)}"${busy ? ' disabled' : ''}>${esc(t('piper.download'))}</button>`;
+    const err = v.error ? `<div class="err">${esc(v.error)}</div>` : '';
+    return `<div class="row"><span class="pvname">${esc(label)}<br><span class="muted">${esc(facts.join(' · '))}${card}</span>${err}</span>${act}</div>`;
+  };
+  const name = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
+  $('#pipervoices').innerHTML = ['en', 'zh'].map(lang => {
+    const vs = s.voices.filter(v => v.language === lang);
+    return vs.length ? `<h3>${esc(name[lang])}</h3>${vs.map(row).join('')}` : '';
+  }).join('');
+  $('#pipervoices').querySelectorAll('[data-get]').forEach(b => b.onclick = () => piperVoices('POST', b.dataset.get));
+  $('#pipervoices').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (confirm(t('piper.confirm_delete', { id: b.dataset.del }))) piperVoices('DELETE', b.dataset.del);
+  });
+  clearTimeout(piperTimer);
+  if (busy) piperTimer = setTimeout(() => piperVoices(), 1500);
+  // The installed set changed: Piper may have become usable (or not), and its voice lists changed.
+  const have = s.voices.filter(v => v.installed).map(v => v.id).join(',');
+  if (piperVoices.last !== undefined && have !== piperVoices.last) {
+    ttsBackend();
+    if (ttsBackend.current === 'piper') loadInfo();
+  }
+  piperVoices.last = have;
+}
 
 // ---------------- the phone's address: the QR code can show any of the PC's addresses, or one typed by hand
 let addrs = [];  // [{address, adapter, url, pair_url, qr_svg}], the default first
@@ -682,5 +731,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); refresh(); setInterval(refresh, 2000);
+  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); piperVoices(); refresh(); setInterval(refresh, 2000);
 });
