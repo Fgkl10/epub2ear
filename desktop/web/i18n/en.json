@@ -54,6 +54,7 @@
   "zh.confirm_remove": "Remove Kokoro v1.1-zh? Chinese books go back to the built-in voices. Books already converted keep their audio.",
   "piper.summary": "Piper voices",
   "piper.about": "Piper runs on the CPU. Download the voices you want; each is 60–120 MB. Piper is GPL-3.0 software, and each voice has its own license: some are for non-commercial or research use only, so check the model card. Your own Piper voices (.onnx with its .onnx.json) in models/piper/ are listed too.",
+  "piper.none": "No Piper voice yet: download one below before converting.",
   "piper.own": "{id} (your file)",
   "piper.size": "{mb} MB",
   "piper.license": "license: {license}",

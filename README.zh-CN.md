@@ -115,7 +115,7 @@ py -3.10 -m venv .venv
 .venv\Scripts\pip install -r requirements-piper.txt
 ```
 
-然后打开 **⚙ 设置**，在 **Piper 声音** 里下载你想要的声音（约 30 个英语（美国、英国）和中文声音，每个 60–120 MB），再在 **语音引擎** 里选 **Piper**（或用 `--tts piper` 启动）。你自己的 Piper 声音（`.onnx` 及其 `.onnx.json`）放进 `models/piper/` 也会按文件名列出。
+然后打开 **⚙ 设置**，在 **语音引擎** 里选 **Piper**（或用 `--tts piper` 启动），下面会出现 **Piper 声音**。在那里下载你想要的声音（约 30 个英语（美国、英国）和中文声音，每个 60–120 MB）。下载第一个声音之前，书可以清理，但不能转换。你自己的 Piper 声音（`.onnx` 及其 `.onnx.json`）放进 `models/piper/` 也会按文件名列出。
 
 Piper 是 **GPL-3.0** 软件。本项目不附带 Piper：由你自己安装，只有选中 Piper 时应用才会加载它，所以本项目仍是 MIT 许可。每个声音另有自己的许可，显示在声音旁边，并附有模型卡链接；有些声音仅限非商业或研究用途。
 

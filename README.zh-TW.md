@@ -115,7 +115,7 @@ py -3.10 -m venv .venv
 .venv\Scripts\pip install -r requirements-piper.txt
 ```
 
-接著開啟 **⚙ 設定**，在 **Piper 語音** 中下載你想要的語音（約 30 個英語（美國、英國）和中文語音，每個 60–120 MB），再在 **語音引擎** 中選擇 **Piper**（或用 `--tts piper` 啟動）。你自己的 Piper 語音（`.onnx` 及其 `.onnx.json`）放進 `models/piper/` 也會依檔名列出。
+接著開啟 **⚙ 設定**，在 **語音引擎** 中選擇 **Piper**（或用 `--tts piper` 啟動），下面會出現 **Piper 語音**。在那裡下載你想要的語音（約 30 個英語（美國、英國）和中文語音，每個 60–120 MB）。下載第一個語音之前，書可以清理，但不能轉換。你自己的 Piper 語音（`.onnx` 及其 `.onnx.json`）放進 `models/piper/` 也會依檔名列出。
 
 Piper 是 **GPL-3.0** 軟體。本專案不附帶 Piper：由你自行安裝，只有選取 Piper 時應用程式才會載入它，所以本專案仍是 MIT 授權。每個語音另有自己的授權，顯示在語音旁邊，並附有模型卡連結；有些語音僅限非商業或研究用途。
 

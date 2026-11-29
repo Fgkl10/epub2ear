@@ -382,17 +382,17 @@ sequenceDiagram
     participant V as tts/piper_voices.py PiperVoices
     participant P as PiperBackend
 
-    Note over UI: the box shows only when the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
+    Note over UI: Piper can be picked once the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
+    U->>UI: pick Piper under Speech engine (section 6)
     UI->>API: GET → {engine_installed, voices: catalog + own}
-    Note over UI: Speech engine lists "Piper (not set up)" until a voice is downloaded
+    Note over UI: the box shows only while Piper is the engine<br/>with no voice: "No Piper voice yet", converting is refused (400)
     U->>UI: Download (a voice)
     UI->>API: POST /{voice} (409 while another voice downloads)
     API->>V: install(): background thread, hf_hub_download(.onnx, .onnx.json)<br/>into models/huggingface/
     loop every 1.5 s while downloading
         UI->>API: GET → installing, done_bytes
     end
-    UI->>UI: the downloaded set changed → refresh the engine list (Piper usable now)
-    U->>UI: pick Piper under Speech engine (section 6)
+    UI->>UI: the downloaded set changed → loadInfo(): the voice lists show it
     Note over P: first sentence of a voice: PiperVoice.load(model, CPU)<br/>pinyin voices first fetch g2pW into models/piper/g2pW/
     U->>UI: Delete (confirm)
     UI->>API: DELETE /{voice} (409 while a job uses it, 400 for an own voice)

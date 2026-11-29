@@ -779,9 +779,11 @@ the user's own voice files.
   - Chinese text goes through `to_simplified` first, as with Kokoro (D-043).
 - Installing: `requirements-piper.txt` holds `piper-tts[zh]==1.8.0`, and it is not in `requirements.txt`. The `[zh]`
   extra (g2pW) is needed because `zh_CN-chaowen` and `xiao_ya` use `phoneme_type: pinyin`; `huayan` uses espeak `cmn`.
-  - `unavailable("piper")` reports "not installed" (checked with `importlib.util.find_spec`, so nothing is imported)
-    or "no voice yet".
-  - A saved `piper` falls back to Kokoro (D-045), and the page lists Piper as "(not set up)".
+  - `unavailable("piper")` reports only "not installed" (checked with `importlib.util.find_spec`, so nothing is
+    imported). Then a saved `piper` falls back to Kokoro (D-045), and the page lists Piper as "(not set up)".
+  - With no voice downloaded, Piper can still be picked, so its Settings box can offer the downloads. Cleaning still
+    works. Converting is refused with 400 and "No Piper voice yet: download one…", at approval, for clean & convert
+    and for a cleaned upload (`service.check_options(convert=True)`). `/info` then has no languages.
 - `tts/piper_voices.py` has the catalog and the downloads.
   - The `CATALOG` is a committed list of the 28 single-speaker en_US, en_GB and zh_CN voices of medium or high
     quality in `rhasspy/piper-voices`. Each entry gives its name, gender, size and dataset license from its
@@ -805,15 +807,18 @@ the user's own voice files.
 - API (api.md): `GET /models/piper` → `{engine_installed, voices[]}`.
   - `POST /models/piper/{voice}` downloads a voice: 400 without the engine, 404 for an unknown voice, 409 while
     another voice downloads.
-  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 409 for Piper's last
-    voice while Piper is the engine (it would be left with none), 400 for an own voice. The loaded copy is dropped.
+  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 400 for an own voice.
+    The loaded copy is dropped. Deleting the last voice while Piper is the engine is allowed: that is the same
+    "no voice yet" state as above.
   - A book in a language with no downloaded Piper voice is refused at approval and by `ebook-convert` (the D-045
     check), so an English voice never reads Chinese.
-- Page: the Settings box **Piper voices** shows whenever the engine is installed, even while another engine is
-  picked. Each voice has a row with its label, quality, size, license, a model card link, and Download or Delete.
+- Page: the Settings box **Piper voices** shows only while Piper is the engine, like the Kokoro v1.1-zh box with
+  Kokoro. At first it showed whenever Piper was installed, so voices could be downloaded before switching; the user
+  found a Piper list under a picked Kokoro confusing (2026-11-29). Each voice has a row with its label, quality,
+  size, license, a model card link, and Download or Delete.
   - The rows are grouped by language. Progress is polled every 1.5 s.
-  - A change in the downloaded set refreshes the engine list, and refreshes the voice lists too while Piper is
-    picked.
+  - With no voice downloaded, the box says "No Piper voice yet: download one below before converting."
+  - A change in the downloaded set refreshes the voice lists.
   - The box notes that Piper is GPL-3.0 and that voice licenses vary.
 **Why:**
 - Piper is the cheapest local engine to add: same venv, no GPU, and well under real time on the CPU.

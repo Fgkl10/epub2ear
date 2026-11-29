@@ -54,6 +54,7 @@
   "zh.confirm_remove": "移除 Kokoro v1.1-zh？中文書將改回使用內建語音。已轉換的書保留其音訊。",
   "piper.summary": "Piper 語音",
   "piper.about": "Piper 在 CPU 上執行。下載你想要的語音，每個 60–120 MB。Piper 是 GPL-3.0 軟體，每個語音另有自己的授權：有些僅限非商業或研究用途，請查看模型卡。放在 models/piper/ 中的你自己的 Piper 語音（.onnx 及其 .onnx.json）也會列出。",
+  "piper.none": "還沒有 Piper 語音：轉換前請先在下面下載一個。",
   "piper.own": "{id}（你的檔案）",
   "piper.size": "{mb} MB",
   "piper.license": "授權：{license}",
