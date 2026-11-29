@@ -141,7 +141,7 @@ PICKERS.forEach(s => $(s).addEventListener('change', () => {
   catch (e) { /* not remembered */ }
 }));
 
-// The TTS backend (D-045): which speech engine converts. Fixed by --tts / EBOOK_AUDIO_TTS, the dropdown is
+// The TTS backend (D-045): which speech engine converts. Fixed by --tts / EPUB2EAR_TTS, the dropdown is
 // disabled and says so. A switch reloads the voice lists and the engine's asset boxes (D-052).
 async function ttsBackend(choice) {
   const r = choice

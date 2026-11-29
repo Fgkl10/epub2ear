@@ -7,13 +7,13 @@ switch the QR code to any other address, or type one.
 from __future__ import annotations
 
 import ipaddress
-import os
 import re
 import socket
 
+from .. import ENV_PREFIX, env
 from .service import Invalid
 
-ADVERTISE_ENV = "EBOOK_AUDIO_ADVERTISE"
+ADVERTISE_ENV = ENV_PREFIX + "ADVERTISE"  # the old EBOOK_AUDIO_ADVERTISE is read too
 
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _HOST_RE = re.compile(rf"{_LABEL}(?:\.{_LABEL})*")
@@ -55,8 +55,9 @@ def all_addresses() -> list[dict]:
 
 
 def preferred_address(override: str | None = None) -> str:
-    """--advertise / EBOOK_AUDIO_ADVERTISE if given, else the local default-route address (as before D-037)."""
-    return override or os.environ.get(ADVERTISE_ENV) or default_route_address()
+    """--advertise / EPUB2EAR_ADVERTISE (or the old EBOOK_AUDIO_ADVERTISE) if given, else the local default-route
+    address (as before D-037)."""
+    return override or env("ADVERTISE")[0] or default_route_address()
 
 
 def phone_addresses(override: str | None = None) -> list[dict]:

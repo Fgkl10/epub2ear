@@ -1,11 +1,11 @@
 """Clean any supported ebook into a standard EPUB: one XHTML file per chapter (decisions D-019, D-020).
 
 Usage:
-    ebook-normalize path/to/book.epub [--out path/to/book.std.epub] [--ignore-language] [--ocr auto|always|never]
+    epub2ear-normalize path/to/book.epub [--out path/to/book.std.epub] [--ignore-language] [--ocr auto|always|never]
 
 Writes <name>.std.epub plus <name>.std.report.txt next to the source. Open the .std.epub in any
 reader to check the chapters, fix it (e.g. in Sigil) if needed, then convert it:
-    ebook-convert path/to/book.std.epub
+    epub2ear-convert path/to/book.std.epub
 
 Why: internet EPUBs (often Calibre conversions) split files by size, not by chapter, and their
 tables of contents mix real chapters with footnote fragments. The cleaner finds real chapters by
@@ -576,9 +576,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"error: {e}")
     print(report.render())
     if out == Path(args.source):
-        print(f"{out} is already cleaned; nothing written. Convert it with: ebook-convert \"{out}\"")
+        print(f"{out} is already cleaned; nothing written. Convert it with: epub2ear-convert \"{out}\"")
         return
-    print(f"Wrote {out}\nCheck it in an ebook reader, then: ebook-convert \"{out}\"")
+    print(f"Wrote {out}\nCheck it in an ebook reader, then: epub2ear-convert \"{out}\"")
 
 
 if __name__ == "__main__":

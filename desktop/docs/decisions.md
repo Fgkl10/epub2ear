@@ -78,6 +78,7 @@ keyword, then read only that entry.
 | D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
 | D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
+| D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 
 ---
 
@@ -929,3 +930,39 @@ one engine file (2026-11-30), and decided the four design choices below.
   (D-032) is bent here on purpose for routes only this page used.
 - ENG-06 fails if `server/*.py`, `app.js` or `index.html` quote an engine id, or if the server imports an engine
   module.
+
+## D-053 Renamed to epub2ear; old commands and variables still work
+Status: Accepted · Milestone: M8 (rename)
+**Context:** The user renamed the project from "Ebook Audio" to epub2ear, with the Chinese name
+"epub2ear（电子书听书）". The name says epub, but PDF and TXT work too. The user accepted that, as long as the README
+says so in its first lines. The commands, variables and names were in daily use, and some names are stored in files
+and browsers. The change was written as D-048 in PR #41 (2026-11-28), then merged after D-048 to D-052, so it took
+the next free number.
+**Decision:**
+- **New names:**
+  - the package `epub2ear`
+  - the commands `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert`
+  - the variables `EPUB2EAR_DATA`, `EPUB2EAR_ADVERTISE`, `EPUB2EAR_TTS`
+  - the mDNS type `_epub2ear._tcp`
+  - the page title, the server banner and the OpenAPI title. In Chinese the page reads "epub2ear（电子书听书）" /
+    "epub2ear（電子書聽書）".
+- **Old names keep working.** `pyproject.toml` installs `ebook-server`, `ebook-normalize` and `ebook-convert` as
+  aliases of the same `main`s. `desktop.env(name)` reads `EPUB2EAR_<name>`, else `EBOOK_AUDIO_<name>`. The new
+  variable wins when both are set, and `/settings/tts` `fixed_by` names the variable that was used.
+- **Unchanged, because they are stored:**
+  - the `.std.epub` markers `ebook-audio:normalized` / `ebook-audio:source-sha1` and the `ebook-audio-<hash>`
+    identifier, which every cleaned book on disk has
+  - the page's `localStorage` keys `ebookAudio*`; renaming them would forget the pairing token, the language and the
+    voices
+  - the Android app's identity (android A-024)
+**Why:** The new name appears everywhere a user reads it, without breaking a habit, a script, a cleaned book or a
+paired phone. The new command names also stop clashing with Calibre's `ebook-convert`. With the alias installed,
+whichever comes first on `PATH` wins, as before.
+**Consequences:**
+- `pip install -e .` has to be run again once to get the new commands.
+- The README links point to `github.com/Fgkl10/epub2ear`. The GitHub repository already has that name, and GitHub
+  redirects the old URL.
+- The app finds the PC by QR code, not mDNS, so the new mDNS type changes nothing for it. Another tool browsing for
+  `_ebookaudio._tcp` would have to look for `_epub2ear._tcp`.
+- The old names stay in the stored formats and in older decision entries (up to D-052), which describe what was true
+  then.

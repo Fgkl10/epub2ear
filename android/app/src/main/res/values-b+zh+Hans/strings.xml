@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Simplified Chinese (zh-Hans). Keep the keys in step with values/strings.xml (A-017). -->
 <resources>
-    <string name="app_name">电子书听书</string>
+    <string name="app_name">epub2ear</string>
 
     <!-- common -->
     <string name="back">返回</string>
@@ -70,7 +70,7 @@
     <string name="pair_api_version">电脑使用的 API 版本为 %1$d，此应用需要版本 1。请更新应用。</string>
     <string name="pair_refused">电脑拒绝了此配对码：它可能已生成新的令牌。请重新扫描二维码。</string>
     <string name="pair_cant_reach">无法连接 %1$s。电脑上的服务器是否正在运行？此手机能否访问该地址（同一 Wi-Fi，或 ZeroTier 等 VPN）？如果手机使用其他网络，请在电脑页面的“其他地址”中选择对应地址，然后重新扫描。</string>
-    <string name="pair_intro">在电脑上启动 ebook-server 并打开 http://localhost:8000，然后扫描页面上显示的二维码。使用 ZeroTier 等 VPN？请先在“其他地址”中点击它的地址。</string>
+    <string name="pair_intro">在电脑上启动 epub2ear-server 并打开 http://localhost:8000，然后扫描页面上显示的二维码。使用 ZeroTier 等 VPN？请先在“其他地址”中点击它的地址。</string>
     <string name="pair_scan_camera">用相机扫描</string>
     <string name="pair_or_paste">或粘贴配对链接（http://…/#token=…）：</string>
     <string name="pair_link">配对链接</string>

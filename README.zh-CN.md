@@ -1,10 +1,10 @@
 <div align="center">
 
-# 电子书听书（Ebook Audio）
+# epub2ear（电子书听书）
 
 **在自己的电脑上把电子书转换成有声书，然后在任意 Android 手机上收听，朗读到哪一句就高亮哪一句。**
 
-[![CI](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/ci.yml)
+[![CI](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml/badge.svg)](https://github.com/Fgkl10/epub2ear/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10–3.12-3776AB)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
@@ -36,7 +36,7 @@
 
 ## 简介
 
-电子书听书在**本地**把 EPUB、PDF 和 TXT 电子书转换为有声书。它使用
+epub2ear（电子书听书）在**本地**把电子书转换为有声书。名字里虽然有 epub，但不只支持 EPUB：**EPUB、PDF 和 TXT 都能转**（扫描版 PDF 需安装可选的 OCR）。它使用
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 语音合成模型，不需要云服务，也不需要注册账号。另有两个可选引擎：同样在本地运行的
 [Piper](https://github.com/OHF-Voice/piper1-gpl)，以及需要你自己密钥的云服务 Azure AI 语音。每个句子单独合成，
 所以应用知道每一句的准确起止时间。Android 应用借此**高亮正在朗读的句子**，点按任意句子即可跳转到那里。
@@ -69,7 +69,7 @@ flowchart LR
     CLEAN --> REVIEW["审阅<br/>(网页或手机)"]
     REVIEW --> TTS["Kokoro 语音合成<br/>逐句生成<br/>(desktop/tts)"]
     TTS --> LIB[("library/<br/>chNNN.m4a + book.json")]
-    LIB --> API["ebook-server<br/>FastAPI /api/v1"]
+    LIB --> API["epub2ear-server<br/>FastAPI /api/v1"]
     API --> WEB["网页"]
   end
   API -- "Wi-Fi 或 VPN<br/>(令牌保护)" --> APP["Android 应用<br/>下载 · 播放 · 跟读"]
@@ -88,18 +88,18 @@ flowchart LR
 | 显卡 | 推荐支持 CUDA 的 NVIDIA 显卡；CPU 也能用，但慢很多 |
 | 磁盘 | 模型约 450 MB（Kokoro 约 313 MB，OCR 约 120 MB），可选的中文声音另需约 330 MB，另加有声书本身 |
 | 手机 | 任意 Android 8.0（API 26）及以上的手机 |
-| 编译应用（可选；[发布页](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)提供 APK） | JDK 21（例如 Android Studio 自带的 `jbr`）和 Android SDK |
+| 编译应用（可选；[发布页](https://github.com/Fgkl10/epub2ear/releases/latest)提供 APK） | JDK 21（例如 Android Studio 自带的 `jbr`）和 Android SDK |
 
 ## 安装（电脑）
 
 ```powershell
-git clone https://github.com/Fgkl10/ebook-convert-to-audio.git
-cd ebook-convert-to-audio
+git clone https://github.com/Fgkl10/epub2ear.git
+cd epub2ear
 
 py -3.10 -m venv .venv
 .venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # 先安装带 CUDA 的 PyTorch
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\pip install -e .            # 安装 ebook-server、ebook-normalize 和 ebook-convert 命令
+.venv\Scripts\pip install -e .            # 安装 epub2ear-server、epub2ear-normalize 和 epub2ear-convert 命令
 
 # 可选：扫描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
 .venv\Scripts\pip install -r requirements-ocr.txt
@@ -126,7 +126,7 @@ Piper 是 **GPL-3.0** 软件。本项目不附带 Piper：由你自己安装，�
 ```powershell
 $env:AZURE_SPEECH_KEY = "<你的密钥>"
 $env:AZURE_SPEECH_REGION = "eastasia"
-ebook-server
+epub2ear-server
 ```
 
 然后在网页右上角 **⚙ 设置** 的 **语音引擎** 里选 **Azure AI Speech**（或用 `--tts azure` 启动）。提供英语（美国、英国）和中文（大陆、台湾）的神经网络声音。注意：使用 Azure 时，**书的文字会发送给微软**，并按字符计费（免费额度每月约 50 万字符，超出后约每百万字符 15 美元，大约一本书）。已合成的句子会缓存，所以取消后继续转换不会重复计费。
@@ -135,7 +135,7 @@ ebook-server
 
 ```powershell
 .venv\Scripts\activate
-ebook-server
+epub2ear-server
 ```
 
 打开 <http://localhost:8000>，依次使用各个标签页：
@@ -154,35 +154,39 @@ ebook-server
 不启动服务器也可以清理和转换：
 
 ```powershell
-ebook-normalize path\to\book.epub                   # 生成 book.std.epub 和 book.std.report.txt
-ebook-convert path\to\book.std.epub --voice af_heart   # 中文书：例如 --voice zf_xiaoxiao
-ebook-convert path\to\book.std.epub --list-chapters # 列出带编号的章节
-ebook-convert path\to\book.std.epub --chapters 1    # 只转换一章（也可以 2-4 或 1,3,5-6）
+epub2ear-normalize path\to\book.epub                   # 生成 book.std.epub 和 book.std.report.txt
+epub2ear-convert path\to\book.std.epub --voice af_heart   # 中文书：例如 --voice zf_xiaoxiao
+epub2ear-convert path\to\book.std.epub --list-chapters # 列出带编号的章节
+epub2ear-convert path\to\book.std.epub --chapters 1    # 只转换一章（也可以 2-4 或 1,3,5-6）
 ```
 
 | 命令 | 主要参数 |
 |---|---|
-| `ebook-server` | `--port`（默认 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
-| `ebook-normalize` | `--out`、`--ocr auto\|always\|never`、`--ignore-language` |
-| `ebook-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
+| `epub2ear-server` | `--port`（默认 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
+| `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ignore-language` |
+| `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
+
+本项目原名 Ebook Audio。旧的命令名（`ebook-server`、`ebook-normalize`、`ebook-convert`）和环境变量
+（`EBOOK_AUDIO_DATA`、`EBOOK_AUDIO_ADVERTISE`、`EBOOK_AUDIO_TTS`）仍然可用；新旧变量同时设置时，以新的为准。
+更新代码后请重新运行一次 `pip install -e .`，才会装上新命令。
 
 ## 配置
 
 | 设置 | 作用 |
 |---|---|
-| `EBOOK_AUDIO_DATA=<文件夹>` | 把 `library/`、`cache/`、`drafts/` 和配对令牌放在项目文件夹之外 |
-| `EBOOK_AUDIO_ADVERTISE=<地址>` / `--advertise` | 配对二维码默认显示的地址 |
-| `EBOOK_AUDIO_TTS=<引擎>` / `--tts` | 语音引擎：`kokoro`（Kokoro-82M，本地）、`piper`（Piper，本地，需另行安装）或 `azure`（Azure AI 语音，云端）。不设置时，使用网页“语音引擎”里选的引擎 |
+| `EPUB2EAR_DATA=<文件夹>` | 把 `library/`、`cache/`、`drafts/` 和配对令牌放在项目文件夹之外 |
+| `EPUB2EAR_ADVERTISE=<地址>` / `--advertise` | 配对二维码默认显示的地址 |
+| `EPUB2EAR_TTS=<引擎>` / `--tts` | 语音引擎：`kokoro`（Kokoro-82M，本地）、`piper`（Piper，本地，需另行安装）或 `azure`（Azure AI 语音，云端）。不设置时，使用网页“语音引擎”里选的引擎 |
 | `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 语音资源的密钥和区域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 语音和 OCR 模型的存放位置 |
-| `ebook-server --new-token` | 生成新的配对令牌，所有手机都会解除配对 |
+| `epub2ear-server --new-token` | 生成新的配对令牌，所有手机都会解除配对 |
 
 服务器运行时，API 文档在 <http://localhost:8000/docs>。完整的路由表见
 [`desktop/docs/api.md`](desktop/docs/api.md)。
 
 ## 连接手机
 
-1. 启动 `ebook-server`，在电脑上打开 <http://localhost:8000>。
+1. 启动 `epub2ear-server`，在电脑上打开 <http://localhost:8000>。
 2. 在应用中扫描该页面上的二维码。二维码包含服务器地址和访问令牌；没有令牌时 API 返回 `401`。电脑自己的浏览器不需要令牌。
 3. **防火墙：** 为手机所用的网络放行服务器端口（默认 8000）的入站 TCP 连接。
 
@@ -193,11 +197,11 @@ ebook-convert path\to\book.std.epub --chapters 1    # 只转换一章（也可�
 
 ### 获取 APK
 
-从[最新版本](https://github.com/Fgkl10/ebook-convert-to-audio/releases/latest)下载 `ebook-audio-<版本>.apk`，无需自己编译。
+从[最新版本](https://github.com/Fgkl10/epub2ear/releases/latest)下载 `epub2ear-<版本>.apk`，无需自己编译。
 所有 APK 都使用本项目的密钥签名，所以新版本可以直接覆盖安装旧版本，下载的书和设置都会保留。
 
 上次发布之后 `master` 的最新构建在
-[Actions → APK](https://github.com/Fgkl10/ebook-convert-to-audio/actions/workflows/apk.yml)：打开最近一次运行，下载其中的构建产物（一个内含 APK 的 zip，需要登录 GitHub）。
+[Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml)：打开最近一次运行，下载其中的构建产物（一个内含 APK 的 zip，需要登录 GitHub）。
 
 也可以自己编译：
 
@@ -322,7 +326,7 @@ CI（GitHub Actions）会在每个拉取请求上运行这两项。开发流程�
 
 ```powershell
 git tag v0.5.0
-git push origin v0.5.0      # -> 生成附带 ebook-audio-0.5.0.apk 的 GitHub Release
+git push origin v0.5.0      # -> 生成附带 epub2ear-0.5.0.apk 的 GitHub Release
 ```
 
 ## 路线图

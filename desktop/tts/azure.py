@@ -107,7 +107,7 @@ class AzureBackend(Backend):
 
     def _cache_file(self, region: str) -> Path:
         if self._cache_dir is None:
-            from . import build  # at call time: the data folder can be set after import (tests, EBOOK_AUDIO_DATA)
+            from . import build  # at call time: the data folder can be set after import (tests, EPUB2EAR_DATA)
 
             return build.ROOT / "cache" / f"azure-voices-{region}.json"
         return self._cache_dir / f"azure-voices-{region}.json"

@@ -75,13 +75,13 @@ _DRAFT_DEFAULTS = {
 }
 
 
-CLI_TTS: str | None = None  # ebook-server --tts
+CLI_TTS: str | None = None  # epub2ear-server --tts
 
 
 def configure_tts(cli: str | None) -> None:
-    """ebook-server --tts: checked at start, so a typo stops the server instead of the first conversion."""
+    """epub2ear-server --tts: checked at start, so a typo stops the server instead of the first conversion."""
     global CLI_TTS
-    chosen(build.ROOT, cli)  # ValueError for an unknown name (also from EBOOK_AUDIO_TTS)
+    chosen(build.ROOT, cli)  # ValueError for an unknown name (also from EPUB2EAR_TTS)
     CLI_TTS = cli
 
 
@@ -102,7 +102,7 @@ def tts_setting() -> dict:
 
 def set_tts(name: str) -> dict:
     """The page's backend choice: saved in <data>/settings.json and used from now on. Refused when --tts or
-    EBOOK_AUDIO_TTS chose it, and while a conversion is queued or running. A backend that can't be used (Azure
+    EPUB2EAR_TTS chose it, and while a conversion is queued or running. A backend that can't be used (Azure
     without its key, or a key Azure rejects: its voice list is fetched here) is refused with the reason (D-048)."""
     if name not in engines():
         raise Invalid(f"Unknown TTS backend {name}: choose one of {', '.join(engines())}")
@@ -454,7 +454,7 @@ class Jobs:
         self.lock = threading.Lock()
         self.model_lock = threading.Lock()
         self.tts: Backend | None = None  # backend(): made on first use
-        self.fixed_by: str | None = None  # "--tts" / "EBOOK_AUDIO_TTS" when one of them chose the backend
+        self.fixed_by: str | None = None  # "--tts" / the environment variable when one of them chose the backend
         threading.Thread(target=self._worker, daemon=True).start()
 
     def submit(self, path: Path, filename: str, voice: str, speed: float, draft_id: str | None = None,

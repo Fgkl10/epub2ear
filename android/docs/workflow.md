@@ -130,7 +130,7 @@ flowchart TD
   K -- no --> F["Fail: nothing published"]
   K -- yes --> B["assembleRelease, signed with the release key,<br/>versionCode = commit count, versionName = tag"]
   B --> V["apksigner: certificate is CN=Ebook Audio"]
-  V --> AR["Artifact ebook-audio-….apk (90 days)"]
-  V -- "tag only" --> R["GitHub Release with ebook-audio-X.Y.Z.apk"]
+  V --> AR["Artifact epub2ear-….apk (90 days)"]
+  V -- "tag only" --> R["GitHub Release with epub2ear-X.Y.Z.apk"]
   R --> P["Phone: download, install over the older version (same key, higher versionCode)"]
 ```

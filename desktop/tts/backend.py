@@ -20,9 +20,11 @@ from typing import Callable, Literal
 
 import numpy as np
 
+from .. import ENV_PREFIX, env
+
 DEFAULT_BACKEND = "kokoro"
 SETTINGS_FILE = "settings.json"  # in the data folder, next to library/ (written by the server's page)
-ENV = "EBOOK_AUDIO_TTS"
+ENV = ENV_PREFIX + "TTS"  # the old EBOOK_AUDIO_TTS is read too (desktop.env)
 
 
 @dataclass(frozen=True)
@@ -252,11 +254,12 @@ def create(name: str) -> Backend:
 
 
 def chosen(root: Path, cli: str | None = None) -> tuple[str, str | None]:
-    """The backend to use, and what fixed it: --tts on the command line, then EBOOK_AUDIO_TTS, then the choice saved
-    from the page (<data>/settings.json), then Kokoro. The second value is "--tts" / "EBOOK_AUDIO_TTS" when one of
-    those set it (the page can't change it then), else None. An unknown name, or one that can't be used (Azure
-    without its key), raises ValueError; a saved one of those falls back to Kokoro."""
-    for name, source in ((cli, "--tts"), (os.environ.get(ENV), ENV)):
+    """The backend to use, and what fixed it: --tts on the command line, then EPUB2EAR_TTS (or the old
+    EBOOK_AUDIO_TTS), then the choice saved from the page (<data>/settings.json), then Kokoro. The second value is
+    "--tts" or the variable's name when one of those set it (the page can't change it then), else None. An unknown
+    name, or one that can't be used (Azure without its key), raises ValueError; a saved one of those falls back to
+    Kokoro."""
+    for name, source in ((cli, "--tts"), env("TTS")):
         if name:
             check_name(name)
             reason = unavailable(name)

@@ -53,9 +53,9 @@ jobs:
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-            echo "APK_NAME=ebook-audio-${GITHUB_REF_NAME#v}.apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=epub2ear-${GITHUB_REF_NAME#v}.apk" >> "$GITHUB_ENV"
           else
-            echo "APK_NAME=ebook-audio-$(git rev-list --count HEAD)-$(git rev-parse --short HEAD).apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=epub2ear-$(git rev-list --count HEAD)-$(git rev-parse --short HEAD).apk" >> "$GITHUB_ENV"
           fi
 
       - name: Build the release APK
@@ -72,7 +72,7 @@ jobs:
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
           "$APKSIGNER" verify --print-certs "../dist/$APK_NAME" | tee "$RUNNER_TEMP/certs.txt"
-          grep -q "CN=Ebook Audio" "$RUNNER_TEMP/certs.txt"
+          grep -q "CN=Ebook Audio"  # the release key keeps its name: a new key could not update installed apps (android A-024, D-053) "$RUNNER_TEMP/certs.txt"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - uses: actions/upload-artifact@v7

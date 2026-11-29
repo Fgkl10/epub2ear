@@ -1,6 +1,6 @@
 # Desktop component: workflows
 
-## 0. Clean a book, review it, then convert (`ebook-normalize` = `desktop/core/normalize.py`, D-019/D-020)
+## 0. Clean a book, review it, then convert (`epub2ear-normalize` = `desktop/core/normalize.py`, D-019/D-020)
 
 The CLI only converts cleaned files (`.std.epub`). The web UI cleans too and stops for review (section 2, D-029).
 EPUBs are cut at confirmed headings, scanned PDFs are rebuilt from OCR (0b), and text PDFs and TXT are repackaged.
@@ -35,7 +35,7 @@ flowchart TD
     FB --> W["write &lt;name&gt;.std.epub (one file per chapter)<br/>+ &lt;name&gt;.std.report.txt"]
     W -.- KEEP["input already .std.epub, no --out:<br/>report only, nothing written"]
     W --> REV(["you: open in a reader, check chapters,<br/>fix in Sigil if needed"])
-    REV --> BUILD(["ebook-convert &lt;name&gt;.std.epub"])
+    REV --> BUILD(["epub2ear-convert &lt;name&gt;.std.epub"])
 ```
 
 Before `load_book`, a PDF whose pages are nearly all one full-page image is treated as a scan
@@ -92,7 +92,7 @@ flowchart TD
     S3 --> D["plan_chapters(book, lang)<br/>segment.split_text per chapter (Chinese rule for zh)<br/>todo = selected chapters with text"]
     D --> E["count todo sentences<br/>report progress 0/total"]
     E --> F{backend passed in?}
-    F -- no --> F1["create(chosen()): --tts, EBOOK_AUDIO_TTS,<br/>settings.json, else kokoro (D-045)"]
+    F -- no --> F1["create(chosen()): --tts, EPUB2EAR_TTS,<br/>settings.json, else kokoro (D-045)"]
     F -- yes --> G
     F1 --> G["wrap in CachedSynth(backend, voice, speed)<br/>cache/&lt;book_id&gt;/"]
     G --> H["write cover file (if any)"]
@@ -247,7 +247,7 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    participant M as ebook-server (server/app.py main())
+    participant M as epub2ear-server (server/app.py main())
     participant Z as zeroconf
     participant V as uvicorn
     participant P as Phone
@@ -257,7 +257,7 @@ sequenceDiagram
     M->>M: clean_leftovers(): delete *.tmp.m4a and *.npy.tmp under library/ and cache/ (D-036)
     M->>M: auth.token(): read <data>/server-token, or make it (--new-token: make a new one) (D-037)
     M->>M: phone_addresses(--advertise): the default (local) address first, then the others, for mDNS. The console shows only the page URL, the addresses and their QR codes are on the page
-    M->>Z: register _ebookaudio._tcp.local. (every IPv4 address, port, path=/api/v1)
+    M->>Z: register _epub2ear._tcp.local. (every IPv4 address, port, path=/api/v1)
     Note over M,Z: on failure: print a hint and keep running without mDNS
     M->>V: run on 0.0.0.0:port (timeout_graceful_shutdown = 1 s)
     P->>V: scan the QR code: http://<address>:<port>/#token=… (see 4b)
@@ -288,7 +288,7 @@ sequenceDiagram
     P->>P: page keeps the token (localStorage) and removes it from the address bar
     P->>API: fetch with Authorization: Bearer <token>, <audio>/<img>/download URLs with ?token=
     API-->>P: 200 (a wrong or missing token: 401 "Pair this device: scan the QR code shown on the PC")
-    Note over API,P: ebook-server --new-token: every phone has to scan again
+    Note over API,P: epub2ear-server --new-token: every phone has to scan again
 ```
 
 ### 4a. What a Ctrl+C at any point leaves behind (D-036)
@@ -367,9 +367,9 @@ sequenceDiagram
     participant S as service.py
     participant B as tts/backend.py
 
-    Note over S,B: at start, chosen(): --tts, else EBOOK_AUDIO_TTS,<br/>else settings.json "tts", else kokoro
+    Note over S,B: at start, chosen(): --tts, else EPUB2EAR_TTS,<br/>else settings.json "tts", else kokoro
     UI->>API: GET → {backend, backends, fixed_by}
-    alt fixed_by is --tts or EBOOK_AUDIO_TTS
+    alt fixed_by is --tts or EPUB2EAR_TTS
         UI->>UI: dropdown disabled, "Set with --tts when the server started."
     else
         U->>UI: pick another engine

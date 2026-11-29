@@ -21,7 +21,7 @@ flowchart LR
     CONV["convert/<br/>Convert, Upload, Review screens, ConvertRules"]
   end
   OTHER["Other apps<br/>(Open with / Share)"] --> UI
-  PC["PC: ebook-server<br/>/api/v1 (desktop/server)"]
+  PC["PC: epub2ear-server<br/>/api/v1 (desktop/server)"]
   UI --> PAIR & API & LIB & DL & PL & SET & CONV
   CONV --> API
   PAIR --> API
@@ -106,4 +106,4 @@ AND-01 / AND-03 (A-010).
 | Version | `versionCode` = `git rev-list --count HEAD` (1 outside git); `versionName` = env `VERSION_NAME` (from the tag on GitHub) else the value in `build.gradle.kts` (A-020) |
 | Signing | One release key (A-020), for both debug and release builds when present: env `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` (GitHub Actions, from the secrets of the same names, the keystore as `ANDROID_KEYSTORE_BASE64`), else the git-ignored `android/keystore/release.properties` + `release.jks`. Without either: the standard debug key |
 | CI | the `android` job in `.github/workflows/ci.yml` (every PR and push: tests, lint, a debug APK with the runner's own debug key, not kept) |
-| Published APK | `.github/workflows/apk.yml`: a push to `master` touching `android/**` → signed release APK `ebook-audio-<count>-<sha>.apk` as the run's artifact (90 days); a `v*` tag (`create` event) → `ebook-audio-<version>.apk` artifact + GitHub Release. Fails if the key secret is missing; checks the certificate (`CN=Ebook Audio`) with `apksigner` |
+| Published APK | `.github/workflows/apk.yml`: a push to `master` touching `android/**` → signed release APK `epub2ear-<count>-<sha>.apk` as the run's artifact (90 days); a `v*` tag (`create` event) → `epub2ear-<version>.apk` artifact + GitHub Release. Fails if the key secret is missing; checks the certificate (`CN=Ebook Audio`) with `apksigner` |

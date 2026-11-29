@@ -95,7 +95,7 @@ def test_norm07_language_refused_before_review(tmp_path):
 def test_norm08_cli_build_refuses_uncleaned_book(calibre, capsys):
     with pytest.raises(SystemExit) as e:
         build.main([str(calibre), "--chapters", "1"])
-    assert "has not been cleaned yet" in str(e.value) and "ebook-normalize" in str(e.value)
+    assert "has not been cleaned yet" in str(e.value) and "epub2ear-normalize" in str(e.value)
     build.main([str(calibre), "--list-chapters"])  # listing is still allowed on any file
     out, _ = normalize(calibre)
     capsys.readouterr()
