@@ -32,7 +32,7 @@ def _voices(body):
     return group
 
 
-def test_tts44_tick_and_untick_on_the_page(api):  # noqa: F811
+def test_tts44_tick_and_untick_on_the_page(api, _keep_kokoro_voice_files):  # noqa: F811
     group = _voices(api.get(ASSETS).json())
     assert group["status_key"] is None and len(group["assets"]) == 36
     echo = next(v for v in group["assets"] if v["id"] == "am_echo")
@@ -46,6 +46,7 @@ def test_tts44_tick_and_untick_on_the_page(api):  # noqa: F811
     assert api.delete(f"{ASSETS}/af_heart").status_code == 200
     info = api.get(f"{V1}/info").json()
     assert "af_heart" not in info["voices"] and info["default_voice"] == "af_bella"
+    assert _keep_kokoro_voice_files == ["af_heart"]  # its cached file goes (conftest keeps the real one)
     assert api.get(f"{V1}/voices/af_heart/sample").status_code == 200  # still heard before ticking it again
     assert api.post(f"{ASSETS}/zz_nobody").status_code == 404
     assert api.delete(f"{ASSETS}/zz_nobody").status_code == 404
@@ -74,3 +75,8 @@ def test_tts46_v11_zh_lists_english_only(api, monkeypatch):  # noqa: F811
     group = _voices(api.get(ASSETS).json())
     assert group["status_key"] == "engine.kokoro.voices.v11_zh"
     assert {v["language"] for v in group["assets"]} == {"en"}
+    # a hidden Chinese v1.0 voice can still be unticked, but not while a conversion reads with it
+    service.jobs.jobs["x"] = {"status": "running", "voice": "zf_xiaoxiao"}
+    assert api.delete(f"{ASSETS}/zf_xiaoxiao").status_code == 409
+    del service.jobs.jobs["x"]
+    assert api.delete(f"{ASSETS}/zf_xiaoxiao").status_code == 200

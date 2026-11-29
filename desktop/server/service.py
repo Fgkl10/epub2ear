@@ -776,11 +776,12 @@ def delete_asset(engine_id: str, asset_id: str) -> dict:
     """Delete or untick. Refused while a queued or running conversion reads with one of the asset's voices."""
     backend = _engine(engine_id)
     asset = next((a for g in backend.asset_groups() for a in g.assets if a.id == asset_id), None)
-    if asset is not None and asset.voices:
-        used = set(asset.voices)
-        with jobs.lock:
-            if any(j["status"] in ("queued", "running") and j["voice"] in used for j in jobs.jobs.values()):
-                raise Conflict("A conversion is using this voice: wait for it or cancel it first")
+    # An asset the engine doesn't list right now (a Kokoro v1.0 Chinese voice while v1.1-zh hides them) may still be a
+    # voice: check its id then.
+    used = set(asset.voices) if asset is not None else {asset_id}
+    with jobs.lock:
+        if any(j["status"] in ("queued", "running") and j["voice"] in used for j in jobs.jobs.values()):
+            raise Conflict("A conversion is using this voice: wait for it or cancel it first")
     _asset_call(backend.delete_asset, asset_id)
     return engine_assets(engine_id)
 

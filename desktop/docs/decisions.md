@@ -923,8 +923,8 @@ one engine file (2026-11-30), and decided the four design choices below.
 - Settings looks almost the same, with a few changes:
   - The v1.1-zh box's Install/Remove buttons are now Download/Delete on a row, with its size.
   - The download line no longer says "about 327 MB": the size is on the row.
-- A Kokoro toggle row can't be unticked through the API while v1.1-zh hides it (the Chinese v1.0 voices). That is
-  the same as the page, which doesn't show them then.
+- While v1.1-zh is installed, the Chinese v1.0 voices aren't listed, so the page can't untick them. The API still
+  can. For an asset the engine doesn't list, the server checks running jobs against the asset id itself (TTS-46).
 - A third-party script that called the removed routes breaks. None is known, and API v1's "never break" rule
   (D-032) is bent here on purpose for routes only this page used.
 - ENG-06 fails if `server/*.py`, `app.js` or `index.html` quote an engine id, or if the server imports an engine
