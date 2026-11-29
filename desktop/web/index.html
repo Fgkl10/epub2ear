@@ -69,25 +69,23 @@
     </div>
 
     <div class="tab" id="tab-convert">
-      <h2 data-i18n="convert.voice">Voice for converting</h2>
-      <div class="card row">
+      <!-- One card, as before D-049: the voice used by every Convert on this tab, and the cleaned-book upload -->
+      <h2 data-i18n="convert.voice">Voice for converting · upload a cleaned book</h2>
+      <form id="stdform" class="card row">
+        <input type="file" id="stdfile" accept=".epub" required>
         <label><span data-i18n="form.voice_lang">Language</span> <select id="stdvoicelang" class="vlang" data-for="#stdvoice"></select></label>
         <label><span data-i18n="form.voice">Voice</span> <select id="stdvoice"></select></label><button type="button" class="hear" data-for="#stdvoice" title="Hear this voice" data-i18n-title="form.hear">▶</button>
         <label><span data-i18n="form.speed">Speed</span> <input id="stdspeed" type="number" min="0.5" max="2" step="0.05" value="1" style="width:80px"></label>
-      </div>
+        <button class="primary" type="submit" id="stdgo" data-i18n="convert.go">Convert</button>
+      </form>
+      <div class="muted formmsg" data-i18n-html="convert.note">The voice and speed here read the books under Ready to convert, and a cleaned <b>.std.epub</b> you upload here (from the command line, or edited in Sigil). To convert an original book, use the Clean page.</div>
+      <div class="muted formmsg" id="stdmsg"></div>
       <h2 data-i18n="convert.ready">Ready to convert</h2>
       <div id="ready"></div>
       <h2 data-i18n="convert.approved">Converting &amp; converted</h2>
       <div id="approved"></div>
       <h2 data-i18n="convert.progress">Conversion progress</h2>
       <div id="jobs"></div>
-      <h2 data-i18n="convert.upload">Upload a cleaned book</h2>
-      <form id="stdform" class="card row">
-        <input type="file" id="stdfile" accept=".epub" required>
-        <button class="primary" type="submit" id="stdgo" data-i18n="convert.go">Convert</button>
-      </form>
-      <div class="muted formmsg" data-i18n-html="convert.note">Only for a <b>.std.epub</b> that is already cleaned (from the command line, or edited in Sigil); it is read with the voice above. To convert an original book, use the Clean page.</div>
-      <div class="muted formmsg" id="stdmsg"></div>
     </div>
 
     <div class="tab" id="tab-library">
