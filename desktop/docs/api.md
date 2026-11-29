@@ -9,7 +9,8 @@ instead of repeating it. The live schemas are in `/openapi.json` (browsable at `
 The web page and the Android app use the same API. All paths are under `/api/v1`, and the schemas are in
 `/openapi.json` (browsable at `/docs`). A breaking change goes into a new `/api/v2`; v1 keeps working. Uploads are
 multipart, every other body is JSON, and every error is `{"detail": "..."}` with 400 (invalid input), 404 (unknown
-id), 409 (wrong state) or 422 (a field of the wrong type, where `detail` is FastAPI's list). `test_api01` pins the exact
+id), 409 (wrong state), 422 (a field of the wrong type, where `detail` is FastAPI's list) or 503 (`GET /info` while
+Azure's voice list can't be fetched and none is saved, D-048). `test_api01` pins the exact
 route list. `tests/test_android_contract.py` pins the shape of `/info`, `/books` and `/books/{id}` that the Android
 app decodes (android/docs A-010, AND-01): a field change there means updating the app's models and its fixtures.
 
@@ -28,16 +29,16 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 
 | Method & path | Purpose |
 |---|---|
-| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, where `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
-| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name}], fixed_by}`; `fixed_by` is `"--tts"` or `"EPUB2EAR_TTS"` when the server's start fixed it, else null |
-| `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend; 409 while a conversion is queued or running, or when `fixed_by` is set |
-| `GET /models/zh` | The optional Kokoro v1.1-zh model (D-044): `{id, installed, installing, done_bytes, total_bytes, error}`. While it is installed, the `zh` voices in `/info` are its 100 voices |
-| `POST /models/zh` | Start downloading it (~327 MB, in the background) → the status; nothing happens when it is installed or installing |
-| `DELETE /models/zh` | Remove it → the status. 409 while it is downloading or while a queued or running conversion uses one of its voices |
+| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes}`. `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, except a voice of unknown gender (a Piper own voice, D-050), which is left out so clients show its id. In it, `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
+| `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name, available, reason, note_key}], fixed_by}`; `note_key` is an i18n key of the web page shown while that engine is picked or not set up (Azure's privacy and cost note, D-052); `fixed_by` is `"--tts"` or `"EPUB2EAR_TTS"` (the old `"EBOOK_AUDIO_TTS"` when that variable set it, D-053) when the server's start fixed it, else null. `available` is false, with `reason`, for a backend that can't be used now: `azure` without `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (D-048), `piper` without the `piper-tts` package (D-050; with no voice downloaded it can still be picked, and converting is refused with 400 until one is) |
+| `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend, one that isn't `available`, or Azure rejecting the key or region (its voice list is fetched here); 409 while a conversion is queued or running, or when `fixed_by` is set |
+| `GET /engines/{engine}/assets` | What an engine lets the user download, delete or tick in Settings (D-052): `EngineAssets` = `{engine, groups}`, explained below. Any engine, not only the one in use. 404 for an unknown engine |
+| `POST /engines/{engine}/assets/{asset}` | Install the asset (a download runs in the background: poll GET) or, in a toggle group, tick it → `EngineAssets`. Nothing happens when it is there already. 404 for an unknown asset, 400 when the engine refuses (Piper without the `piper-tts` package), 409 while another download runs |
+| `DELETE /engines/{engine}/assets/{asset}` | Delete it or, in a toggle group, untick it → `EngineAssets`. 409 while a queued or running conversion uses one of its `voices`, or while it downloads; 400 when the engine refuses (a language's last offered Kokoro voice, a Piper voice file the user put in `models/piper/`); 404 for an unknown asset |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
-| `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered now |
+| `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered (Kokoro: a voice not ticked in Settings still plays, D-051) now |
 | `POST /drafts` | Upload and clean. Multipart `file`, `voice`, `speed` (0.5–2.0), `auto`, `ocr` (`auto`/`always`/`never`, PDF only) → `{draft_id}`. Waits for review, or converts at once with `auto=true` (replaces the old `/api/clean` and `/api/convert`) |
 | `POST /drafts/cleaned` | Multipart `file` (a cleaned `.std.epub`), `voice`, `speed` → `{draft_id, job_id}`. No cleaning; converted at once. 400 for anything without the `ebook-audio:normalized` marker |
 | `GET /drafts` | All drafts (`Draft`: status, message, OCR progress, chapters, checks, job and book ids, `converted`) |
@@ -59,12 +60,45 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 Book and draft IDs are validated against `^[a-z0-9\-]{1,80}$` (a draft id must also be a known draft), and file
 names reject `/`, `\`, and a leading `.` (path-traversal guard).
 
+### Engine assets (D-052)
+
+`EngineAssets.groups` is a list of `AssetGroup`. Each group is one box in the page's Settings:
+
+- `{id, kind, title_key, about_key, status_key, status_params, confirm_delete_key, assets}`.
+- `kind` is `"download"` (Download / Delete and progress per row) or `"toggle"` (a tick per row: POST ticks it,
+  DELETE unticks it).
+- The `*_key` fields are i18n keys in `desktop/web/i18n/*.json` (`engine.<id>.*`, `assets.*`), filled with their
+  params. `confirm_delete_key` is filled with `{id}`; null means no question.
+
+Each `AssetRow` is
+`{id, language, voice, label_key, label_params, facts, size_bytes, link, link_key, installed, installing, done_bytes,
+total_bytes, error, deletable, hearable, voices}`:
+
+- `voice` is a `voice_details` entry (named like the voice lists) or null; then `label_key` names the row.
+- `facts` are `{key, params, text}`: an i18n key, or plain `text` when `key` is null.
+- `language` (`en`/`zh`/null) groups rows under a heading.
+- `hearable`: ▶ plays `GET /voices/{id}/sample`.
+- `voices`: what the server checks against running conversions before a DELETE.
+
+What the engines offer today:
+
+| Engine | Group | Kind | Assets |
+|---|---|---|---|
+| `kokoro` | `models` | download | `kokoro-v1.1-zh`, the optional Chinese model (~327 MB, D-044); its `voices` are its 100 voices. While it is installed, the `zh` voices in `/info` are its voices |
+| `kokoro` | `voices` | toggle | Every v1.0 voice; `installed` = offered in the voice lists (D-051, saved in `settings.json`). Unticking deletes the voice's cached `.pt` (fetched again on its next use). The Chinese ones only while v1.1-zh isn't installed (then `status_key` says so) |
+| `piper` | `voices` | download | The catalog (60–120 MB each), then the own voices from `models/piper/` (`voice` null, `deletable` false) (D-050). No groups without the `piper-tts` package |
+| `azure` | (none) | | |
+
+Removed in D-052, with no client left that called them: `/models/zh` (GET, POST, DELETE),
+`/models/piper[/{voice}]` (GET, POST, DELETE) and `/settings/kokoro-voices[/{voice}]` (GET, PUT).
+`/engines/{engine}/assets` replaces them.
+
 ## What the Android app calls
 
-The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes, the three `/models/zh`
-routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those are the web page's typed-address
-QR code, the Sigil round-trip, installing Kokoro v1.1-zh, picking the speech engine and the PC's saved samples, which
-stay on the PC's page).
+The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes, the three
+`/engines/{engine}/assets` routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those are the
+web page's typed-address QR code, the Sigil round-trip, an engine's models and voices, picking the speech engine and
+the PC's saved samples, which stay on the PC's page).
 
 | Call | Used for |
 |---|---|

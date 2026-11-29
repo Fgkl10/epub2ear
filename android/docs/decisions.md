@@ -46,7 +46,7 @@ keyword, then read only that entry.
 | A-021 | Chinese voices: Language and Voice pickers, Chinese read-along | convert, player | desktop D-042, D-043 | here |
 | A-022 | Voice names in the Voice dropdown | convert | desktop D-046 | here |
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
-| A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-048 | here |
+| A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-053 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -261,7 +261,7 @@ Consequences:
 
 ## A-024 Renamed to epub2ear; the app's identity stays
 Status: Accepted · Milestone: M8 (rename)
-Context: The project was renamed from "Ebook Audio" to epub2ear (desktop D-048). An Android app is identified by its
+Context: The project was renamed from "Ebook Audio" to epub2ear (desktop D-053). An Android app is identified by its
 applicationId and its signing certificate: changing either makes it a different app that cannot update the one on
 the phone, so the user would lose the pairing, the downloaded books and the listening positions.
 Decision:

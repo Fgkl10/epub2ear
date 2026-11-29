@@ -17,6 +17,9 @@ samples/
 .scratch/
 server-token
 server-token.tmp
+# the page's saved choices (engine, Kokoro voices), in the data folder
+/settings.json
+/settings.json.tmp
 
 # Android (android/)
 .gradle/

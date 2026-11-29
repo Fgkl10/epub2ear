@@ -147,7 +147,7 @@ def test_zh07_voices_by_language(monkeypatch):
     assert k.voice_for("zm_yunxi", "zh") == "zm_yunxi"
     assert k.voice_ids("zh") == kokoro.V10_VOICES["zh"]
     monkeypatch.setattr(kokoro, "zh_installed", lambda: True)  # Kokoro v1.1-zh installed (D-044)
-    assert k.voice_ids("zh") == models.ZH_VOICES and k.voice_ids("en") == kokoro.V10_VOICES["en"]
+    assert k.voice_ids("zh") == models.ZH_VOICES and k.voice_ids("en") == kokoro.SHOWN_BY_DEFAULT["en"]
     assert k.default_voice("zh") == "zf_001" and k.voice_for("af_heart", "zh") == "zf_001"
     assert models.repo_of("zf_001") == models.ZH_REPO and models.repo_of("zf_xiaoxiao") == models.V10_REPO
 
@@ -200,14 +200,22 @@ class FakeZhModel:
 
 def test_zh11_install_and_remove_the_zh_model(api, monkeypatch):  # noqa: F811
     fake, unloaded = FakeZhModel(), []
-    monkeypatch.setattr(service, "zh_model", fake)
+    monkeypatch.setattr(kokoro, "zh_model", fake)
     monkeypatch.setattr(service.jobs.tts, "unload", unloaded.append, raising=False)
-    assert api.get(f"{V1}/models/zh").json()["installed"] is False
-    assert api.post(f"{V1}/models/zh").json()["installed"] is True
+    url = f"{V1}/engines/kokoro/assets/{kokoro.ZH_ASSET}"
+
+    def model(body):
+        group = next(g for g in body["groups"] if g["id"] == "models")
+        assert group["kind"] == "download"
+        return group["assets"][0]
+
+    row = model(api.get(f"{V1}/engines/kokoro/assets").json())
+    assert row["installed"] is False and row["total_bytes"] == models.ZH_SIZE and len(row["voices"]) > 90
+    assert model(api.post(url).json())["installed"] is True
     # refused while a conversion uses one of its voices
     service.jobs.jobs["x"] = {"status": "running", "voice": "zf_001"}
-    r = api.delete(f"{V1}/models/zh")
+    r = api.delete(url)
     assert r.status_code == 409 and "cancel it first" in r.json()["detail"]
     service.jobs.jobs["x"]["status"] = "done"
-    assert api.delete(f"{V1}/models/zh").json()["installed"] is False
+    assert model(api.delete(url).json())["installed"] is False
     assert unloaded == [models.ZH_REPO]  # the loaded copy leaves the GPU

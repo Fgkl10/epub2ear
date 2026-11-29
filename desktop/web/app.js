@@ -142,7 +142,7 @@ PICKERS.forEach(s => $(s).addEventListener('change', () => {
 }));
 
 // The TTS backend (D-045): which speech engine converts. Fixed by --tts / EPUB2EAR_TTS, the dropdown is
-// disabled and says so. A switch reloads the voice lists; Kokoro's v1.1-zh box shows only with Kokoro.
+// disabled and says so. A switch reloads the voice lists and the engine's asset boxes (D-052).
 async function ttsBackend(choice) {
   const r = choice
     ? await fetch(`${API}/settings/tts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -150,37 +150,83 @@ async function ttsBackend(choice) {
     : await fetch(`${API}/settings/tts`);
   const ok = r.ok, s = ok ? await r.json() : await (await fetch(`${API}/settings/tts`)).json();
   const pick = $('#ttsbackend');
-  pick.innerHTML = s.backends.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  // A backend that can't be used now (Azure without its key, D-048) is listed but disabled, with the reason.
+  pick.innerHTML = s.backends.map(b => `<option value="${esc(b.id)}"${b.available === false && b.id !== s.backend
+    ? ` disabled title="${esc(b.reason || '')}"` : ''}>${esc(b.available === false
+    ? t('tts.not_set_up', { name: b.name }) : b.name)}</option>`).join('');
   pick.value = s.backend;
+  ttsBackend.current = s.backend;
   pick.disabled = !!s.fixed_by;
   $('#ttsstate').classList.toggle('err', !ok);
   $('#ttsstate').textContent = !ok ? await errText(r) : s.fixed_by ? t('tts.fixed', { by: s.fixed_by }) : '';
-  $('#zhbox').hidden = s.backend !== 'kokoro';
+  // An engine's note (Azure: privacy, cost, the two variables) shows while it is picked and while it isn't set up.
+  const notes = s.backends.filter(b => b.note_key && (b.id === s.backend || b.available === false));
+  $('#ttsnote').hidden = !notes.length;
+  $('#ttsnote').textContent = notes.map(b => t(b.note_key)).join(' ');
+  engineAssets();
   if (choice && ok) loadInfo();
 }
 $('#ttsbackend').onchange = () => ttsBackend($('#ttsbackend').value);
 
-// The optional Kokoro v1.1-zh model (D-044): install or remove it; while it downloads, the line shows how far it is.
-let zhTimer = null;
-async function zhModel(method = 'GET') {
-  const r = await fetch(`${API}/models/zh`, { method });
-  if (!r.ok) { $('#zhstate').textContent = await errText(r); $('#zhstate').classList.add('err'); return; }
-  const m = await r.json();
-  $('#zhstate').classList.toggle('err', !!m.error);
-  // Hugging Face's xet transfer writes the file only at the end, so a count is shown only when there is one.
-  const mb = { done: Math.round(m.done_bytes / 1e6), total: Math.round(m.total_bytes / 1e6) };
-  $('#zhstate').textContent = m.error || (m.installing
-    ? (m.done_bytes ? t('zh.downloading', mb) : t('zh.downloading_start', mb))
-    : m.installed ? t('zh.installed') : t('zh.not_installed'));
-  $('#zhinstall').hidden = m.installed || m.installing;
-  $('#zhremove').hidden = !m.installed;
-  clearTimeout(zhTimer);
-  if (m.installing) zhTimer = setTimeout(() => zhModel(), 1500);
-  else if (zhModel.last !== undefined && m.installed !== zhModel.last) loadInfo();  // the Chinese voice list changed
-  zhModel.last = m.installed;
+// What the engine in use lets the user manage (D-052): one box per asset group from /engines/{id}/assets, the same
+// code for every engine. A "download" group has Download / Delete and progress per row; a "toggle" group a tick per
+// row, with ▶ to hear the voice first. Texts are i18n keys the engine names. While a download runs the boxes
+// refresh; when what is installed or ticked changes, the voice lists follow.
+let assetsTimer = null;
+async function engineAssets(method = 'GET', id = '') {
+  const engine = ttsBackend.current;
+  if (!engine) return;
+  const base = `${API}/engines/${encodeURIComponent(engine)}/assets`;
+  const r = await fetch(id ? `${base}/${encodeURIComponent(id)}` : base, { method });
+  const err = r.ok ? '' : await errText(r);
+  const s = r.ok ? await r.json() : await (await fetch(base)).json();
+  if (engine !== ttsBackend.current) return;  // another engine was picked meanwhile
+  const busy = s.groups.some(g => g.assets.some(a => a.installing));
+  const mb = (n) => Math.round(n / 1e6);
+  const label = (a) => a.voice ? voiceLabel(a.voice) : t(a.label_key, a.label_params);
+  const downloadRow = (a) => {
+    const facts = a.facts.map(f => esc(f.key ? t(f.key, f.params) : f.text)).filter(Boolean);
+    if (a.link) facts.push(`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(t(a.link_key))}</a>`);
+    // Hugging Face's xet transfer writes the file only at the end, so a count is shown only when there is one.
+    const act = a.installing
+      ? `<span class="muted">${esc(a.done_bytes ? t('assets.downloading', { done: mb(a.done_bytes), total: mb(a.total_bytes) })
+        : t('assets.downloading_start'))}</span>`
+      : a.installed ? (a.deletable ? `<button type="button" data-del="${esc(a.id)}">${esc(t('assets.delete'))}</button>` : '')
+      : `<button type="button" data-get="${esc(a.id)}"${busy ? ' disabled' : ''}>${esc(t('assets.download'))}</button>`;
+    const sub = facts.length ? `<br><span class="muted">${facts.join(' · ')}</span>` : '';
+    const e = a.error ? `<div class="err">${esc(a.error)}</div>` : '';
+    return `<div class="row"><span class="pvname">${esc(label(a))}${sub}${e}</span>${act}</div>`;
+  };
+  const toggleRow = (a) => `<div class="row"><label class="pvname"><input type="checkbox" data-tick="${esc(a.id)}"${
+    a.installed ? ' checked' : ''}> ${esc(label(a))}</label>${a.hearable ? `<button type="button" class="hear" data-voice="${
+    esc(a.id)}" title="${esc(t('form.hear'))}">▶</button>` : ''}</div>`;
+  const langName = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
+  const rows = (g) => [...new Set(g.assets.map(a => a.language))].map(lang => {
+    const of = g.assets.filter(a => a.language === lang).map(g.kind === 'toggle' ? toggleRow : downloadRow).join('');
+    return (lang ? `<h3>${esc(langName[lang] || lang)}</h3>` : '') + of;
+  }).join('');
+  // A refusal shows in the box of the row it was about.
+  const errIn = err && (s.groups.find(g => g.assets.some(a => a.id === id)) || s.groups[0])?.id;
+  if (err && !errIn) alert(err);
+  const box = $('#assets');
+  box.innerHTML = s.groups.map(g => `<h2>${esc(t(g.title_key))}</h2><div class="card settings">
+    <div class="muted">${esc(t(g.about_key))}</div>
+    ${g.id === errIn ? `<div class="err">${esc(err)}</div>`
+      : g.status_key ? `<div class="muted">${esc(t(g.status_key, g.status_params))}</div>` : ''}
+    <div class="assetrows">${rows(g)}</div></div>`).join('');
+  box.querySelectorAll('[data-get]').forEach(b => b.onclick = () => engineAssets('POST', b.dataset.get));
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const g = s.groups.find(x => x.assets.some(a => a.id === b.dataset.del));
+    if (!g.confirm_delete_key || confirm(t(g.confirm_delete_key, { id: b.dataset.del }))) engineAssets('DELETE', b.dataset.del);
+  });
+  box.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => engineAssets(c.checked ? 'POST' : 'DELETE', c.dataset.tick));
+  box.querySelectorAll('.hear').forEach(b => b.onclick = () => hear(b));
+  clearTimeout(assetsTimer);
+  if (busy) assetsTimer = setTimeout(() => engineAssets(), 1500);
+  const have = s.groups.flatMap(g => g.assets.filter(a => a.installed).map(a => a.id)).join(',');
+  if (engineAssets.last?.engine === engine && engineAssets.last.have !== have) loadInfo();
+  engineAssets.last = { engine, have };
 }
-$('#zhinstall').onclick = () => zhModel('POST');
-$('#zhremove').onclick = () => { if (confirm(t('zh.confirm_remove'))) zhModel('DELETE'); };
 
 // ---------------- the phone's address: the QR code can show any of the PC's addresses, or one typed by hand
 let addrs = [];  // [{address, adapter, url, pair_url, qr_svg}], the default first
@@ -211,12 +257,41 @@ $('#addrform').onsubmit = async (e) => {
 const show = (id) => ['#home', '#review', '#reader'].forEach(s => $(s).style.display = s === id ? 'block' : 'none');
 
 // ---------------- tabs: Clean | Convert | Library (kept in the URL hash, so a reload stays on the tab)
+const TABS = ['clean', 'convert', 'library'];
+let lastTab = 'clean';  // the tab under the Settings pop-up
 function showTab() {
-  const tab = ['clean', 'convert', 'library'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'clean';
+  const h = location.hash.slice(1);
+  if (TABS.includes(h)) lastTab = h;
+  const tab = TABS.includes(h) ? h : lastTab;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${tab}`));
+  syncSettings();
 }
 addEventListener('hashchange', showTab);
+addEventListener('popstate', showTab);
+
+// ---------------- Settings: a pop-up from ⚙ at the top right (D-049). It has its own history entry (#settings), so
+// the browser's or the phone's Back closes it like ✕, Esc or a click outside it; a reload keeps it open.
+const settingsDlg = $('#settings');
+let settingsPushed = false;  // opened with the button in this visit: closing goes back one step
+function syncSettings() {
+  const want = location.hash === '#settings';
+  if (want && !settingsDlg.open) settingsDlg.showModal();
+  if (!want && settingsDlg.open) { settingsDlg.close(); settingsPushed = false; }
+}
+function openSettings() {
+  if (location.hash !== '#settings') { history.pushState(null, '', '#settings'); settingsPushed = true; }
+  syncSettings();
+}
+function closeSettings() {
+  if (settingsPushed) { history.back(); return; }  // popstate closes it
+  history.replaceState(null, '', `#${lastTab}`);  // opened by a reload on #settings: no step to go back to
+  syncSettings();
+}
+$('#settingsbtn').onclick = openSettings;
+$('#settingsclose').onclick = closeSettings;
+settingsDlg.addEventListener('cancel', (e) => { e.preventDefault(); closeSettings(); });  // Esc
+settingsDlg.addEventListener('click', (e) => { if (e.target === settingsDlg) closeSettings(); });  // the backdrop
 
 // ---------------- voice samples: ▶ next to every Voice list plays ~5 s of that voice (D-031)
 const sampleAudio = new Audio();
@@ -229,14 +304,16 @@ const resetSample = () => {
   sampleBtn = null; sampleNote.remove();
 };
 sampleAudio.onended = resetSample;
-document.querySelectorAll('.hear').forEach(btn => btn.onclick = async () => {
+// The voice is the one picked in the list the button is next to (data-for), or its own (data-voice, Settings).
+async function hear(btn) {
   const playing = sampleBtn === btn;
   sampleAudio.pause(); sampleAudio.removeAttribute('src'); resetSample();
   if (playing) return;  // a second click stops it, also while it is being prepared
   sampleBtn = btn; btn.textContent = '…'; btn.title = t('sample.cancel');
   sampleNote.textContent = t('sample.preparing');
   btn.after(sampleNote);
-  sampleAudio.src = tok(`${API}/voices/${$(btn.dataset.for).value}/sample`);
+  const voice = btn.dataset.voice || $(btn.dataset.for).value;
+  sampleAudio.src = tok(`${API}/voices/${encodeURIComponent(voice)}/sample`);
   try {
     await sampleAudio.play();
     if (sampleBtn === btn) { btn.textContent = '■'; btn.title = t('sample.stop'); sampleNote.remove(); loadSamples(); }
@@ -244,7 +321,8 @@ document.querySelectorAll('.hear').forEach(btn => btn.onclick = async () => {
     if (sampleBtn !== btn || e.name === 'AbortError') return;  // cancelled, or another sample was asked for
     resetSample(); alert(t('sample.error'));
   }
-});
+}
+document.querySelectorAll('.hear').forEach(btn => btn.onclick = () => hear(btn));
 
 // Voice samples kept on the PC, with a Delete button (in the Speech engine box).
 async function loadSamples() {
@@ -278,11 +356,28 @@ const draftStatus = (s) => ({ cleaning: t('status.cleaning'), review: t('status.
 const jobStatus = (s) => ({ queued: t('job.queued'), running: t('job.running'), done: t('job.done'),
   error: t('job.error'), cancelled: t('job.cancelled') })[s] || s;
 
-const CLEAN_STATES = ['cleaning', 'review', 'error'];
+// A draft is on the Clean page while it is cleaning (or failed to); once cleaned it waits on the Convert page
+// (D-049), under "Ready to convert" until approved, then under "Converting & converted".
+const CLEAN_STATES = ['cleaning', 'error'];
+let DRAFTS = [];
+
+// The chapters a conversion takes unless the user picks others: the ones not converted yet; after an interrupted or
+// failed run, only the ones it was doing. Shared by the Convert button and the review page's ticks.
+function defaultChapters(d) {
+  const conv = new Set(d.converted || []), last = d.last_chapters;
+  const resume = last && d.status === 'review';
+  return Array.from({ length: d.chapters }, (_, i) => i + 1).filter(n => !conv.has(n) && (!resume || last.includes(n)));
+}
 
 function renderDrafts(drafts) {
+  DRAFTS = drafts;
+  const ready = drafts.filter(d => d.status === 'review');
   draftList('#drafts', drafts.filter(d => CLEAN_STATES.includes(d.status)), t('clean.empty'));
-  draftList('#approved', drafts.filter(d => !CLEAN_STATES.includes(d.status)), t('convert.approved_empty'));
+  draftList('#ready', ready, t('convert.ready_empty'));
+  draftList('#approved', drafts.filter(d => ['queued', 'converting', 'done'].includes(d.status)), t('convert.approved_empty'));
+  $('#readycount').textContent = ready.length;
+  $('#readycount').hidden = !ready.length;
+  document.querySelectorAll('[data-convert]').forEach(el => el.onclick = () => quickConvert(el.dataset.convert, el));
   document.querySelectorAll('[data-review]').forEach(el => el.onclick = () => openReview(el.dataset.review));
   document.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openBook(el.dataset.open));
   document.querySelectorAll('[data-discard]').forEach(el => el.onclick = () => discard(el.dataset.discard));
@@ -305,17 +400,41 @@ function draftList(target, drafts, empty) {
     const some = d.converted && d.converted.length && d.converted.length < d.chapters
       ? t('draft.partial', { n: d.converted.length, total: d.chapters }) : '';
     const label = some && d.status === 'done' ? some : draftStatus(d.status) + (some ? ` · ${some}` : '');
+    // the voice it is (or was) read with, once approved: a one-click Convert shows what it used
+    const voice = ['queued', 'converting', 'done'].includes(d.status) && d.voice ? ` · ${esc(d.voice)}` : '';
     const btns = [
+      // every chapter already in the library: nothing new to convert; Review can convert them again
+      d.status === 'review' ? `<button class="primary" data-convert="${d.id}"${defaultChapters(d).length ? ''
+        : ` disabled title="${esc(t('convert.nothing_new'))}"`}>${t('btn.convert')}</button>` : '',
       ['queued', 'converting'].includes(d.status) ? `<button data-cancel="${d.id}">${t('btn.cancel')}</button>` : '',
       ['review', 'done'].includes(d.status) ? `<button data-review="${d.id}">${t('btn.review')}</button>` : '',
       d.status === 'done' && d.book_id ? `<button data-open="${d.book_id}">${t('btn.listen')}</button>` : '',
       ['review', 'done', 'error'].includes(d.status) ? `<button data-discard="${d.id}">${t('btn.discard')}</button>` : '',
     ].join(' ');
     return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(d.file)}</b>
-        <span class="muted">${label}${info}</span></div>
+        <span class="muted">${label}${info}${voice}</span></div>
       <div class="row" style="justify-content:space-between"><span class="muted ${d.error?'err':''}">${esc(d.error || d.message)}</span><span>${btns}</span></div>
       ${d.status==='cleaning' && d.total ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="muted">${empty}</div>`;
+}
+
+// Convert from "Ready to convert" in one click (D-049): the voice and speed of the Convert page's picker, the default
+// chapters. The server swaps a voice of the other language for the book's own (D-043). Review picks anything else.
+async function quickConvert(id, btn) {
+  const d = DRAFTS.find(x => x.id === id);
+  if (!d) return;
+  const chapters = defaultChapters(d), [voice, speed] = [$('#stdvoice').value, +$('#stdspeed').value];
+  btn.disabled = true;
+  if ((d.converted || []).length) {  // chapters already in the library stay: warn when the voice would differ
+    const det = await getJSON(`/drafts/${id}`);
+    if (det.book_voice && (voice !== det.book_voice || speed !== det.book_speed)
+        && !confirm(t('confirm.mix', { voice: det.book_voice, speed: det.book_speed }))) { btn.disabled = false; return; }
+  }
+  const body = JSON.stringify({ voice, speed,
+                                chapters: chapters.length === d.chapters ? null : chapters });
+  const r = await fetch(`${API}/drafts/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  if (!r.ok) { btn.disabled = false; alert(await errText(r)); }
+  pollNow();
 }
 
 let lastJobsSig = '';
@@ -352,7 +471,12 @@ async function cleanUpload(file, voice, speed, auto, ocr) {
   return r.ok ? null : await errText(r);
 }
 
-$('#auto').onchange = () => $('#go').textContent = $('#auto').checked ? t('clean.go_auto') : t('clean.go');
+// The voice shows only for "convert right after cleaning"; otherwise it is picked on the Convert page (D-049).
+// Hidden, it still goes with the upload (the API checks it) as the remembered voice.
+$('#auto').onchange = () => {
+  $('#go').textContent = $('#auto').checked ? t('clean.go_auto') : t('clean.go');
+  $('#autovoice').hidden = !$('#auto').checked;
+};
 $('#form').onsubmit = async (e) => {
   e.preventDefault();
   const file = $('#file').files[0];
@@ -361,7 +485,7 @@ $('#form').onsubmit = async (e) => {
   const err = await cleanUpload(file, $('#voice').value, $('#speed').value, $('#auto').checked, $('#ocr').value);
   $('#go').disabled = false;
   if (err) { formMsg('#cleanmsg', err, true); return; }
-  formMsg('#cleanmsg', t('msg.uploaded', { name: file.name }));
+  formMsg('#cleanmsg', $('#auto').checked ? t('msg.uploaded_auto', { name: file.name }) : t('msg.uploaded', { name: file.name }));
   $('#file').value = ''; ocrForFile();
   pollNow();
 };
@@ -425,16 +549,16 @@ async function openReview(id) {
   $('#rvmethod').textContent = rep.method;
   // Chapters added to a book keep its voice unless the user picks another (D-035). The Language starts on the book's
   // own (D-043): a voice picked at upload in another language gives way to that language's voice.
-  setVoice('#rvvoice', rep.language || voiceLang(draft.voice) || 'en', draft.book_voice || draft.voice);
-  $('#rvspeed').value = draft.book_speed || draft.speed;
+  // Otherwise they start on the Convert page's picker (D-049), which the Convert button would use too.
+  setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.book_voice || $('#stdvoice').value);
+  $('#rvspeed').value = draft.book_speed || $('#stdspeed').value;
   $('#rvdownload').href = tok(`${API}/drafts/${id}/std.epub`);
   $('#rvchecks').innerHTML = rep.checks.length
     ? `<div class="card checks"><b>${t('review.checks', { n: rep.checks.length })}</b>${list(rep.checks)}</div>` : '';
-  // Ticked by default: chapters not converted yet; after an interrupted or failed run, only the ones it was doing.
-  const conv = new Set(draft.converted || []), last = draft.last_chapters;
-  const resume = last && draft.status === 'review';
+  // Ticked by default: the same chapters the Convert button would take.
+  const conv = new Set(draft.converted || []), ticked = new Set(defaultChapters(draft));
   $('#rvchapters').innerHTML = rep.chapters.map(([title, n], i) => {
-    const on = !conv.has(i + 1) && (!resume || last.includes(i + 1));
+    const on = ticked.has(i + 1);
     return `<div data-i="${i}"><input type="checkbox" class="pick" data-n="${i+1}"${on ? ' checked' : ''} aria-label="${esc(t('review.pick_aria', { n: i + 1 }))}"> `
       + `${i+1}. ${esc(title)} <span class="muted">${t('review.chars', { n: n.toLocaleString() })}</span>${conv.has(i + 1) ? ` <span class="ok">${t('review.converted')}</span>` : ''}</div>`;
   }).join('');
@@ -602,5 +726,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); refresh(); setInterval(refresh, 2000);
+  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });

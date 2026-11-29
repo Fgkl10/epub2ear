@@ -30,7 +30,7 @@ jobs:
           epub2ear-normalize --help
           epub2ear-convert --help
           EPUB2EAR_DATA="$RUNNER_TEMP/epub2ear-data" epub2ear-server --help
-          ebook-server --help  # the old names stay as aliases (D-048)
+          ebook-server --help  # the old names stay as aliases (D-053)
 
       - name: Run tests
         run: python -m pytest tests/ -v

@@ -150,8 +150,8 @@ stateDiagram-v2
     [*] --> cleaning: POST /api/v1/drafts (file, voice, speed, auto, ocr) · Clean page
     [*] --> queued: POST /api/v1/drafts/cleaned (a cleaned .std.epub) · Convert page
     cleaning --> error: normalize() fails (language, no text, OCR not installed)
-    cleaning --> review: .std.epub + report.json written
-    review --> queued: Approve & convert (or auto=true right away)
+    cleaning --> review: .std.epub + report.json written (moves to "Ready to convert", D-049)
+    review --> queued: Convert (one click) or Approve & convert on Review (or auto=true right away)
     review --> review: upload edited .std.epub (rewritten with the original sha1)
     queued --> converting: Jobs worker takes it
     converting --> done: book in library/
@@ -176,7 +176,7 @@ sequenceDiagram
     participant Q as service.Jobs: queue + convert worker
     participant B as build_book
 
-    U->>UI: pick file, language ▸ voice, speed, (skip review?) → Clean
+    U->>UI: Clean tab: pick file, OCR, (skip review? then also language ▸ voice, speed, D-049) → Clean
     UI->>API: POST /api/v1/drafts (multipart)
     API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ext ∈ {epub,pdf,txt}
     C->>C: drafts/<id>/ with the upload + draft.json, status=cleaning
@@ -188,12 +188,18 @@ sequenceDiagram
     C->>C: normalize(upload, drafts/<id>/book.std.epub, progress)
     C-->>UI: message "Reading scanned pages n/N" (OCR)
     C->>C: report.json, status=review (auto: approve at once)
-    U->>UI: Review
+    UI->>UI: the draft leaves the Clean tab's "Cleaning" list for "Ready to convert" on the Convert tab (count badge on the tab)
+    alt one click (D-049)
+        U->>UI: Convert tab: shared language ▸ voice, speed → Convert on the book's row
+        UI->>UI: chapters = defaultChapters(draft) (not converted, after a cut-short run only its chapters),<br/>disabled if none, asks first if the library book has another voice/speed
+        UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"} (all → null)
+    end
+    U->>UI: or Review (review voice starts on the library book's voice, else the Convert tab's picker)
     UI->>API: GET /api/v1/drafts/{id} (report), GET …/chapters/{n} (one chapter's text)
     opt fix in Sigil
         U->>API: GET …/std.epub, edit, PUT …/std.epub
     end
-    UI->>UI: chapter checkboxes: ✓ converted ones (detail.converted) start unticked,<br/>language = report.language, voice/speed default to the library book's (warning if they differ)
+    UI->>UI: chapter checkboxes: ticked = defaultChapters(draft) (✓ converted ones start unticked),<br/>language = report.language, voice/speed default to the library book's (warning if they differ)
     U->>UI: Approve & convert / Convert N chapters (voice, speed, ticked chapters)
     UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"} (all optional, all ticked → chapters null)
     API->>Q: check chapters (400 if bad), book_id = make_book_id(std),<br/>voice = voice_for(voice, report.language) (D-043),<br/>submit(book.std.epub, draft_id, chapters, book_id) → draft status=queued, voice, book_id, last_chapters → {job_id}
@@ -297,30 +303,58 @@ sequenceDiagram
 | a client downloading a chapter | nothing (read-only) | the client resumes with HTTP Range |
 | downloading Kokoro v1.1-zh | a `*.incomplete` file in its cache folder | not installed: Install again downloads it again (D-044) |
 
-## 5. Optional Kokoro v1.1-zh: better Chinese voices (D-044)
+## 5. An engine's assets in Settings (D-052)
+
+Every engine's models and voices go through the same calls. The page knows no engine: it draws one box per
+asset group from `/engines/{id}/assets`, for the engine in use.
 
 ```mermaid
 sequenceDiagram
     actor U as User (PC's page)
-    participant UI as app.js: "Better Chinese voices" box
-    participant API as /api/v1/models/zh
-    participant M as tts/models.py ZhModel
+    participant UI as app.js engineAssets()
+    participant API as /api/v1/engines/{id}/assets
+    participant S as service.py
+    participant E as the engine's Backend
+
+    UI->>API: GET
+    API->>S: engine_assets(id): the backend in use, else create(id)
+    S->>E: asset_groups()
+    E-->>UI: groups: kind download or toggle, i18n keys, rows
+    U->>UI: Download, or tick a toggle row
+    UI->>API: POST /{asset}
+    S->>E: install_asset(): a download runs in a background thread<br/>AssetRefused 400, AssetBusy 409, AssetNotFound 404
+    loop every 1.5 s while a row is installing
+        UI->>API: GET → installing, done_bytes
+    end
+    UI->>UI: the installed or ticked set changed → loadInfo(): the voice lists follow
+    U->>UI: Delete (confirm when the group asks), or untick
+    UI->>API: DELETE /{asset}
+    S->>S: a queued or running job reads with one of the asset's voices → 409
+    S->>E: delete_asset(): deletes the files and unloads what it had loaded
+```
+
+### 5a. Optional Kokoro v1.1-zh: better Chinese voices (D-044)
+
+Kokoro's `models` group, asset `kokoro-v1.1-zh`:
+
+```mermaid
+sequenceDiagram
+    actor U as User (PC's page)
+    participant API as /engines/kokoro/assets
+    participant M as kokoro.zh_model (ZhModel)
     participant T as KokoroBackend (shared, D-031)
 
-    UI->>API: GET → {installed: false}
-    U->>UI: Install
-    UI->>API: POST
+    U->>API: POST /kokoro-v1.1-zh
     API->>M: install(): background thread, hf_hub_download(config.json, kokoro-v1_1-zh.pth)<br/>into models/huggingface/
     loop every 1.5 s while installing
-        UI->>API: GET → installing (done_bytes stays 0 with xet: "Downloading about 327 MB…")
+        U->>API: GET → installing (done_bytes stays 0 with xet: "Downloading…")
     end
     M-->>API: installed
-    UI->>API: GET /info → languages.zh = zf_001 … zm_100, default zf_001
+    U->>API: GET /info → languages.zh = zf_001 … zm_100, default zf_001
     Note over T: first sentence of a v1.1-zh voice loads its KModel<br/>next to v1.0's, English stays on v1.0
-    U->>UI: Remove (confirm)
-    UI->>API: DELETE (409 while a queued/running job uses one of its voices)
-    API->>T: unload(v1.1-zh repo)
+    U->>API: DELETE /kokoro-v1.1-zh (409 while a queued/running job uses one of its voices)
     API->>M: delete the model folder → Chinese is v1.0's 8 voices again
+    API->>T: unload(v1.1-zh repo)
 ```
 
 ## 6. Picking the speech engine (D-045)
@@ -341,11 +375,62 @@ sequenceDiagram
         U->>UI: pick another engine
         UI->>API: PUT {backend}
         API->>S: set_tts(): 400 unknown, 409 while a conversion is queued or running
-        S->>B: create(name), the old backend's unload()
+        S->>B: unavailable(name): Azure without its key → 400 with the reason (D-048)
+        S->>B: create(name), voices(): Azure fetches its voice list, a rejected key → 400
+        S->>B: the old backend's unload()
         S->>B: save_setting(settings.json)
-        UI->>UI: loadInfo(): voices, labels and the zh box follow the new engine
+        UI->>UI: loadInfo() and engineAssets(): voices, labels, the note and the asset boxes follow the new engine
     end
 ```
+
+### 6a. One sentence with Azure AI Speech (D-048)
+
+```mermaid
+flowchart TD
+    A["CachedSynth(text)"] -- "cached .npy" --> Z(["audio, nothing sent"])
+    A -- miss --> B["AzureBackend.synth()<br/>SSML: voice, prosody rate from speed"]
+    B --> C["POST https://&lt;region&gt;.tts.speech.microsoft.com/cognitiveservices/v1<br/>key in a header, raw-24khz-16bit-mono-pcm"]
+    C -- 200 --> D["int16 → float32 at 24 kHz"] --> E(["saved to the cache, stitched by build.py"])
+    C -- "429 / 5xx / network" --> F{"try 5 of 5?"}
+    F -- no --> G["wait Retry-After, else 1, 2, 4 s"] --> C
+    F -- yes --> X(["AzureError: the job fails, the cache keeps what was made"])
+    C -- "401 / 403" --> Y(["AzureError: key rejected for the region"])
+```
+
+The voice list comes from `GET /cognitiveservices/voices/list` once and is kept for 7 days in
+`cache/azure-voices-<region>.json`. When a refetch fails, the saved list is used.
+
+### 6b. Piper: download a voice, then switch (D-050)
+
+```mermaid
+sequenceDiagram
+    actor U as User (PC's page)
+    participant UI as app.js: "Piper voices" box (section 5)
+    participant API as /api/v1/engines/piper/assets
+    participant V as piper.voices (PiperVoices)
+    participant P as PiperBackend
+
+    Note over UI: Piper can be picked once the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
+    U->>UI: pick Piper under Speech engine (section 6)
+    UI->>API: GET → one download group: catalog + own voices (no groups without the package)
+    Note over UI: with no voice: "No Piper voice yet", converting is refused (400)
+    U->>UI: Download (a voice)
+    UI->>API: POST /{voice} (409 while another voice downloads)
+    API->>V: install(): background thread, hf_hub_download(.onnx, .onnx.json)<br/>into models/huggingface/
+    loop every 1.5 s while downloading
+        UI->>API: GET → installing, done_bytes
+    end
+    UI->>UI: the downloaded set changed → loadInfo(): the voice lists show it
+    Note over P: first sentence of a voice: PiperVoice.load(model, CPU)<br/>pinyin voices first fetch g2pW into models/piper/g2pW/
+    U->>UI: Delete (confirm)
+    UI->>API: DELETE /{voice} (409 while a job uses it, 400 for an own voice)
+    API->>V: delete its two files
+    API->>P: unload(voice)
+```
+
+One Piper sentence: `length_scale = voice's length_scale / speed`, no peak normalization, chunks joined, Chinese
+text simplified first, own voices at another rate interpolated to 22050 Hz. The result is cached and stitched by
+`build.py` like any backend's.
 
 ## 7. Voice names (D-046)
 

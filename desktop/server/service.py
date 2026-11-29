@@ -25,9 +25,9 @@ from ..tts.build import (LEFTOVER_SUFFIXES, ROOT, Cancelled, build_book, chapter
                          encode_m4a, make_book_id, remove_leftovers, select_chapters)
 from ..core.language import detect_language
 from ..tts import build
-from ..tts.backend import BACKENDS, Backend, chosen, create, save_setting
-from ..tts.backend import NAMES as BACKEND_NAMES
-from ..tts.models import ZH_REPO, ZH_VOICES, ZhModel
+from ..tts.backend import (AssetBusy, AssetNotFound, AssetRefused, Backend, chosen, create, engines,
+                           save_setting)
+from ..tts.backend import unavailable as backend_unavailable
 
 CANCELLED_MESSAGE = "Cancelled: approve again to resume (finished chapters and sentences are kept)."
 LIBRARY = ROOT / "library"
@@ -55,6 +55,11 @@ class NotFound(ServiceError):
 
 class Conflict(ServiceError):
     status = 409
+
+
+class Unavailable(ServiceError):
+    """A service the server depends on failed (Azure's voice list, D-048)."""
+    status = 503
 
 
 def _write_json(path: Path, data) -> None:
@@ -87,28 +92,54 @@ def tts() -> Backend:
 
 def tts_setting() -> dict:
     current = tts()
-    return {"backend": current.id, "fixed_by": jobs.fixed_by,
-            "backends": [{"id": n, "name": BACKEND_NAMES.get(n, n)} for n in BACKENDS]}
+    backends = []
+    for n, info in engines().items():
+        reason = backend_unavailable(n)
+        backends.append({"id": n, "name": info.name, "available": reason is None, "reason": reason,
+                         "note_key": info.note_key})
+    return {"backend": current.id, "fixed_by": jobs.fixed_by, "backends": backends}
 
 
 def set_tts(name: str) -> dict:
     """The page's backend choice: saved in <data>/settings.json and used from now on. Refused when --tts or
-    EPUB2EAR_TTS chose it, and while a conversion is queued or running."""
-    if name not in BACKENDS:
-        raise Invalid(f"Unknown TTS backend {name}: choose one of {', '.join(BACKENDS)}")
+    EPUB2EAR_TTS chose it, and while a conversion is queued or running. A backend that can't be used (Azure
+    without its key, or a key Azure rejects: its voice list is fetched here) is refused with the reason (D-048)."""
+    if name not in engines():
+        raise Invalid(f"Unknown TTS backend {name}: choose one of {', '.join(engines())}")
     tts()  # fixed_by is known once the backend exists
     if jobs.fixed_by:
         raise Conflict(f"The TTS backend was set with {jobs.fixed_by} when the server started")
+    reason = backend_unavailable(name)
+    if reason:
+        raise Invalid(reason)
     if name != jobs.tts.id:
-        jobs.switch_backend(name)
+        made = create(name)
+        try:
+            made.voices()  # Azure: fetches the voice list, so a wrong key or region fails now, not at /info
+        except RuntimeError as e:
+            raise Invalid(str(e)) from None
+        jobs.switch_backend(name, made)
     save_setting(build.ROOT, "tts", name)
     return tts_setting()
 
 
-def check_options(voice: str | None, speed: float) -> None:
-    """voice None: the backend's default for the book's language, chosen when the language is known."""
-    if voice is not None and voice not in tts().voice_ids():
+def _voice_ids(backend: Backend) -> list[str]:
+    """The backend's voices; Azure's list not reachable (and none saved) is a 503, not a crash (D-048)."""
+    try:
+        return backend.voice_ids()
+    except RuntimeError as e:
+        raise Unavailable(str(e)) from None
+
+
+def check_options(voice: str | None, speed: float, convert: bool = True) -> None:
+    """voice None or "": the backend's default for the book's language, chosen when the language is known.
+    convert: the book will be read, so the backend needs a voice (Piper may have none yet, D-050); cleaning alone
+    doesn't."""
+    ids = _voice_ids(tts())
+    if voice and voice not in ids:
         raise Invalid(f"Unknown voice {voice}")
+    if convert and not ids:
+        raise Invalid(tts().no_voices_message())
     if not 0.5 <= speed <= 2.0:
         raise Invalid("Speed must be between 0.5 and 2.0")
 
@@ -171,8 +202,8 @@ class Drafts:
         """Upload a book to clean. auto=True converts right after cleaning, with no review stop.
         ocr (PDF only): auto, always or never (D-030). voice None: the English default (a Chinese book then gets
         the Chinese default at approval)."""
-        voice = voice or tts().default_voice("en")
-        check_options(voice, speed)
+        voice = voice or tts().default_voice("en")  # "" when the backend has no voice yet (Piper, D-050)
+        check_options(voice, speed, convert=auto)
         if ocr not in OCR_MODES:
             raise Invalid(f"OCR must be one of {', '.join(OCR_MODES)}")
         if Path(filename).suffix.lower() not in BOOK_TYPES:
@@ -468,13 +499,13 @@ class Jobs:
                 self.tts = create(name)
             return self.tts
 
-    def switch_backend(self, name: str) -> None:
-        """Use another backend from now on; the old one's model is freed (D-045)."""
+    def switch_backend(self, name: str, made: Backend | None = None) -> None:
+        """Use another backend from now on (`made`: already created); the old one's model is freed (D-045)."""
         with self.lock:
             if any(j["status"] in ("queued", "running") for j in self.jobs.values()):
                 raise Conflict("A conversion is queued or running: wait for it or cancel it first")
         with self.model_lock:
-            old, self.tts = self.tts, create(name)
+            old, self.tts = self.tts, made or create(name)
         if old is not None and old.id != name:
             old.unload()
 
@@ -673,15 +704,22 @@ _sample_lock = threading.Lock()
 def voice_sample(voice: str) -> Path:
     """About 5 s of the voice reading one fixed sentence; made once, then kept in cache/voice-samples/."""
     backend = tts()
-    if voice not in backend.voice_ids():
+    try:
+        known = backend.all_voice_ids()  # Kokoro: also a voice not ticked in Settings, to hear it first (D-051)
+    except RuntimeError as e:
+        raise Unavailable(str(e)) from None
+    if voice not in known:
         raise NotFound("No such voice")
     text = SAMPLE_TEXTS[backend.voice_language(voice) or "en"]
     digest = hashlib.sha1(text.encode()).hexdigest()[:8]
-    path = SAMPLES / (f"{voice}-{digest}.m4a" if backend.id == "kokoro" else f"{backend.id}-{voice}-{digest}.m4a")
+    path = SAMPLES / backend.sample_name(voice, digest)
     with _sample_lock:  # two first clicks must not make the same file at once
         if not path.exists():
             SAMPLES.mkdir(parents=True, exist_ok=True)
-            audio = backend.synth(text, voice, 1.0)
+            try:
+                audio = backend.synth(text, voice, 1.0)
+            except RuntimeError as e:  # a cloud backend failed (D-048)
+                raise Unavailable(str(e)) from None
             encode_m4a(audio, path, backend.sample_rate)
     return path
 
@@ -700,26 +738,52 @@ def delete_samples() -> dict:
     return saved_samples()
 
 
-# ---------------------------------------------------------------- optional Kokoro v1.1-zh (D-044)
+# ---------------------------------------------------------------- engine assets (D-052)
 
-zh_model = ZhModel()
+def _engine(engine_id: str) -> Backend:
+    """The backend in use when it is that engine (so a delete frees what it has loaded), else a fresh one: an
+    engine's assets live in its module, and creating a backend loads nothing."""
+    if engine_id not in engines():
+        raise NotFound("No such TTS engine")
+    current = jobs.tts
+    return current if current is not None and current.id == engine_id else create(engine_id)
 
 
-def install_zh_model() -> None:
-    zh_model.install()
+def engine_assets(engine_id: str) -> dict:
+    """What the engine lets the user install, delete or tick in Settings: its asset groups."""
+    return {"engine": engine_id, "groups": [g.public() for g in _engine(engine_id).asset_groups()]}
 
 
-def remove_zh_model() -> None:
-    """Refused while a queued or running conversion reads with one of its voices; the loaded copy is dropped."""
-    with jobs.lock:
-        if any(j["status"] in ("queued", "running") and j["voice"] in ZH_VOICES for j in jobs.jobs.values()):
-            raise Conflict("A conversion is using a Kokoro v1.1-zh voice: wait for it or cancel it first")
+def _asset_call(call, asset_id: str) -> None:
     try:
-        zh_model.remove()
-    except RuntimeError as e:
+        call(asset_id)
+    except AssetNotFound:
+        raise NotFound("No such asset") from None
+    except AssetRefused as e:
+        raise Invalid(str(e)) from None
+    except AssetBusy as e:
         raise Conflict(str(e)) from None
-    if jobs.tts is not None and jobs.tts.id == "kokoro":
-        jobs.tts.unload(ZH_REPO)
+
+
+def install_asset(engine_id: str, asset_id: str) -> dict:
+    """Start a download (poll engine_assets to follow it) or tick a voice. Nothing happens when it is there already."""
+    backend = _engine(engine_id)
+    _asset_call(backend.install_asset, asset_id)
+    return engine_assets(engine_id)
+
+
+def delete_asset(engine_id: str, asset_id: str) -> dict:
+    """Delete or untick. Refused while a queued or running conversion reads with one of the asset's voices."""
+    backend = _engine(engine_id)
+    asset = next((a for g in backend.asset_groups() for a in g.assets if a.id == asset_id), None)
+    # An asset the engine doesn't list right now (a Kokoro v1.0 Chinese voice while v1.1-zh hides them) may still be a
+    # voice: check its id then.
+    used = set(asset.voices) if asset is not None else {asset_id}
+    with jobs.lock:
+        if any(j["status"] in ("queued", "running") and j["voice"] in used for j in jobs.jobs.values()):
+            raise Conflict("A conversion is using this voice: wait for it or cancel it first")
+    _asset_call(backend.delete_asset, asset_id)
+    return engine_assets(engine_id)
 
 
 jobs = Jobs()

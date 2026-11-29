@@ -37,7 +37,7 @@ def test_net01_local_address_first_then_the_others(adapters, monkeypatch):
     assert got == [{"address": "192.168.24.154", "adapter": "Intel(R) Wi-Fi 6E AX211 160MHz"},
                    {"address": "10.251.93.75", "adapter": "ZeroTier Virtual Port"}]  # no loopback/link-local/IPv6
     assert network.phone_addresses("10.251.93.75")[0] == {"address": "10.251.93.75", "adapter": "ZeroTier Virtual Port"}
-    monkeypatch.setenv("EBOOK_AUDIO_ADVERTISE", "old-name.example")  # the name before D-048 still works
+    monkeypatch.setenv("EBOOK_AUDIO_ADVERTISE", "old-name.example")  # the name before D-053 still works
     assert network.phone_addresses()[0]["address"] == "old-name.example"
     monkeypatch.setenv(network.ADVERTISE_ENV, "my-pc.example")  # the new name wins
     assert [a["address"] for a in network.phone_addresses()] == ["my-pc.example", "192.168.24.154", "10.251.93.75"]

@@ -73,7 +73,12 @@ keyword, then read only that entry.
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
-| D-048 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
+| D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
+| D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
+| D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
+| D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
+| D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
+| D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 
 ---
 
@@ -616,7 +621,8 @@ setting to pick one, without adding other engines yet.
 - `tts/backend.py` defines `Backend`: `languages()`, `voices(lang)` (as `Voice` records: id, language, gender, accent,
   name, number, traits), `default_voice(lang)`, `synth(text, voice, speed) → float32 mono`, `sample_rate`, `unload()`
   and `cache_key(voice, speed, text)`, plus helpers (`voice_ids`, `voice_language`, `voice_for`). `BACKENDS` maps a
-  name to a lazy constructor, so importing it loads no model. Only `kokoro` is registered.
+  name to a lazy constructor, so importing it loads no model. Only `kokoro` was registered at first (`azure` since
+  D-048).
 - `tts/kokoro.py` is `KokoroBackend`. Its `cache_key` stays `voice|speed|text`, so sentences cached before this
   change still resume (checked on a real pre-change cache: 32 of 32 files match). Other backends' keys are prefixed
   with their id. Voice sample files keep their names for Kokoro and are prefixed with the backend id otherwise.
@@ -631,8 +637,8 @@ setting to pick one, without adding other engines yet.
 **Why:** One seam for engines, no shared mutable voice state, and an unchanged cache and sample layout.
 **Consequences:**
 - `SUPPORTED_LANGUAGES` stays in `core`; a backend may offer a subset.
-- Tests use a fake second backend (`OtherTTS`); none ships.
-- The page's subtitle still says "Kokoro TTS".
+- Tests use a fake second backend (`OtherTTS`). Azure ships since D-048.
+- The page's subtitle said "Kokoro TTS" until D-048.
 
 ## D-046 Voice names from measured pitch and pace
 Status: Accepted · Milestone: M8 (TTS backends, voice names)
@@ -674,30 +680,289 @@ down; loading the model at server start was offered as an option and not taken u
 **Why:** A visible reason for the wait, and the user decides what stays on disk.
 **Consequences:** Deleting makes the next ▶ of each voice wait again.
 
-## D-048 Renamed to epub2ear; old commands and variables still work
+## D-048 Azure AI Speech as a second, opt-in backend
+Status: Accepted · Milestone: M9 (Azure TTS) · Amends D-001, D-045
+**Context:** The user asked for Azure support. D-001 chose local TTS for cost and privacy, so a cloud engine has to be
+something the user picks, not a replacement. The user chose Azure AI Speech (not Azure OpenAI TTS and not hosting on
+Azure), a key from environment variables only, and a voice list fetched from Azure.
+**Decision:**
+- `tts/azure.py` `AzureBackend` is registered as `azure` ("Azure AI Speech"). It uses the REST API through `urllib`,
+  with no Speech SDK and no new dependency. `POST https://<region>.tts.speech.microsoft.com/cognitiveservices/v1`
+  sends SSML with `<prosody rate="+N%">` from the speed and gets back `raw-24khz-16bit-mono-pcm`, so `sample_rate`
+  and the m4a pipeline stay as they are. It makes one call per sentence (D-002).
+- The key and region come from `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`. They are never written to a file or
+  sent through this app's API, and the key goes only in the `Ocp-Apim-Subscription-Key` header.
+- `backend.UNAVAILABLE` / `unavailable(name)` say why a backend can't be used now. Without the key, `--tts azure` /
+  `EBOOK_AUDIO_TTS=azure` stops the start, a saved `azure` falls back to Kokoro, `GET /settings/tts` lists it with
+  `available: false` and the reason (the page shows "(not set up)" and disables it), and `PUT` gives 400. `PUT`
+  also fetches the voice list, so a wrong key or region is refused at the switch.
+- Voices: `GET /cognitiveservices/voices/list`, saved as `<data>/cache/azure-voices-<region>.json` and refetched
+  after 7 days. When a refetch fails, the saved copy is used. The backend keeps the Neural voices of en-US (accent
+  `us`), en-GB (`gb`), zh-CN and zh-TW (no accent), because those are the accents the page and the phone already
+  name. Cantonese, the dialect locales and the other English locales are dropped, and so are the HD voices, because
+  their ids contain `:` (`en-US-Ava:DragonHDLatestNeural`), which can't go in a sample file name on Windows. A voice's name is Azure's
+  `DisplayName`, and Azure voices have no traits. The defaults are `en-US-AvaNeural` and `zh-CN-XiaoxiaoNeural`
+  (else the first woman's voice).
+- Errors: 429, 5xx and network errors are retried up to 5 times (Retry-After, else 1, 2, 4 s). 401/403 fails at once.
+  `/info`, an upload's voice check and a voice sample answer 503 (`service.Unavailable`) when Azure can't be reached.
+- The page shows a note while Azure is picked or not yet set up: the book text goes to Microsoft and is billed per
+  character, and the two variables have to be set before the server starts.
+**Why:** It reuses the D-045 seam with no SDK (the Speech SDK is a large native wheel). Keeping the key in the
+environment leaves no secret in the data folder or on the LAN. The sentence cache keeps D-038 resume free: a
+sentence already made is never sent or billed again.
+**Consequences:**
+- The book text leaves the PC. Neural voices cost about $15 per million characters after the free tier
+  (0.5 million a month), so a 500,000-character book costs about $7.50.
+- One request per sentence, one at a time: a book takes as long as its sentences' round trips, with no parallel
+  requests yet (a known gap). A finished book deletes its sentence cache (D-035), so re-converting a whole book bills
+  it again.
+- en-AU, en-IN and similar locales, and Cantonese, aren't offered. Supporting them would need new accent words on
+  the page and the phone.
+- Prosody follows sentence boundaries, as with Kokoro (D-002).
+- **Known gap: never run against the real Azure service.** Only the offline fake is tested (TTS-23 to TTS-31). The
+  real-key case TTS-32 was deferred by the user (2026-11-29). The request format, the voice-list fields and the PCM
+  output follow Azure's documented REST API, but they haven't been confirmed live.
+
+## D-049 Cleaned books wait on the Convert page; the voice is picked there; a ⚙ Settings button
+Status: Accepted · Milestone: M10 (web flow) · Amends D-030 (tab contents)
+**Context:** A cleaned book stayed on the Clean page under "Cleaning & review", and the only way to convert it was
+Review → Approve & convert. Clean and Convert felt like two separate tools, and the Clean form asked for a voice that
+only matters for converting. The speech engine and Chinese-voice boxes crowded the page header.
+**Decision:**
+- **1 · Clean**: file, OCR, "Convert right after cleaning". Language / Voice / ▶ / Speed show only while that box is
+  ticked. When hidden, the remembered voice is still sent, because the API checks it. The list ("Cleaning") holds only
+  `cleaning` and `error` drafts.
+- **2 · Convert**, top to bottom: one card, **Voice for converting · upload a cleaned book**, holding the shared voice
+  picker together with the `.std.epub` upload, as before D-049 (the user asked to join them again on 2026-11-29; at
+  first the upload sat apart at the bottom); **Ready to convert** (drafts in
+  `review`) with **Convert** / Review / Discard; **Converting & converted** (`queued`, `converting`, `done`, with the
+  voice used); conversion progress. The tab shows a count badge
+  of the books ready to convert.
+- **Convert** approves with the shared picker's voice and speed and the default chapters: not yet converted, and after
+  an interrupted run only the chapters it was doing. `defaultChapters()` is shared with the review page's ticks. When
+  every chapter is already in the library, the button is disabled with a hint to use Review. When some chapters are
+  already in the library with another voice or speed, it asks before mixing voices.
+- The review page's voice starts on the library book's voice, else on the shared picker (no longer the voice sent at
+  upload).
+- **⚙ Settings**, a button at the top right next to the language dropdown (not a fourth tab; the tabs are the three
+  steps). It opens a Settings pop-up (a modal `<dialog>`; full screen on a phone) over the current tab, with the
+  "Speech engine" box (engine, Azure note, saved samples) and the "Better Chinese voices" box, which leave the
+  header. ✕, Esc, a click outside it and the browser's or phone's Back close it and show the same tab again: opening
+  pushes a `#settings` history entry, so Back works as a phone user expects. A reload on `#settings` reopens it, and
+  ✕ then replaces the hash with the tab. The header keeps pairing: URL, other addresses, QR code.
+- No API change: `GET /drafts` already returns `chapters`, `converted` and `last_chapters`. The Android app is
+  unchanged.
+**Why:** Cleaning finishes on its own, and its result belongs where converting happens. One click covers the usual
+case (all new chapters, one voice). Review stays for checking the text, picking chapters and Sigil. Settings is set
+up once, not a step of the work, so it sits apart from the numbered tabs (the user's choice). A per-row voice
+picker and keeping the voice on the Clean form were both considered; the user picked one shared picker on Convert.
+**Consequences:** The upload-time voice now matters only for "convert right after cleaning". A draft's
+`status.review` label reads "cleaned". The server's draft message ("Ready for review") is still English and still says
+review (UI-G01). Long voice names no longer widen a phone-width page: selects are capped to their row.
+
+## D-050 Piper as a third, optional local backend; voices downloaded in Settings
+Status: Accepted · Milestone: M11 (Piper TTS) · Amends D-045
+**Context:** The user asked for [Piper](https://github.com/OHF-Voice/piper1-gpl) as an optional engine. IndexTTS was
+considered first and dropped by the user. Its pins (Python ≤3.11, torch 2.8, transformers 4.52) can't share this
+venv, so it would have needed a helper process. Piper 1.8.0 (`piper-tts`) is an abi3 wheel that installs into the
+existing venv with no conflicts: onnxruntime, no torch. Piper is GPL-3.0 and this project is MIT. The user chose an
+optional install with a note. For voices, the user chose a fixed catalog with download and delete in Settings, plus
+the user's own voice files.
+**Decision:**
+- `tts/piper.py` `PiperBackend` is registered as `piper` ("Piper").
+  - It runs on the CPU only (`use_cuda=False`) and imports `piper` only on the first sentence.
+  - Each voice loads once and stays loaded until `unload()`. One lock covers synthesis, because espeak-ng and the
+    phonemizers aren't thread-safe.
+  - Speed maps to `length_scale = voice's own length_scale / speed`.
+  - `normalize_audio=False`. Piper's default per-sentence peak normalization put every sentence at 0 dB, a mean of
+    −16 dB, which is about 10 dB louder than Kokoro (−26 dB). The raw output measured −21 to −23 dB mean and about
+    −3 dB peak.
+  - `sample_rate` is 22050, the rate of every catalog voice. An own voice at another rate (16 kHz "low") is raised to
+    it by linear interpolation (numpy; CI has no scipy). So `build.py` and the m4a pipeline are unchanged.
+  - Chinese text goes through `to_simplified` first, as with Kokoro (D-043).
+- Installing: `requirements-piper.txt` holds `piper-tts[zh]==1.8.0`, and it is not in `requirements.txt`. The `[zh]`
+  extra (g2pW) is needed because `zh_CN-chaowen` and `xiao_ya` use `phoneme_type: pinyin`; `huayan` uses espeak `cmn`.
+  - `unavailable("piper")` reports only "not installed" (checked with `importlib.util.find_spec`, so nothing is
+    imported). Then a saved `piper` falls back to Kokoro (D-045), and the page lists Piper as "(not set up)".
+  - With no voice downloaded, Piper can still be picked, so its Settings box can offer the downloads. Cleaning still
+    works. Converting is refused with 400 and "No Piper voice yet: download one…", at approval, for clean & convert
+    and for a cleaned upload (`service.check_options(convert=True)`). `/info` then has no languages.
+- `tts/piper_voices.py` has the catalog and the downloads.
+  - The `CATALOG` is a committed list of the 28 single-speaker en_US, en_GB and zh_CN voices of medium or high
+    quality in `rhasspy/piper-voices`. Each entry gives its name, gender, size and dataset license from its
+    MODEL_CARD.
+  - Where the card doesn't say the gender, it was read from the measured median pitch with `voice_traits.pitch_hz`:
+    chaowen 145 Hz (male), joe 96 Hz, amy 197 Hz.
+  - `en_US-sam` is left out. It is a non-binary voice, and the clients name a voice woman or man.
+  - Multi-speaker voices (vctk, libritts, arctic…) and low quality are left out.
+  - The defaults are `en_US-hifi_tts_92-medium` (CC BY 4.0) and `zh_CN-chaowen-medium` (CC0) when they are
+    downloaded. Otherwise the default is the language's first downloaded voice.
+  - `PiperVoices` downloads one voice at a time in a background thread, with `hf_hub_download` into the project's
+    HF cache (D-028), and deletes a voice's two files.
+- Own voices: each `models/piper/<name>.onnx` that has its `.onnx.json` is listed.
+  - The language comes from `language.code`; other languages are skipped.
+  - The id is the file name, made safe as a Windows filename (D-048). An id that clashes with the catalog is skipped.
+  - The gender is unknown (`Voice.gender == ""`). `/info` leaves such a voice out of `voice_details`, and both
+    clients then show its id. That way the phone app needs no change, and an older app doesn't hit an unknown
+    gender word.
+- Piper keeps its g2pW model (and the `bert-base-chinese` tokenizer, through `HF_HOME`) inside the project:
+  `models/piper/g2pW/` and `models/huggingface/`. The first Chinese sentence takes about 45 s while it downloads.
+- API (api.md): `GET /models/piper` → `{engine_installed, voices[]}`.
+  - `POST /models/piper/{voice}` downloads a voice: 400 without the engine, 404 for an unknown voice, 409 while
+    another voice downloads.
+  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 400 for an own voice.
+    The loaded copy is dropped. Deleting the last voice while Piper is the engine is allowed: that is the same
+    "no voice yet" state as above.
+  - A book in a language with no downloaded Piper voice is refused at approval and by `ebook-convert` (the D-045
+    check), so an English voice never reads Chinese.
+- Page: the Settings box **Piper voices** shows only while Piper is the engine, like the Kokoro v1.1-zh box with
+  Kokoro. At first it showed whenever Piper was installed, so voices could be downloaded before switching; the user
+  found a Piper list under a picked Kokoro confusing (2026-11-29). Each voice has a row with its label, quality,
+  size, license, a model card link, and Download or Delete.
+  - The rows are grouped by language. Progress is polled every 1.5 s.
+  - With no voice downloaded, the box says "No Piper voice yet: download one below before converting."
+  - A change in the downloaded set refreshes the voice lists.
+  - The box notes that Piper is GPL-3.0 and that voice licenses vary.
+**Why:**
+- Piper is the cheapest local engine to add: same venv, no GPU, and well under real time on the CPU.
+- A curated catalog keeps the pickers named (gender and accent words). Own voices cover everything else.
+- Keeping Piper out of the default install, and loading it only when picked, keeps the shipped project MIT.
+**Consequences:**
+- Measured on this PC's CPU:
+  - A 6,670-character English chapter became 398 s of audio in 18 s (81 s the first time, with the voice loading).
+  - A 1,727-character Traditional Chinese chapter became 413 s in 22–26 s.
+- Piper voices have no traits (D-046) yet. `python -m desktop.tts.voice_traits` covers Kokoro only.
+- Several voices are non-commercial or research only (hfc, ryan, xiao_ya, lessac). The page shows each license, but
+  the app doesn't enforce any.
+- Download progress often stays near 0 MB until the end, because Hugging Face's xet transfer writes the file last
+  (as in D-044).
+- One download at a time: a second Download is refused (409), and the page disables the other buttons meanwhile.
+- The phone app is unchanged. It lists Piper's voices from `/info`, and own voices appear by id.
+
+## D-051 Settings picks which Kokoro voices the lists offer
+**Context:** The user wanted Kokoro voices chosen in Settings the way Piper's are (2026-11-29). Kokoro differs:
+its 313 MB model is shared, and a voice is a ~0.5 MB `voices/<id>.pt` fetched on first use, so "download / delete"
+would save almost nothing. Kokoro v1.0 has 28 English and 8 Chinese voices, but the app offered only 14 English.
+The user chose "pick which voices show" over Download/Delete buttons.
+**Decision:**
+- `kokoro.V10_VOICES` is now every v1.0 English and Chinese voice (checked against the repo's `voices/` list).
+  `SHOWN_BY_DEFAULT` is the set offered before, used until the user picks.
+- The picked set is saved in `settings.json` under `kokoro_voices` (`kokoro.shown_v10()` / `save_shown_v10()`).
+  `KokoroBackend.voices()` lists only those, so `/info`, the pickers, `check_options` and approval follow it. A
+  language with none saved (a hand-edited file) gets its defaults back.
+- `default_voice(lang)` is af_heart / zf_xiaoxiao when offered, else the language's first offered voice.
+- v1.1-zh's 100 voices are always all offered. While it is installed the Chinese v1.0 voices aren't listed in
+  Settings, and the box says why.
+- `Backend.all_voice_ids()`: the voices a ▶ sample can be made of. Kokoro returns every voice, so a voice can be
+  heard before it is ticked.
+- API (api.md): `GET /settings/kokoro-voices`, and `PUT /settings/kokoro-voices/{voice}` with `{shown}`. Unticking
+  deletes the voice's cached `.pt`. It is refused with 400 for a language's last offered voice and 409 while a
+  queued or running conversion reads with it.
+- Page: a **Kokoro voices** box, shown only while Kokoro is the engine, like the v1.1-zh box. Each voice has a tick,
+  its label (D-046) and ▶.
+**Why:**
+- Ticks match what a voice costs: nothing to download that matters, only a long list to trim.
+- Keeping the old set as the default changes nothing for anyone who doesn't open the box.
+**Consequences:**
+- The 14 added voices were measured (`python -m desktop.tts.voice_traits`). The words are ranked in thirds within a
+  group, so adding them changed the words of 6 existing English voices: af_heart is now "bright", af_bella
+  "bright, lively", af_sky "deep, lively", am_michael "calm", am_puck "deep, lively", am_adam "lively". The ranking
+  covers every v1.0 voice, ticked or not, so ticking never changes a word.
+  - The same run gave slightly different pitches for 5 v1.1-zh voices. Their earlier entries were kept, so Chinese
+    words didn't change.
+- The phone app is unchanged. It gets the offered voices from `/info`.
+- The ticks only limit what the server offers. The CLI (`ebook-convert --voice`) still reads with any Kokoro voice
+  id, because Kokoro tells a voice's language from its id.
+
+## D-052 Engines own their code: discovered, with generic Settings assets
+**Context:** Each engine had code outside its module:
+- `service.py` imported `kokoro`, `piper`, `piper_voices` and `models`, and checked engine ids (the Piper
+  "no voices" message, Kokoro's sample file names).
+- `api.py` had a route group per engine: `/models/zh`, `/models/piper`, `/settings/kokoro-voices`.
+- `app.js` drew `#zhbox`, `#kokorobox` and `#piperbox` and named Azure for its note.
+- `backend.py` listed every engine in `BACKENDS`, `NAMES` and `UNAVAILABLE`.
+
+Adding the next engine (IndexTTS) would have meant changing service, API and web. The user asked that a new engine be
+one engine file (2026-11-30), and decided the four design choices below.
+**Decision:**
+- **Discovery.** Each `desktop/tts/<engine>.py` sets a module-level `ENGINE = EngineInfo(id, name, factory, order,
+  unavailable, note_key)`. `backend.engines()` imports the package's modules once and keeps every `ENGINE`, sorted
+  by `order` (Kokoro 0, Azure 10, Piper 20). `BACKENDS`, `NAMES` and `UNAVAILABLE` are gone.
+- **Optional asset interface on `Backend`.**
+  - `asset_groups()` returns a list of `AssetGroup(id, kind, title_key, about_key, status_key, confirm_delete_key,
+    assets)`. `kind` is `download` (button + progress) or `toggle` (a tick, with ▶).
+  - Each `Asset` carries its state (`installed`, `installing`, `done_bytes`/`total_bytes`, `error`), a voice or a
+    label key, facts, a link, `deletable`, `hearable`, and the `voices` it provides.
+  - `install_asset(id)` and `delete_asset(id)` raise `AssetNotFound`/`AssetRefused`/`AssetBusy`, which the service
+    maps to 404/400/409.
+  - Defaults: no assets.
+  - The state lives in the engine's module (`kokoro.zh_model`, `piper.voices`). The server can then manage an engine
+    that isn't the one in use, through a fresh instance.
+- `Backend.no_voices_message()` and `Backend.sample_name()` replace the engine checks in `service.py`. Kokoro keeps
+  its pre-D-045 sample names.
+- **Kokoro** has two groups: `models` (download: `kokoro-v1.1-zh`, D-044) and `voices` (toggle: the v1.0 ticks,
+  D-051). **Piper** has one: `voices` (download: catalog + own voices, D-050), none without the package. **Azure**
+  has none. Its note under the dropdown comes from `note_key`.
+- **Labels are i18n keys.** Strings stay in `desktop/web/i18n/*.json`, as `engine.<id>.*`; generic buttons and
+  progress are `assets.*`. I18N-02 also checks the keys named in `desktop/tts/`.
+- **API.** `GET /engines/{engine}/assets`, plus `POST` / `DELETE /engines/{engine}/assets/{asset}`. The service
+  checks running and queued jobs against the asset's `voices` before a delete, once for every engine.
+  `/settings/tts` rows gain `note_key`.
+- **Old routes removed** (`/models/zh`, `/models/piper[/{voice}]`, `/settings/kokoro-voices[/{voice}]`). The user
+  asked to keep them for the Android app, but the app never called them: it uses `/info` and
+  `/voices/{id}/sample` only. The user chose removal once that was shown.
+- **Page.** One `#assets` container. `engineAssets()` draws the engine-in-use's groups the same way for every engine.
+  It polls while a row installs, and reloads the voice lists when the installed or ticked set changes. `#ttsnote`
+  shows the `note_key` of the picked or not-set-up engine.
+**Why:**
+- A new engine is now one file plus its strings. ENG-04 proves it with an engine that exists only in a test.
+- Auto-discovery over a one-line registry: the user wanted no shared file to touch. Engine modules already import
+  nothing heavy at load (LAY-03), so importing them all to find `ENGINE` is cheap.
+- i18n keys over strings in Python: CLAUDE.md keeps translations in the i18n files.
+- A `kind` per group covers Kokoro's ticks without a Kokoro-only route.
+**Consequences:**
+- Settings looks almost the same, with a few changes:
+  - The v1.1-zh box's Install/Remove buttons are now Download/Delete on a row, with its size.
+  - The download line no longer says "about 327 MB": the size is on the row.
+- While v1.1-zh is installed, the Chinese v1.0 voices aren't listed, so the page can't untick them. The API still
+  can. For an asset the engine doesn't list, the server checks running jobs against the asset id itself (TTS-46).
+- A third-party script that called the removed routes breaks. None is known, and API v1's "never break" rule
+  (D-032) is bent here on purpose for routes only this page used.
+- ENG-06 fails if `server/*.py`, `app.js` or `index.html` quote an engine id, or if the server imports an engine
+  module.
+
+## D-053 Renamed to epub2ear; old commands and variables still work
 Status: Accepted · Milestone: M8 (rename)
 **Context:** The user renamed the project from "Ebook Audio" to epub2ear, with the Chinese name
-"epub2ear（电子书听书）". The name says epub, but PDF and TXT work too; the user accepted that, with the README
-saying so in its first lines. The commands, variables and names were in daily use, and some names are stored in
-files and browsers.
+"epub2ear（电子书听书）". The name says epub, but PDF and TXT work too. The user accepted that, as long as the README
+says so in its first lines. The commands, variables and names were in daily use, and some names are stored in files
+and browsers. The change was written as D-048 in PR #41 (2026-11-28), then merged after D-048 to D-052, so it took
+the next free number.
 **Decision:**
-- New names: the package `epub2ear`; the commands `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert`; the
-  variables `EPUB2EAR_DATA`, `EPUB2EAR_ADVERTISE`, `EPUB2EAR_TTS`; the mDNS type `_epub2ear._tcp`; the page title,
-  the server banner and the OpenAPI title. In Chinese the page reads "epub2ear（电子书听书）" / "epub2ear（電子書聽書）".
-- Old names keep working: `pyproject.toml` installs `ebook-server`, `ebook-normalize` and `ebook-convert` as aliases
-  of the same `main`s, and `desktop.env(name)` reads `EPUB2EAR_<name>`, else `EBOOK_AUDIO_<name>`. The new variable
-  wins when both are set; `/settings/tts` `fixed_by` names the variable that was used.
-- Unchanged, because they are stored: the `.std.epub` markers `ebook-audio:normalized` / `ebook-audio:source-sha1`
-  and the `ebook-audio-<hash>` identifier (every cleaned book on disk has them), and the page's `localStorage` keys
-  `ebookAudio*` (the pairing token, the language and the voices would be forgotten). The Android app keeps its
-  identity (android A-024).
-**Why:** A new name everywhere a user reads it, without breaking a habit, a script, a cleaned book or a paired phone.
-The new command names also no longer clash with Calibre's `ebook-convert`; with the alias installed, whichever comes
-first on `PATH` wins, as before.
+- **New names:**
+  - the package `epub2ear`
+  - the commands `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert`
+  - the variables `EPUB2EAR_DATA`, `EPUB2EAR_ADVERTISE`, `EPUB2EAR_TTS`
+  - the mDNS type `_epub2ear._tcp`
+  - the page title, the server banner and the OpenAPI title. In Chinese the page reads "epub2ear（电子书听书）" /
+    "epub2ear（電子書聽書）".
+- **Old names keep working.** `pyproject.toml` installs `ebook-server`, `ebook-normalize` and `ebook-convert` as
+  aliases of the same `main`s. `desktop.env(name)` reads `EPUB2EAR_<name>`, else `EBOOK_AUDIO_<name>`. The new
+  variable wins when both are set, and `/settings/tts` `fixed_by` names the variable that was used.
+- **Unchanged, because they are stored:**
+  - the `.std.epub` markers `ebook-audio:normalized` / `ebook-audio:source-sha1` and the `ebook-audio-<hash>`
+    identifier, which every cleaned book on disk has
+  - the page's `localStorage` keys `ebookAudio*`; renaming them would forget the pairing token, the language and the
+    voices
+  - the Android app's identity (android A-024)
+**Why:** The new name appears everywhere a user reads it, without breaking a habit, a script, a cleaned book or a
+paired phone. The new command names also stop clashing with Calibre's `ebook-convert`. With the alias installed,
+whichever comes first on `PATH` wins, as before.
 **Consequences:**
 - `pip install -e .` has to be run again once to get the new commands.
-- The README links point to `github.com/Fgkl10/epub2ear`; the owner renames the GitHub repository after this merges,
-  and GitHub redirects the old URL (clones, links, the old remote).
-- The app finds the PC by QR code, not mDNS, so the new mDNS type changes nothing for it; another tool browsing for
+- The README links point to `github.com/Fgkl10/epub2ear`. The GitHub repository already has that name, and GitHub
+  redirects the old URL.
+- The app finds the PC by QR code, not mDNS, so the new mDNS type changes nothing for it. Another tool browsing for
   `_ebookaudio._tcp` would have to look for `_epub2ear._tcp`.
-- The old names stay in the stored formats and in older decision entries, which describe what was true then.
+- The old names stay in the stored formats and in older decision entries (up to D-052), which describe what was true
+  then.

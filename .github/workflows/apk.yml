@@ -72,7 +72,7 @@ jobs:
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
           "$APKSIGNER" verify --print-certs "../dist/$APK_NAME" | tee "$RUNNER_TEMP/certs.txt"
-          grep -q "CN=Ebook Audio"  # the release key keeps its name: a new key could not update installed apps (android A-024, D-048) "$RUNNER_TEMP/certs.txt"
+          grep -q "CN=Ebook Audio"  # the release key keeps its name: a new key could not update installed apps (android A-024, D-053) "$RUNNER_TEMP/certs.txt"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - uses: actions/upload-artifact@v7

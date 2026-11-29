@@ -37,7 +37,8 @@
 ## 簡介
 
 epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名稱裡雖然有 epub，但不只支援 EPUB：**EPUB、PDF 和 TXT 都能轉**（掃描版 PDF 需安裝選用的 OCR）。它使用
-[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。每個句子各自合成，
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。另有兩個可選引擎：同樣在本機執行的
+[Piper](https://github.com/OHF-Voice/piper1-gpl)，以及需要你自己金鑰的雲端服務 Azure AI 語音。每個句子各自合成，
 所以應用程式知道每一句的準確起訖時間。Android 應用程式藉此**標示正在朗讀的句子**，輕觸任何句子即可跳到那裡。
 
 電腦上執行一個小型伺服器來管理書庫，可以透過網頁或手機操作。手機透過 Wi-Fi（或 VPN）下載書籍，下載後即可離線播放。
@@ -106,7 +107,29 @@ py -3.10 -m venv .venv
 
 模型會在第一次使用時下載到專案內的 `models/` 資料夾。設定 `HF_HOME` / `DOCTR_CACHE_DIR` 可以把它們放到其他位置。
 
-**更好的中文語音（可選）。** 中文書不需額外安裝，使用 Kokoro 內建的 8 個華語語音即可朗讀。想要明顯更好的語音，請開啟網頁，展開頂端的 **更好的中文語音（Kokoro v1.1-zh）**，按 **安裝**（下載約 330 MB，也會多占用一些顯示記憶體）。之後中文語音清單會顯示它的 100 個語音。按 **移除** 可以再刪除。
+**更好的中文語音（可選）。** 中文書不需額外安裝，使用 Kokoro 內建的 8 個華語語音即可朗讀。想要明顯更好的語音，請開啟網頁右上角的 **⚙ 設定**，找到 **更好的中文語音（Kokoro v1.1-zh）**，按 **安裝**（下載約 330 MB，也會多占用一些顯示記憶體）。之後中文語音清單會顯示它的 100 個語音。按 **移除** 可以再刪除。
+
+**更多 Kokoro 語音。** Kokoro 有 28 個英語語音，語音清單一開始只提供其中 14 個。在 **⚙ 設定** ▸ **Kokoro 語音** 中勾選你想要的語音；勾選前可以按 ▶ 試聽。
+
+**Piper（可選，本機，CPU）。** [Piper](https://github.com/OHF-Voice/piper1-gpl) 是第二個本機引擎，不需要 GPU，在 CPU 上合成一章的時間遠少於朗讀時長。把它裝進同一個 venv，然後重新啟動伺服器：
+
+```powershell
+.venv\Scripts\pip install -r requirements-piper.txt
+```
+
+接著開啟 **⚙ 設定**，在 **語音引擎** 中選擇 **Piper**（或用 `--tts piper` 啟動），下面會出現 **Piper 語音**。在那裡下載你想要的語音（約 30 個英語（美國、英國）和中文語音，每個 60–120 MB）。下載第一個語音之前，書可以清理，但不能轉換。你自己的 Piper 語音（`.onnx` 及其 `.onnx.json`）放進 `models/piper/` 也會依檔名列出。
+
+Piper 是 **GPL-3.0** 軟體。本專案不附帶 Piper：由你自行安裝，只有選取 Piper 時應用程式才會載入它，所以本專案仍是 MIT 授權。每個語音另有自己的授權，顯示在語音旁邊，並附有模型卡連結；有些語音僅限非商業或研究用途。
+
+**Azure AI 語音（可選，雲端，實驗性：尚未在真實服務上測試）。** 想用微軟的神經網路語音取代 Kokoro，請先在 Azure 入口網站建立語音資源，然後在啟動伺服器前設定它的金鑰和區域：
+
+```powershell
+$env:AZURE_SPEECH_KEY = "<你的金鑰>"
+$env:AZURE_SPEECH_REGION = "eastasia"
+epub2ear-server
+```
+
+接著在網頁右上角 **⚙ 設定** 的 **語音引擎** 中選擇 **Azure AI Speech**（或用 `--tts azure` 啟動）。提供英語（美國、英國）和中文（中國大陸、台灣）的神經網路語音。請注意：使用 Azure 時，**書的文字會傳送給微軟**，並按字元計費（免費額度每月約 50 萬字元，超過後約每百萬字元 15 美元，大約一本書）。已合成的句子會快取，所以取消後繼續轉換不會重複計費。
 
 ## 快速上手
 
@@ -115,11 +138,14 @@ py -3.10 -m venv .venv
 epub2ear-server
 ```
 
-開啟 <http://localhost:8000>，依序使用三個分頁：
+開啟 <http://localhost:8000>，依序使用各個分頁：
 
-1. **清理**：上傳一本書。它會被清理並分割章節。你可以審閱報告和各章文字，或勾選「略過審閱」。
-2. **轉換**：選擇語言和語音（▶ 可試聽）、速度和章節，然後按 **核准並轉換**。審閱頁會預設選取書本身的語言。進度即時顯示，可以取消，之後再繼續。
+1. **清理**：上傳一本書。它會被清理並分割章節，完成後會移到「轉換」分頁。勾選「略過審閱」（並選好語音）則清理後立即轉換。
+2. **轉換**：選擇語言和語音（▶ 可試聽）和速度，然後按已清理的書旁邊的 **轉換**。想先查看報告和各章文字或挑選章節，按 **審閱**。進度即時顯示，可以取消，之後再繼續。
 3. **書庫**：在瀏覽器中播放並逐句標示，或在手機上開啟。
+
+
+右上角的 **⚙ 設定** 裡有語音引擎、已儲存的語音樣本，以及可選的更好的中文語音。
 
 > **提示：** 想試聽某個語音時，先只轉換一章。
 
@@ -150,7 +176,8 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 |---|---|
 | `EPUB2EAR_DATA=<資料夾>` | 把 `library/`、`cache/`、`drafts/` 和配對權杖放在專案資料夾之外 |
 | `EPUB2EAR_ADVERTISE=<位址>` / `--advertise` | 配對 QR 碼預設顯示的位址 |
-| `EPUB2EAR_TTS=<引擎>` / `--tts` | 語音引擎。目前只有 `kokoro`（Kokoro-82M）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `EPUB2EAR_TTS=<引擎>` / `--tts` | 語音引擎：`kokoro`（Kokoro-82M，本機）、`piper`（Piper，本機，需另行安裝）或 `azure`（Azure AI 語音，雲端）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
+| `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 語音資源的金鑰和區域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 語音和 OCR 模型的存放位置 |
 | `epub2ear-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
 
@@ -266,7 +293,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 |---|---|
 | `desktop/core/` | 書籍文字：解析、分章、清理（不含網頁或 GPU 程式碼） |
 | `desktop/ocr/` | 掃描版 PDF 的 OCR（選用，docTR） |
-| `desktop/tts/` | Kokoro 語音、句子時間、轉換器 |
+| `desktop/tts/` | 語音引擎（Kokoro、Piper、Azure）、句子時間、轉換器 |
 | `desktop/server/` | 後端和 `/api/v1` 下的 JSON API |
 | `desktop/web/` | 網頁（HTML/JS/CSS）及其翻譯（`i18n/`） |
 | `android/` | Android 應用程式（Kotlin、Jetpack Compose、Media3） |
@@ -310,6 +337,10 @@ git push origin v0.5.0      # -> 產生附有 epub2ear-0.5.0.apk 的 GitHub Rele
 - [x] M6a 簡體與繁體中文介面；支援所有 Android 手機
 - [x] M7 中文語音：轉換中文書籍（簡體與繁體），可選 Kokoro v1.1-zh 語音
 - [x] M8 語音引擎統一介面（首個為 Kokoro），依測量的音高和語速為語音命名
+- [x] M9 Azure AI 語音：可選的雲端語音引擎
+- [x] M10 更簡單的網頁流程：清理好的書直接進入「轉換」；「設定」改為彈出視窗
+- [x] M11 Piper：可選的本機語音引擎，在設定中下載語音
+- [ ] M12 Android 應用程式採用與網頁相同的流程（清理好的書一鍵轉換，設定單獨開啟）
 - [ ] 中文掃描版 PDF（中文 OCR）
 - [ ] 進一步改善
 
@@ -319,4 +350,4 @@ git push origin v0.5.0      # -> 產生附有 epub2ear-0.5.0.apk 的 GitHub Rele
 
 第三方元件遵循各自的授權條款。Kokoro-82M 和 Kokoro-82M-v1.1-zh 模型為 Apache-2.0。部分 Python 相依套件為 **AGPL-3.0**，主要是
 [PyMuPDF](https://pymupdf.readthedocs.io/) 和 [EbookLib](https://github.com/aerkalov/ebooklib)。
-如果你要散布打包後的版本，請確認這些條款符合你的用途。
+如果你要散布打包後的版本，請確認這些條款符合你的用途。可選的 Piper 引擎（`requirements-piper.txt`）為 **GPL-3.0**，不屬於本專案；每個 Piper 語音另有自己的授權，見其模型卡。

@@ -14,7 +14,7 @@ os.environ.setdefault("HF_HOME", str(MODELS / "huggingface"))
 os.environ.setdefault("DOCTR_CACHE_DIR", str(MODELS / "doctr"))
 
 ENV_PREFIX = "EPUB2EAR_"
-OLD_ENV_PREFIX = "EBOOK_AUDIO_"  # the names before the rename (D-048), still read
+OLD_ENV_PREFIX = "EBOOK_AUDIO_"  # the names before the rename (D-053), still read
 
 
 def env(name: str) -> tuple[str | None, str]:

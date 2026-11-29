@@ -24,3 +24,25 @@ def _no_zh_model(monkeypatch):
 
     monkeypatch.setattr(kokoro, "zh_installed", lambda: False)
     monkeypatch.setattr(models, "zh_installed", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def _keep_kokoro_voice_files(monkeypatch):
+    """Unticking a Kokoro voice deletes its cached .pt from models/huggingface/ (D-051). Tests untick voices, so
+    they must never reach this PC's real cache: the deletions are recorded instead."""
+    from desktop.tts import kokoro
+
+    forgotten = []
+    monkeypatch.setattr(kokoro, "forget_voice_file", forgotten.append)
+    return forgotten
+
+
+@pytest.fixture(autouse=True)
+def _no_piper(monkeypatch, tmp_path_factory):
+    """Tests see Piper as not installed, with no voices downloaded and no own voices, whether or not this PC has it
+    (D-050). tests/test_tts_piper.py sets it up with a fake engine."""
+    from desktop.tts import piper, piper_voices
+
+    monkeypatch.setattr(piper, "_SPEC", "piper_not_installed_in_tests")
+    monkeypatch.setattr(piper_voices, "_cached", lambda file: None)
+    monkeypatch.setattr(piper_voices, "OWN_DIR", tmp_path_factory.mktemp("piper-own"))

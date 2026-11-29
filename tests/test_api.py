@@ -25,9 +25,9 @@ EXPECTED_ROUTES = {
     ("GET", "/api/v1/voices/{voice}/sample"),
     ("GET", "/api/v1/voices/samples"),
     ("DELETE", "/api/v1/voices/samples"),
-    ("GET", "/api/v1/models/zh"),
-    ("POST", "/api/v1/models/zh"),
-    ("DELETE", "/api/v1/models/zh"),
+    ("GET", "/api/v1/engines/{engine}/assets"),
+    ("POST", "/api/v1/engines/{engine}/assets/{asset}"),
+    ("DELETE", "/api/v1/engines/{engine}/assets/{asset}"),
     ("GET", "/api/v1/settings/tts"),
     ("PUT", "/api/v1/settings/tts"),
     ("POST", "/api/v1/drafts"),
@@ -116,7 +116,7 @@ def test_api05_test_data_folder_is_not_the_project():
 
 
 def test_api06_old_variable_names_still_read(monkeypatch):
-    """D-048: EPUB2EAR_<name> first, else the name before the rename, EBOOK_AUDIO_<name>."""
+    """D-053: EPUB2EAR_<name> first, else the name before the rename, EBOOK_AUDIO_<name>."""
     from desktop import env
 
     monkeypatch.delenv("EPUB2EAR_X", raising=False)

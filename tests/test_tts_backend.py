@@ -21,9 +21,13 @@ def test_tts10_kokoro_cache_key_unchanged(tmp_path):
     assert backend.Backend.cache_key(k, "af_heart", 1.0, "x") == "kokoro|af_heart|1.0|x"  # other engines: prefixed
 
 
-def test_tts11_every_backend_speaks_only_known_languages():
-    for name in backend.BACKENDS:
+def test_tts11_every_backend_speaks_only_known_languages(monkeypatch):
+    monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)  # never the real Azure here: it has its own fake (TTS-23)
+    for name in backend.engines():
         b = backend.create(name)
+        if backend.unavailable(name):
+            assert set(b.languages()) <= SUPPORTED_LANGUAGES, name
+            continue
         assert set(b.languages()) <= SUPPORTED_LANGUAGES, name
         for lang in b.languages():
             assert b.default_voice(lang) in b.voice_ids(lang)
@@ -121,9 +125,9 @@ class OtherTTS(backend.Backend):
 
 @pytest.fixture
 def other(monkeypatch):
-    monkeypatch.setitem(backend.BACKENDS, "other", OtherTTS)
-    monkeypatch.setitem(backend.NAMES, "other", "Other TTS")
+    monkeypatch.setitem(backend.engines(), "other", backend.EngineInfo("other", "Other TTS", OtherTTS))
     monkeypatch.delenv(backend.ENV, raising=False)
+    monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)  # Azure stays "not set up" here (tests/test_tts_azure.py)
 
 
 def test_tts14_which_backend(tmp_path, monkeypatch, other):
@@ -131,7 +135,7 @@ def test_tts14_which_backend(tmp_path, monkeypatch, other):
     assert backend.chosen(tmp_path) == ("kokoro", None)  # nothing set
     backend.save_setting(tmp_path, "tts", "other")
     assert backend.chosen(tmp_path) == ("other", None)  # picked on the page
-    monkeypatch.setenv("EBOOK_AUDIO_TTS", "other")  # the old name still works (D-048)
+    monkeypatch.setenv("EBOOK_AUDIO_TTS", "other")  # the old name still works (D-053)
     assert backend.chosen(tmp_path) == ("other", "EBOOK_AUDIO_TTS")
     monkeypatch.setenv(backend.ENV, "kokoro")
     assert backend.chosen(tmp_path) == ("kokoro", "EPUB2EAR_TTS")  # the new name wins over the old one
@@ -149,8 +153,12 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
     old, freed = service.jobs.tts, []
     monkeypatch.setattr(old, "unload", lambda repo=None: freed.append(repo), raising=False)
     s = api.get(f"{V1}/settings/tts").json()
-    assert s == {"backend": "kokoro", "fixed_by": None,
-                 "backends": [{"id": "kokoro", "name": "Kokoro-82M"}, {"id": "other", "name": "Other TTS"}]}
+    assert s["backend"] == "kokoro" and s["fixed_by"] is None
+    assert [{k: b[k] for k in ("id", "name", "available")} for b in s["backends"]] == [
+        {"id": "kokoro", "name": "Kokoro-82M", "available": True},
+        {"id": "azure", "name": "Azure AI Speech", "available": False},
+        {"id": "piper", "name": "Piper", "available": False},  # not installed in tests (conftest, D-050)
+        {"id": "other", "name": "Other TTS", "available": True}]
     draft_id = _upload(api, "story.txt", STORY.encode())  # af_heart, picked with Kokoro
     _wait(api, draft_id, "review")
 

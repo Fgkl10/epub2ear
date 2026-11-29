@@ -38,7 +38,8 @@
 
 epub2ear converts EPUB, PDF and TXT books into audiobooks **locally**. Despite the name, it is not only for EPUB: **PDF and TXT work too** (scanned PDFs with the optional OCR). It uses the
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model, so no cloud service and no account
-are needed. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
+are needed. Two other engines are optional: [Piper](https://github.com/OHF-Voice/piper1-gpl), also local, and
+Azure AI Speech, a cloud service that needs your own key. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
 Android app uses this to **highlight the sentence being read**, and you can tap any sentence to jump to it.
 
 A small server on the PC holds the library. You control it from a web page or from the phone. The phone downloads
@@ -48,7 +49,7 @@ books over Wi-Fi (or a VPN) and plays them offline.
 
 | | |
 |---|---|
-| **Local, private TTS** | Kokoro-82M on an NVIDIA GPU (CPU works, slowly). Your books never leave your devices. |
+| **Local, private TTS** | Kokoro-82M on an NVIDIA GPU (CPU works, slowly), or optionally Piper, which is fast on the CPU. Your books never leave your devices. |
 | **Book cleaning with review** | Headers, footers, page numbers, footnote markers and other clutter are removed. The book is split into chapters, and you review the result before converting. |
 | **Scanned PDFs** | Optional OCR (docTR) for image-only or garbled PDFs. |
 | **Sentence-accurate read-along** | The text follows the audio sentence by sentence, on the phone and in the browser. |
@@ -112,9 +113,44 @@ The models download on first use into `models/` inside the project. Set `HF_HOME
 somewhere else.
 
 **Better Chinese voices (optional).** Chinese books work out of the box with Kokoro's 8 built-in Mandarin voices.
-For clearly better ones, open the web page, expand **Better Chinese voices (Kokoro v1.1-zh)** at the top and click
+For clearly better ones, open the web page's **⚙ Settings** (top right), find **Better Chinese voices (Kokoro v1.1-zh)** and click
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
+
+**More Kokoro voices.** Kokoro has 28 English voices; the voice lists offer 14 of them at first. Under **⚙ Settings**
+▸ **Kokoro voices**, tick the ones you want offered; ▶ plays a voice before you tick it.
+
+**Piper (optional, local, CPU).** [Piper](https://github.com/OHF-Voice/piper1-gpl) is a second local engine. It
+needs no GPU and reads a chapter in well under real time on the CPU. Install it into the same venv and restart the
+server:
+
+```powershell
+.venv\Scripts\pip install -r requirements-piper.txt
+```
+
+Then open **⚙ Settings** and pick **Piper** under **Speech engine** (or start the server with `--tts piper`). A
+**Piper voices** box appears below it. Download the voices you want there: about 30 English (US, UK) and Chinese
+voices, each 60–120 MB. Until you have one, books can be cleaned but not converted.
+To use your own Piper voices, put each `.onnx` file with its `.onnx.json` in `models/piper/`. They are listed too,
+by file name.
+
+Piper is **GPL-3.0** software. This project stays MIT because it doesn't ship Piper: you install it yourself, and
+the app loads it only when Piper is picked. Each voice also has its own license, shown next to it with a link to its
+model card. Some voices are for non-commercial or research use only.
+
+**Azure AI Speech (optional, cloud, experimental: not yet tested against the real service).** To use Microsoft's neural voices instead of Kokoro, create a Speech resource
+in the Azure portal and set its key and region before you start the server:
+
+```powershell
+$env:AZURE_SPEECH_KEY = "<your key>"
+$env:AZURE_SPEECH_REGION = "westeurope"
+epub2ear-server
+```
+
+Then pick **Azure AI Speech** under **Speech engine** in the page's **⚙ Settings** (top right) (or start with `--tts azure`). The English (US, UK)
+and Chinese (Mainland, Taiwan) neural voices are offered. Note that with Azure **the book text is sent to
+Microsoft** and billed per character. The free tier covers about 0.5 million characters a month, and after it the cost is about $15 per million
+characters, roughly one book. Sentences already made are cached, so a cancelled conversion that resumes isn't billed twice.
 
 ## Quick start
 
@@ -123,14 +159,17 @@ For clearly better ones, open the web page, expand **Better Chinese voices (Koko
 epub2ear-server
 ```
 
-Open <http://localhost:8000> and follow the three tabs:
+Open <http://localhost:8000> and follow the tabs:
 
-1. **Clean**: upload a book. It is cleaned and split into chapters. Review the report and the chapter text, or tick
-   "skip review".
-2. **Convert**: choose the language and the voice (▶ plays a sample), the speed and the chapters, then
-   **Approve & convert**. The review starts on the book's own language. Progress is
-   shown live, and you can cancel and resume later.
+1. **Clean**: upload a book. It is cleaned and split into chapters. When it's done it moves to the Convert tab. Tick
+   "skip review" (and pick a voice) to have it converted right away instead.
+2. **Convert**: choose the language and the voice (▶ plays a sample) and the speed, then click **Convert** next to
+   the cleaned book. To check the report and the chapter text or to pick chapters first, click **Review**. Progress
+   is shown live, and you can cancel and resume later.
 3. **Library**: play a book in the browser with the sentence highlighting, or open it on your phone.
+
+
+**⚙ Settings** at the top right holds the speech engine, saved voice samples and the optional better Chinese voices.
 
 > **Tip:** to try a voice, convert a single chapter first.
 
@@ -161,7 +200,8 @@ set, the new variable wins. Run `pip install -e .` again after updating to get t
 |---|---|
 | `EPUB2EAR_DATA=<folder>` | Keep `library/`, `cache/`, `drafts/` and the pairing token outside the project folder |
 | `EPUB2EAR_ADVERTISE=<address>` / `--advertise` | The address the pairing QR code shows by default |
-| `EPUB2EAR_TTS=<backend>` / `--tts` | The speech engine. Today only `kokoro` (Kokoro-82M). Without it, the engine picked in the page's **Speech engine** box is used |
+| `EPUB2EAR_TTS=<backend>` / `--tts` | The speech engine: `kokoro` (Kokoro-82M, local), `piper` (Piper, local, optional install) or `azure` (Azure AI Speech, cloud). Without it, the engine picked in the page's **Speech engine** box is used |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Your Azure AI Speech resource's key and region (e.g. `westeurope`). Needed only for the `azure` engine |
 | `HF_HOME`, `DOCTR_CACHE_DIR` | Where the TTS and OCR models are stored |
 | `epub2ear-server --new-token` | Make a new pairing token. This unpairs every phone |
 
@@ -294,7 +334,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 |---|---|
 | `desktop/core/` | Book text: parsing, chapter splitting, cleaning (no web or GPU code) |
 | `desktop/ocr/` | Scanned-PDF OCR (optional, docTR) |
-| `desktop/tts/` | Kokoro speech, sentence timing, the converter |
+| `desktop/tts/` | The speech engines (Kokoro, Piper, Azure), sentence timing, the converter |
 | `desktop/server/` | Backend and the JSON API under `/api/v1` |
 | `desktop/web/` | The web page (HTML/JS/CSS) and its translations (`i18n/`) |
 | `android/` | Android app (Kotlin, Jetpack Compose, Media3) |
@@ -340,6 +380,10 @@ git push origin v0.5.0      # -> a GitHub Release with epub2ear-0.5.0.apk
 - [x] M6a interface in Simplified and Traditional Chinese; support for all Android phones
 - [x] M7 Chinese voices: convert Chinese books (Simplified and Traditional), optional Kokoro v1.1-zh voices
 - [x] M8 speech engines behind one interface (Kokoro the first), voice names from measured pitch and pace
+- [x] M9 Azure AI Speech as an optional cloud speech engine
+- [x] M10 Simpler web flow: cleaned books go straight to Convert; Settings as a pop-up
+- [x] M11 Piper as an optional local speech engine, with voice downloads in Settings
+- [ ] M12 Android app follows the web flow (cleaned books ready to convert in one tap, Settings apart)
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 
@@ -349,4 +393,6 @@ The source code is released under the [MIT License](LICENSE).
 
 Third-party components keep their own licenses. The Kokoro-82M and Kokoro-82M-v1.1-zh models are Apache-2.0. Some Python dependencies are
 **AGPL-3.0**, notably [PyMuPDF](https://pymupdf.readthedocs.io/) and [EbookLib](https://github.com/aerkalov/ebooklib).
-If you redistribute a bundled build, check that those terms fit your use.
+If you redistribute a bundled build, check that those terms fit your use. The optional Piper engine
+(`requirements-piper.txt`) is **GPL-3.0** and not part of this project. Each Piper voice has its own license: see
+its model card.
