@@ -739,8 +739,11 @@ only matters for converting. The speech engine and Chinese-voice boxes crowded t
 - The review page's voice starts on the library book's voice, else on the shared picker (no longer the voice sent at
   upload).
 - **⚙ Settings**, a button at the top right next to the language dropdown (not a fourth tab; the tabs are the three
-  steps): it opens a Settings page (`#settings`) with the "Speech engine" box (engine, Azure note, saved samples) and
-  the "Better Chinese voices" box, which leave the header. The button is marked while that page shows. The header keeps pairing: URL, other addresses, QR code.
+  steps). It opens a Settings pop-up (a modal `<dialog>`; full screen on a phone) over the current tab, with the
+  "Speech engine" box (engine, Azure note, saved samples) and the "Better Chinese voices" box, which leave the
+  header. ✕, Esc, a click outside it and the browser's or phone's Back close it and show the same tab again: opening
+  pushes a `#settings` history entry, so Back works as a phone user expects. A reload on `#settings` reopens it, and
+  ✕ then replaces the hash with the tab. The header keeps pairing: URL, other addresses, QR code.
 - No API change: `GET /drafts` already returns `chapters`, `converted` and `last_chapters`. The Android app is
   unchanged.
 **Why:** Cleaning finishes on its own, and its result belongs where converting happens. One click covers the usual

@@ -20,7 +20,7 @@
           <option value="zh-Hans" lang="zh-Hans">简体中文</option>
           <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
         </select>
-        <a href="#settings" class="topbtn" id="settingsbtn">⚙ <span data-i18n="tab.settings">Settings</span></a>
+        <button type="button" class="topbtn" id="settingsbtn" aria-haspopup="dialog">⚙ <span data-i18n="tab.settings">Settings</span></button>
       </span>
     </div>
     <div class="row" style="justify-content:space-between">
@@ -94,8 +94,15 @@
       <h2 data-i18n="library.heading">Library</h2>
       <div id="books" class="books"></div>
     </div>
+  </section>
 
-    <div class="tab" id="tab-settings">
+  <!-- Settings: a pop-up over the page (D-049). ✕, Esc, a click outside it or the browser's Back closes it. -->
+  <dialog id="settings" aria-labelledby="settingstitle">
+    <div class="row dlghead">
+      <h1 id="settingstitle" data-i18n="tab.settings">Settings</h1>
+      <button type="button" id="settingsclose" class="dlgclose" aria-label="Close" title="Close"
+              data-i18n-aria="settings.close" data-i18n-title="settings.close">✕</button>
+    </div>
       <div id="ttsbox">
         <h2 data-i18n="tts.summary">Speech engine</h2>
         <div class="card settings">
@@ -113,8 +120,7 @@
           <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
         </div>
       </div>
-    </div>
-  </section>
+  </dialog>
 
   <section id="review">
     <button id="rvback" data-i18n="review.back">← Back</button>

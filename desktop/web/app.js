@@ -215,16 +215,42 @@ $('#addrform').onsubmit = async (e) => {
 };
 const show = (id) => ['#home', '#review', '#reader'].forEach(s => $(s).style.display = s === id ? 'block' : 'none');
 
-// ---------------- tabs: Clean | Convert | Library, and Settings from the button at the top right (kept in the URL
-// hash, so a reload stays on the page)
+// ---------------- tabs: Clean | Convert | Library (kept in the URL hash, so a reload stays on the tab)
+const TABS = ['clean', 'convert', 'library'];
+let lastTab = 'clean';  // the tab under the Settings pop-up
 function showTab() {
-  const tab = ['clean', 'convert', 'library', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'clean';
+  const h = location.hash.slice(1);
+  if (TABS.includes(h)) lastTab = h;
+  const tab = TABS.includes(h) ? h : lastTab;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  $('#settingsbtn').classList.toggle('on', tab === 'settings');
-  $('#settingsbtn').setAttribute('aria-current', tab === 'settings' ? 'page' : 'false');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${tab}`));
+  syncSettings();
 }
 addEventListener('hashchange', showTab);
+addEventListener('popstate', showTab);
+
+// ---------------- Settings: a pop-up from ⚙ at the top right (D-049). It has its own history entry (#settings), so
+// the browser's or the phone's Back closes it like ✕, Esc or a click outside it; a reload keeps it open.
+const settingsDlg = $('#settings');
+let settingsPushed = false;  // opened with the button in this visit: closing goes back one step
+function syncSettings() {
+  const want = location.hash === '#settings';
+  if (want && !settingsDlg.open) settingsDlg.showModal();
+  if (!want && settingsDlg.open) { settingsDlg.close(); settingsPushed = false; }
+}
+function openSettings() {
+  if (location.hash !== '#settings') { history.pushState(null, '', '#settings'); settingsPushed = true; }
+  syncSettings();
+}
+function closeSettings() {
+  if (settingsPushed) { history.back(); return; }  // popstate closes it
+  history.replaceState(null, '', `#${lastTab}`);  // opened by a reload on #settings: no step to go back to
+  syncSettings();
+}
+$('#settingsbtn').onclick = openSettings;
+$('#settingsclose').onclick = closeSettings;
+settingsDlg.addEventListener('cancel', (e) => { e.preventDefault(); closeSettings(); });  // Esc
+settingsDlg.addEventListener('click', (e) => { if (e.target === settingsDlg) closeSettings(); });  // the backdrop
 
 // ---------------- voice samples: ▶ next to every Voice list plays ~5 s of that voice (D-031)
 const sampleAudio = new Audio();
