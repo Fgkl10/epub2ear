@@ -783,6 +783,8 @@ def remove_piper_voice(voice: str) -> None:
     with jobs.lock:
         if any(j["status"] in ("queued", "running") and j["voice"] == voice for j in jobs.jobs.values()):
             raise Conflict("A conversion is using this voice: wait for it or cancel it first")
+    if jobs.tts is not None and jobs.tts.id == "piper" and jobs.tts.voice_ids() == [voice]:
+        raise Conflict("This is Piper's last voice and Piper is the speech engine: pick another engine first")
     try:
         piper_voices.remove(voice)
     except KeyError:

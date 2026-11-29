@@ -803,8 +803,10 @@ the user's own voice files.
 - API (api.md): `GET /models/piper` → `{engine_installed, voices[]}`.
   - `POST /models/piper/{voice}` downloads a voice: 400 without the engine, 404 for an unknown voice, 409 while
     another voice downloads.
-  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 400 for an own voice.
-    The loaded copy is dropped.
+  - `DELETE /models/piper/{voice}` deletes a voice: 409 while a queued or running job uses it, 409 for Piper's last
+    voice while Piper is the engine (it would be left with none), 400 for an own voice. The loaded copy is dropped.
+  - A book in a language with no downloaded Piper voice is refused at approval and by `ebook-convert` (the D-045
+    check), so an English voice never reads Chinese.
 - Page: the Settings box **Piper voices** shows whenever the engine is installed, even while another engine is
   picked. Each voice has a row with its label, quality, size, license, a model card link, and Download or Delete.
   - The rows are grouped by language. Progress is polled every 1.5 s.

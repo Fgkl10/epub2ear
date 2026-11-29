@@ -233,3 +233,16 @@ def test_tts40_convert_with_piper(api, hub):  # noqa: F811
     book = api.get(f"{V1}/books/{d['book_id']}").json()
     assert book["voice"] == "mine" and book["chapters"][0]["duration_ms"] > 0
     assert service.jobs.tts.sample_rate == 22050
+
+
+def test_tts42_missing_language_and_last_voice(api, hub):  # noqa: F811
+    hub.install(AMY)  # English only
+    assert api.put(f"{V1}/settings/tts", json={"backend": "piper"}).status_code == 200
+    draft_id = _upload(api, "zh.txt", ("第一章\n\n" + "这是一个很长的中文句子，用来测试语言检测。" * 30).encode())
+    _wait(api, draft_id, "review")
+    r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
+    assert r.status_code == 400 and "Piper can't read" in r.json()["detail"]  # never read by an English voice
+    r = api.delete(f"{V1}/models/piper/{AMY}")  # the engine in use would be left with no voice
+    assert r.status_code == 409 and "pick another engine" in r.json()["detail"]
+    assert api.put(f"{V1}/settings/tts", json={"backend": "kokoro"}).status_code == 200
+    assert api.delete(f"{V1}/models/piper/{AMY}").status_code == 200
