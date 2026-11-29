@@ -116,7 +116,7 @@ For clearly better ones, open the web page, expand **Better Chinese voices (Koko
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
-**Azure AI Speech (optional, cloud).** To use Microsoft's neural voices instead of Kokoro, create a Speech resource
+**Azure AI Speech (optional, cloud, experimental: not yet tested against the real service).** To use Microsoft's neural voices instead of Kokoro, create a Speech resource
 in the Azure portal and set its key and region before you start the server:
 
 ```powershell
