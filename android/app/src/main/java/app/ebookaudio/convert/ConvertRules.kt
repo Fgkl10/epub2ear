@@ -27,8 +27,32 @@ data class MixedVoice(val voice: String, val speed: Double?)
  * functions, unit-tested in ConvertRulesTest. They return values, not text, so the screens can localize them.
  */
 object ConvertRules {
-    /** Drafts still being cleaned or reviewed; the others were approved (app.js CLEAN_STATES). */
-    fun isCleaning(d: Draft) = d.status in setOf("cleaning", "review", "error")
+    /** The Convert screen's lists, like app.js renderDrafts (desktop D-049, A-025): still cleaning or failed… */
+    fun isCleaning(d: Draft) = d.status in setOf("cleaning", "error")
+
+    /** …cleaned and waiting under "Ready to convert"… */
+    fun isReady(d: Draft) = d.status == "review"
+
+    /** …and approved: converting or converted. */
+    fun isConverting(d: Draft) = d.status in setOf("queued", "converting", "done")
+
+    /**
+     * The chapters a one-tap Convert sends (1-based), like app.js defaultChapters: the ones not converted yet; after
+     * an interrupted or failed run (status back to review with a last approval), only the ones that run was doing.
+     */
+    fun defaultChapters(d: Draft): List<Int> = pickDefault(d.chapters, d.converted, d.lastChapters, d.status)
+
+    /** What one-tap Convert sends to /approve: null for "all chapters", else [defaultChapters]. */
+    fun quickChapters(d: Draft): List<Int>? = defaultChapters(d).let { if (it.size == d.chapters) null else it }
+
+    /** One-tap Convert works on a ready book with something new to convert; otherwise Review converts again. */
+    fun canQuickConvert(d: Draft) = isReady(d) && defaultChapters(d).isNotEmpty()
+
+    private fun pickDefault(count: Int, converted: List<Int>, last: List<Int>?, status: String): List<Int> {
+        val done = converted.toSet()
+        val resume = last != null && status == "review"
+        return (1..count).filter { it !in done && (!resume || it in last) }
+    }
 
     /** "ready for review", or "converted 3 of 12" when only some chapters are in the library (D-035). */
     fun statusLabel(d: Draft): StatusLabel {
@@ -48,17 +72,9 @@ object ConvertRules {
 
     fun canCancel(j: Job) = j.status in setOf("queued", "running")
 
-    /**
-     * The chapters ticked when a review opens (1-based): the ones not converted yet; after an interrupted or failed
-     * run (status back to review with a last approval), only the ones that run was doing.
-     */
-    fun defaultPicks(d: DraftDetail): Set<Int> {
-        val count = d.report?.chapters?.size ?: 0
-        val converted = d.converted.toSet()
-        val last = d.lastChapters
-        val resume = last != null && d.status == "review"
-        return (1..count).filter { it !in converted && (!resume || it in last) }.toSet()
-    }
+    /** The chapters ticked when a review opens: the same as [defaultChapters]. */
+    fun defaultPicks(d: DraftDetail): Set<Int> =
+        pickDefault(d.report?.chapters?.size ?: 0, d.converted, d.lastChapters, d.status).toSet()
 
     /** Chapters not converted yet (the "New only" button). */
     fun newOnly(d: DraftDetail): Set<Int> =
@@ -102,9 +118,45 @@ object ConvertRules {
         return if (voice in l.voices) voice else l.defaultVoice.ifBlank { l.voices.firstOrNull() ?: voice }
     }
 
-    /** The Upload screen's first voice: the app's language decides, Chinese for a Chinese interface. */
+    /**
+     * The voice's language when it isn't the book's (a Chinese voice for an English book), or null: they match, or
+     * either is unknown (A-025).
+     */
+    fun otherLanguage(languages: List<VoiceLanguage>, voice: String, bookLanguage: String?): String? {
+        val lang = languageOf(languages, voice) ?: return null
+        return if (bookLanguage.isNullOrBlank() || lang == bookLanguage) null else lang
+    }
+
+    /**
+     * The voice a conversion of [d] starts on, in Review and in Convert's dialog: the library book's voice when
+     * chapters are added to it (D-035), else the voice last picked for the book's language (desktop D-049, A-025).
+     */
+    fun startVoiceFor(d: DraftDetail, languages: List<VoiceLanguage>, saved: Map<String, String>): String {
+        val lang = d.report?.language ?: "en"
+        return d.bookVoice?.let { voiceFor(languages, it, lang) } ?: preferredVoice(languages, saved, lang)
+    }
+
+    /** The first voice when nothing is remembered: the app's language decides, Chinese for a Chinese interface. */
     fun startVoice(languages: List<VoiceLanguage>, appLanguage: String): String =
         voiceFor(languages, "", if (appLanguage.startsWith("zh")) "zh" else "en")
+
+    /**
+     * The voice for [lang] (app.js preferredVoice): the one last picked for it ([saved], by language) while the PC
+     * still offers it, else the language's default.
+     */
+    fun preferredVoice(languages: List<VoiceLanguage>, saved: Map<String, String>, lang: String): String =
+        voiceFor(languages, saved[lang].orEmpty(), lang)
+
+    /**
+     * The voice the Convert screen and Upload start on (app.js setVoiceLanguages): the language last picked
+     * ([lastLang]), else the app's language, with [preferredVoice] in it.
+     */
+    fun rememberedVoice(languages: List<VoiceLanguage>, saved: Map<String, String>, lastLang: String?,
+                        appLanguage: String): String {
+        val lang = lastLang?.takeIf { l -> languages.any { it.code == l } }
+            ?: if (appLanguage.startsWith("zh")) "zh" else "en"
+        return preferredVoice(languages, saved, lang)
+    }
 
     /**
      * What to call a voice, like the PC's page (desktop D-046): "Nicole · American woman, deep, calm (af_nicole)".

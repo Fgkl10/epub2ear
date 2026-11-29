@@ -147,6 +147,7 @@ fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
                     }
                     composable("convert") {
                         ConvertScreen(
+                            book = controller,
                             onAdd = { upload = null; nav.navigate("upload") },
                             onReview = { nav.navigate("review/$it") },
                             onListen = { nav.navigate("book/$it") },

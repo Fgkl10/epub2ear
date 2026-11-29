@@ -85,6 +85,9 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F81
         "draft.json": api.get(f"{V1}/drafts/{draft_id}").json(),
         "draft_chapter.json": api.get(f"{V1}/drafts/{draft_id}/chapters/0").json(),
         "jobs.json": api.get(f"{V1}/jobs").json(),
+        # the PC's speech engine in the app's Settings (M12, A-025)
+        "settings_tts.json": api.get(f"{V1}/settings/tts").json(),
+        "voice_samples.json": api.get(f"{V1}/voices/samples").json(),
     }
     live = {name: _scrub(body, auth.token()) for name, body in live.items()}
     if os.environ.get("UPDATE_ANDROID_FIXTURES") == "1":

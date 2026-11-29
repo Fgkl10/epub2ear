@@ -133,18 +133,34 @@
     <string name="bg_steps_vivo">1. 設定 → 電池 → 背景耗電管理 → 本應用程式 → 允許\n2. 應用程式資訊 → 權限 → 自動啟動 → 開啟\n3. 在最近使用的應用程式中鎖定卡片</string>
     <string name="bg_steps_other">1. 應用程式資訊 → 電池 → 不受限制（或「不要最佳化」）\n2. 如果手機有自動啟動或背景應用程式設定，也請在那裡允許本應用程式</string>
     <string name="open_app_info">開啟應用程式資訊</string>
+    <string name="pc_engine_title">電腦上的語音引擎</string>
+    <string name="pc_engine_label">引擎</string>
+    <string name="pc_engine_fixed">已在啟動電腦上的伺服器時用 %1$s 設定。</string>
+    <string name="pc_engine_not_set_up">%1$s（未設定）</string>
+    <string name="pc_engine_azure_note">Azure AI Speech 會把書的文字傳送到 Microsoft Azure，並按字元計費。請在啟動伺服器前，在電腦上設定 AZURE_SPEECH_KEY 和 AZURE_SPEECH_REGION。</string>
+    <string name="pc_engine_more">各引擎的語音下載在電腦網頁的「設定」中。</string>
+    <string name="pc_engine_not_paired">與電腦配對後即可查看它的語音引擎。</string>
+    <string name="pc_samples">電腦上儲存的試聽：%1$s</string>
+    <string name="pc_samples_delete">刪除電腦上的試聽</string>
 
     <!-- convert -->
     <string name="convert_title">在電腦上轉換</string>
     <string name="add_book">新增書籍</string>
     <string name="convert_pair_hint">與電腦配對後，即可從這支手機轉換書籍。</string>
     <string name="convert_cant_reach">無法連線到電腦（%1$s）。伺服器是否正在執行？這支手機是否與電腦在同一個網路或 VPN 中？</string>
-    <string name="conversions_running">正在轉換</string>
+    <string name="cleaning_title">清理中</string>
+    <string name="cleaning_empty">沒有正在清理的書。新增一本書；清理完成後它會出現在「可以轉換」中。</string>
+    <string name="ready_title">可以轉換（%1$d）</string>
+    <string name="ready_empty">沒有等待轉換的書。</string>
+    <string name="convert">轉換</string>
+    <string name="nothing_new">所有章節都已在書庫中。要重新轉換，請開啟「審閱」。</string>
+    <string name="wrong_language">這本書是%1$s，但 %2$s 是%3$s語音。</string>
+    <string name="convert_anyway_question">仍然轉換嗎？</string>
+    <string name="convert_anyway">轉換</string>
+    <string name="converting_title">轉換中與已轉換</string>
+    <string name="converting_empty">還沒有正在轉換的書。請在上方的書旁輕觸「轉換」。</string>
+    <string name="conversion_progress">轉換進度</string>
     <string name="no_conversions">沒有正在進行的轉換。</string>
-    <string name="cleaned_to_review">已清理，待審閱</string>
-    <string name="cleaned_empty">這裡還沒有內容。新增一本書，在電腦上清理它。</string>
-    <string name="approved">已核准</string>
-    <string name="approved_empty">還沒有已核准的書。</string>
     <string name="confirm_cancel_conversion">取消這次轉換？已完成的章節會保留在書庫中；再次核准會從中斷處繼續。</string>
     <string name="confirm_discard_draft">捨棄這本已清理的書？上傳的檔案和清理後的版本將從電腦上刪除。已轉換的書會保留在書庫中。</string>
     <string name="job_progress">%1$d/%2$d 句 · %3$s%%</string>
@@ -159,7 +175,7 @@
     <string name="review_again">重新審閱</string>
     <string name="listen">收聽</string>
     <string name="status_cleaning">清理中</string>
-    <string name="status_review">待審閱</string>
+    <string name="status_review">已清理</string>
     <string name="status_queued">等待轉換</string>
     <string name="status_converting">轉換中</string>
     <string name="status_done">已轉換</string>
@@ -195,8 +211,8 @@
     <string name="choose_another">選擇其他檔案</string>
     <string name="already_cleaned">已清理（.std.epub）</string>
     <string name="already_cleaned_hint">來自電腦的清理工具或 Sigil：立即轉換，不需審閱。</string>
-    <string name="skip_review">略過審閱</string>
-    <string name="skip_review_hint">清理後直接轉換，不先檢查章節。</string>
+    <string name="skip_review">清理後直接轉換</string>
+    <string name="skip_review_hint">略過審閱：不先檢查章節。否則這本書會在「可以轉換」中等待。</string>
     <string name="ocr_title">OCR（掃描版 PDF）</string>
     <string name="ocr_auto">自動</string>
     <string name="ocr_always">一律</string>
@@ -212,7 +228,7 @@
     <string name="upload_failed">上傳失敗</string>
     <string name="cant_read">無法讀取 %1$s</string>
     <string name="not_cleaned_title">尚未清理</string>
-    <string name="not_cleaned_text">「%1$s」尚未清理，無法直接轉換。現在清理嗎？它會出現在「已清理，待審閱」中。</string>
+    <string name="not_cleaned_text">「%1$s」尚未清理，無法直接轉換。現在清理嗎？清理完成後它會出現在「可以轉換」中。</string>
     <string name="clean_it">清理</string>
 
     <!-- voice picker -->

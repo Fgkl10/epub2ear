@@ -39,14 +39,14 @@ flowchart LR
 | Package | Files | Responsibility |
 |---|---|---|
 | (root) | `EbookAudioApp.kt` | `AppGraph`: one OkHttp client, `Settings`, `LocalLibrary`, an app scope; `api()` builds an `ApiClient` from the saved pairing (A-003) |
-| `api` | `ApiClient.kt`, `Models.kt` | Typed calls `info`, `books`, `book(id)`; `fileUrl` with `?token=` for the player and Coil. 401 → `NotPaired`; other errors → `ApiError` with the server's `detail`. Models ignore unknown keys |
+| `api` | `ApiClient.kt`, `Models.kt`, `ConvertModels.kt`, `SettingsModels.kt` | Typed calls `info`, `books`, `book(id)`, drafts and jobs, and the PC's settings (`ttsSettings`, `setTts`, `voiceSamples`, `deleteVoiceSamples`, A-025); `fileUrl` with `?token=` for the player and Coil. 401 → `NotPaired`; other errors → `ApiError` with the server's `detail`. Models ignore unknown keys |
 | `pairing` | `PairUrl.kt`, `Scanner.kt`, `PairScreen.kt` | Parse `http(s)://host:port/#token=…` (D-037); scan with CameraX + ZXing (A-008) or paste; check `GET /info` (`api_version` 1) before saving |
-| `settings` | `Settings.kt` | DataStore: pairing `{baseUrl, token, pcName}`, playback speed, last book, position per book (`chapter:ms`), read-along text size and text/cover choice |
+| `settings` | `Settings.kt` | DataStore: pairing `{baseUrl, token, pcName}`, playback speed, last book, position per book (`chapter:ms`), read-along text size and text/cover choice, the remembered voice for converting (`ConvertVoice`, A-025) |
 | `library` | `LocalLibrary.kt`, `Versions.kt`, `LibraryScreen.kt`, `BookScreen.kt` | Books on the phone (A-004); chapter states and merging (A-009); the On this phone / On the PC tabs; the book screen (play/continue, download, delete, per-chapter state) |
 | `download` | `Downloader.kt`, `DownloadWorker.kt` | Range-resumable, size-checked, atomic chapter downloads in a WorkManager foreground worker (A-006) |
 | `player` | `PlaybackService.kt`, `PlayerConnection.kt`, `NowPlaying.kt`, `PlayerScreen.kt`, `ReadAlong.kt`, `SentenceSync.kt`, `SleepTimer.kt` | Media3 session + ExoPlayer (A-007); playlist = chapters (file or stream); position saving; the sleep timer and its `app.ebookaudio.SLEEP` session command (A-016); player screen with the read-along text or cover (Chinese sentences joined with no space, A-021), sentence buttons, text size, keep-screen-on (A-015); mini player |
-| `convert` | `ConvertRules.kt`, `ConvertText.kt`, `ConvertScreen.kt`, `UploadScreen.kt`, `ReviewScreen.kt`, `VoicePicker.kt` | The web page's conversion features (A-011): drafts and jobs lists polled every 2 s; upload with Language ▸ Voice/speed/skip review/OCR or as a cleaned book (streamed, A-012); review with report, chapter text, chapter picks and the mixed-voice warning, starting on the book's language (A-021); voices labelled from `voice_details` (A-022); voice samples in a separate short-lived player. `ConvertRules` returns values (`StatusLabel`, `ApproveLabel`, `MixedVoice`); `ConvertText` turns them into localized text (A-017) |
-| `ui` | `MainActivity.kt`, `SettingsScreen.kt`, `Theme.kt` (with `Format`), `Texts.kt`, `BackgroundTips.kt`, `AppLanguage.kt` | Edge-to-edge `AppCompatActivity`, the Settings language choice (A-019), navigation with the Library / Convert bottom bar, "Open with"/Share intake (A-013), theme, settings with background-playback steps for the phone's maker (A-018). `Texts.kt`: localized durations and error text (`durationText`, `Resources.errorText`) |
+| `convert` | `ConvertRules.kt`, `ConvertText.kt`, `ConvertScreen.kt`, `ConvertDialog.kt`, `UploadScreen.kt`, `ReviewScreen.kt`, `VoicePicker.kt` | The web page's conversion features (A-011, A-025): Cleaning / Ready to convert / Converting & converted / progress, polled every 2 s; Convert on a ready book opens a voice dialog (`ConvertDialog`); upload with skip review/OCR, the voice only when it converts at once, or as a cleaned book (streamed, A-012); review with report, chapter text and chapter picks; both start on the book's voice, else the remembered one for its language, and ask before a voice in another language or mixed voices (`convertWarnings`, `ConvertAnyway`); voices labelled from `voice_details` (A-022); voice samples in a separate short-lived player. `ConvertRules` returns values (`StatusLabel`, `ApproveLabel`, `MixedVoice`); `ConvertText` turns them into localized text (A-017) |
+| `ui` | `MainActivity.kt`, `SettingsScreen.kt`, `PcEngineSection.kt` (the PC's speech engine and saved samples, A-025), `Theme.kt` (with `Format`), `Texts.kt`, `BackgroundTips.kt`, `AppLanguage.kt` | Edge-to-edge `AppCompatActivity`, the Settings language choice (A-019), navigation with the Library / Convert bottom bar, "Open with"/Share intake (A-013), theme, settings with background-playback steps for the phone's maker (A-018). `Texts.kt`: localized durations and error text (`durationText`, `Resources.errorText`) |
 
 ## Text and languages (A-017)
 
@@ -81,7 +81,9 @@ decodes both. Each chapter keeps `size_bytes` and `updated_ms` from the download
 is detected (D-038, A-009). Its sentences feed the read-along view (A-015); a streamed book's come from
 `GET /books/{id}`.
 
-DataStore also keeps the read-along text size (`text_size`, sp) and the text/cover choice (`show_text`).
+DataStore also keeps the read-along text size (`text_size`, sp) and the text/cover choice (`show_text`), and the
+voice for converting (A-025): `convert_voice:<lang>` (the last voice picked per language), `convert_lang` and
+`convert_speed`.
 
 Sleep timer session interface (A-016): command `app.ebookaudio.SLEEP` with `sleep_mode` = `off` | `minutes` |
 `chapter` and `sleep_minutes` (1–1440); session extras `sleep_mode` and `sleep_left_ms` (real time left, whole

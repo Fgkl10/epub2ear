@@ -45,7 +45,7 @@ import app.ebookaudio.R
 import app.ebookaudio.graph
 import kotlinx.coroutines.launch
 
-/** The paired PC, storage, the app's language (A-019), and how to keep the phone's battery saver from stopping playback (A-018). */
+/** The paired PC, its speech engine (A-025), storage, the app's language (A-019), and how to keep the phone's battery saver from stopping playback (A-018). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit) {
@@ -83,6 +83,7 @@ fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit) {
                 }
                 if (p != null) OutlinedButton(onClick = { confirm = "unpair" }) { Text(stringResource(R.string.unpair)) }
             }
+            Section(stringResource(R.string.pc_engine_title)) { PcEngineSection(pairing) }
             Section(stringResource(R.string.storage)) {
                 Text(stringResource(R.string.storage_used, Format.size(used)))
                 if (used > 0) OutlinedButton(onClick = { confirm = "delete" }) {

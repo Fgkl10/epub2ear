@@ -750,8 +750,9 @@ only matters for converting. The speech engine and Chinese-voice boxes crowded t
   header. ✕, Esc, a click outside it and the browser's or phone's Back close it and show the same tab again: opening
   pushes a `#settings` history entry, so Back works as a phone user expects. A reload on `#settings` reopens it, and
   ✕ then replaces the hash with the tab. The header keeps pairing: URL, other addresses, QR code.
-- No API change: `GET /drafts` already returns `chapters`, `converted` and `last_chapters`. The Android app is
-  unchanged.
+- No API change: `GET /drafts` already returns `chapters`, `converted` and `last_chapters`. The Android app followed
+  in M12 (android A-025), with one difference: the phone picks the voice in a dialog when Convert is tapped instead
+  of a shared picker.
 **Why:** Cleaning finishes on its own, and its result belongs where converting happens. One click covers the usual
 case (all new chapters, one voice). Review stays for checking the text, picking chapters and Sigil. Settings is set
 up once, not a step of the work, so it sits apart from the numbered tabs (the user's choice). A per-row voice

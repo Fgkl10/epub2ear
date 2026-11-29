@@ -136,7 +136,7 @@ private val VOICE_WORDS = mapOf(
 )
 
 @Composable
-private fun languageName(code: String) = when (code) {
+internal fun languageName(code: String) = when (code) {
     "en" -> stringResource(R.string.voice_lang_en)
     "zh" -> stringResource(R.string.voice_lang_zh)
     else -> code

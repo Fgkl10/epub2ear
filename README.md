@@ -383,7 +383,7 @@ git push origin v0.5.0      # -> a GitHub Release with epub2ear-0.5.0.apk
 - [x] M9 Azure AI Speech as an optional cloud speech engine
 - [x] M10 Simpler web flow: cleaned books go straight to Convert; Settings as a pop-up
 - [x] M11 Piper as an optional local speech engine, with voice downloads in Settings
-- [ ] M12 Android app follows the web flow (cleaned books ready to convert in one tap, Settings apart)
+- [x] M12 Android app follows the web flow: cleaned books wait under Ready to convert, the voice is picked on Convert, the PC's speech engine in Settings
 - [ ] Chinese scanned PDFs (OCR for Chinese)
 - [ ] Further polish
 

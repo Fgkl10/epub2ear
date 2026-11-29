@@ -45,8 +45,15 @@ class ConvertRulesTest {
     @Test
     fun buttonsPerStatus() {
         fun d(s: String) = Draft("d", status = s, bookId = "b")
+        // the Convert screen's lists, like app.js renderDrafts (D-049, A-025): every status in exactly one
         assertTrue(ConvertRules.isCleaning(d("cleaning")) && ConvertRules.isCleaning(d("error")))
-        assertFalse(ConvertRules.isCleaning(d("queued")))
+        assertFalse(ConvertRules.isCleaning(d("queued")) || ConvertRules.isCleaning(d("review")))
+        assertTrue(ConvertRules.isReady(d("review")) && !ConvertRules.isReady(d("done")))
+        listOf("queued", "converting", "done").forEach { assertTrue(it, ConvertRules.isConverting(d(it))) }
+        listOf("cleaning", "review", "queued", "converting", "done", "error").forEach { s ->
+            assertEquals(s, 1, listOf(ConvertRules::isCleaning, ConvertRules::isReady, ConvertRules::isConverting)
+                .count { it(d(s)) })
+        }
         assertTrue(ConvertRules.canCancel(d("queued")) && ConvertRules.canCancel(d("converting")))
         assertFalse(ConvertRules.canCancel(d("review")))
         assertTrue(ConvertRules.canReview(d("done")) && !ConvertRules.canReview(d("converting")))
@@ -76,6 +83,71 @@ class ConvertRulesTest {
         // after a finished run the last approval doesn't narrow the picks
         assertEquals(setOf(4), ConvertRules.defaultPicks(detail(status = "done", converted = listOf(1, 2, 3), last = listOf(3))))
         assertEquals(setOf(3, 4), ConvertRules.newOnly(detail(converted = listOf(1, 2))))
+    }
+
+    @Test
+    fun oneTapConvert() {
+        fun d(converted: List<Int> = emptyList(), last: List<Int>? = null, status: String = "review") =
+            Draft("d", status = status, chapters = 4, converted = converted, lastChapters = last)
+        // a fresh book: every chapter, sent as null ("all")
+        assertEquals(listOf(1, 2, 3, 4), ConvertRules.defaultChapters(d()))
+        assertNull(ConvertRules.quickChapters(d()))
+        // chapters in the library stay
+        assertEquals(listOf(3, 4), ConvertRules.quickChapters(d(converted = listOf(1, 2))))
+        // an interrupted run is back in review: only what it was doing, minus the finished ones
+        assertEquals(listOf(3), ConvertRules.quickChapters(d(converted = listOf(2), last = listOf(2, 3))))
+        // all in the library: nothing new, Review converts again
+        assertTrue(ConvertRules.defaultChapters(d(converted = listOf(1, 2, 3, 4))).isEmpty())
+        assertFalse(ConvertRules.canQuickConvert(d(converted = listOf(1, 2, 3, 4))))
+        assertTrue(ConvertRules.canQuickConvert(d()))
+        assertFalse(ConvertRules.canQuickConvert(d(status = "done")))
+        // the same picks as a review of that draft opens with
+        assertEquals(ConvertRules.defaultPicks(detail(converted = listOf(2), last = listOf(2, 3))),
+            ConvertRules.defaultChapters(d(converted = listOf(2), last = listOf(2, 3))).toSet())
+    }
+
+    @Test
+    fun rememberedVoice() {
+        val langs = listOf(VoiceLanguage("en", listOf("af_heart", "bm_george"), "af_heart"),
+            VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
+        val saved = mapOf("en" to "bm_george", "zh" to "zm_yunxi")
+        // nothing remembered: the app's language and its default voice
+        assertEquals("af_heart", ConvertRules.rememberedVoice(langs, emptyMap(), null, "en"))
+        assertEquals("zf_xiaoxiao", ConvertRules.rememberedVoice(langs, emptyMap(), null, "zh"))
+        // the last language picked wins over the app's language, with the voice picked for it
+        assertEquals("zm_yunxi", ConvertRules.rememberedVoice(langs, saved, "zh", "en"))
+        assertEquals("bm_george", ConvertRules.rememberedVoice(langs, saved, null, "en"))
+        // a voice the PC no longer offers (another engine): the language's default
+        assertEquals("af_heart", ConvertRules.rememberedVoice(langs, mapOf("en" to "en_US-lessac"), "en", "en"))
+        // a language the PC no longer offers: the app's language
+        assertEquals("bm_george", ConvertRules.rememberedVoice(langs, saved, "ja", "en"))
+        assertEquals("zm_yunxi", ConvertRules.preferredVoice(langs, saved, "zh"))
+    }
+
+    @Test
+    fun voiceInAnotherLanguage() {
+        val langs = listOf(VoiceLanguage("en", listOf("af_heart"), "af_heart"),
+            VoiceLanguage("zh", listOf("zf_xiaoxiao"), "zf_xiaoxiao"))
+        assertEquals("zh", ConvertRules.otherLanguage(langs, "zf_xiaoxiao", "en")) // Chinese voice, English book
+        assertEquals("en", ConvertRules.otherLanguage(langs, "af_heart", "zh"))
+        assertNull(ConvertRules.otherLanguage(langs, "af_heart", "en"))
+        assertNull(ConvertRules.otherLanguage(langs, "zf_001", "en"))  // a voice the PC doesn't list: unknown
+        assertNull(ConvertRules.otherLanguage(langs, "af_heart", null)) // no report yet
+    }
+
+    @Test
+    fun startVoiceForABook() {
+        val langs = listOf(VoiceLanguage("en", listOf("af_heart", "bm_george"), "af_heart"),
+            VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
+        val saved = mapOf("en" to "bm_george", "zh" to "zm_yunxi")
+        fun book(lang: String, bookVoice: String? = null) =
+            DraftDetail(id = "d", status = "review", report = Report(language = lang), bookVoice = bookVoice)
+        // the voice last picked for the book's language, not the app's or the upload's
+        assertEquals("zm_yunxi", ConvertRules.startVoiceFor(book("zh"), langs, saved))
+        assertEquals("bm_george", ConvertRules.startVoiceFor(book("en"), langs, saved))
+        assertEquals("af_heart", ConvertRules.startVoiceFor(book("en"), langs, emptyMap()))
+        // chapters added to a library book keep its voice
+        assertEquals("af_heart", ConvertRules.startVoiceFor(book("en", "af_heart"), langs, saved))
     }
 
     @Test

@@ -72,6 +72,9 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     private fun post(path: String, json: String = "{}"): String =
         call(Request.Builder().url(url(path)).post(json.toRequestBody(JSON_TYPE)).build())
 
+    private fun put(path: String, json: String): String =
+        call(Request.Builder().url(url(path)).put(json.toRequestBody(JSON_TYPE)).build())
+
     private fun delete(path: String): String = call(Request.Builder().url(url(path)).delete().build())
 
     private suspend inline fun <reified T> io(crossinline block: () -> String): T =
@@ -97,6 +100,17 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     suspend fun cancelDraft(id: String): Job = io { post("/drafts/${enc(id)}/cancel") }
     suspend fun discardDraft(id: String) { io<Ok> { delete("/drafts/${enc(id)}") } }
     suspend fun cancelJob(id: String): Job = io { post("/jobs/${enc(id)}/cancel") }
+
+    /** The PC's speech engine (Settings, A-025). */
+    suspend fun ttsSettings(): TtsSettings = io { get("/settings/tts") }
+
+    /** Switches the PC's engine. 409 while a conversion runs or when the PC's start fixed it; 400 for one not set up. */
+    suspend fun setTts(backend: String): TtsSettings =
+        io { put("/settings/tts", Json.encodeToString(TtsChoice.serializer(), TtsChoice(backend))) }
+
+    /** The voice samples kept on the PC, and deleting them (the next ▶ makes each again). */
+    suspend fun voiceSamples(): SampleCount = io { get("/voices/samples") }
+    suspend fun deleteVoiceSamples(): SampleCount = io { delete("/voices/samples") }
 
     /** Uploads a book to clean (POST /drafts); [auto] converts right after cleaning. */
     suspend fun upload(file: UploadFile, voice: String, speed: Double, auto: Boolean, ocr: String,

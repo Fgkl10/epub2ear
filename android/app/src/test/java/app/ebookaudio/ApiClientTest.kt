@@ -109,6 +109,29 @@ class ApiClientTest {
     }
 
     @Test
+    fun pcEngineAndSamples() = runBlocking { // AND-08c: Settings → Speech engine on the PC (A-025)
+        val tts = """{"backend": "piper", "backends": [{"id": "piper", "name": "Piper"}], "fixed_by": null}"""
+        ok(tts); ok(tts)
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"detail": "A conversion is running"}"""))
+        ok("""{"count": 3, "bytes": 120000}"""); ok("""{"count": 0, "bytes": 0}""")
+        assertEquals("piper", api.ttsSettings().backend)
+        assertEquals("piper", api.setTts("piper").backend)
+        try {
+            api.setTts("kokoro"); throw AssertionError("expected 409")
+        } catch (e: ApiError) {
+            assertEquals(409, e.code)
+            assertEquals("A conversion is running", e.message)
+        }
+        assertEquals(3, api.voiceSamples().count)
+        assertEquals(0L, api.deleteVoiceSamples().bytes)
+        val requests = (1..5).map { server.takeRequest() }
+        assertEquals(listOf("GET /api/v1/settings/tts", "PUT /api/v1/settings/tts", "PUT /api/v1/settings/tts",
+            "GET /api/v1/voices/samples", "DELETE /api/v1/voices/samples"), requests.map { "${it.method} ${it.path}" })
+        assertEquals("""{"backend":"piper"}""", requests[1].body.readUtf8())
+        assertEquals("application/json; charset=utf-8", requests[1].getHeader("Content-Type"))
+    }
+
+    @Test
     fun errorsCarryTheServersMessage() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(409).setBody("""{"detail": "The book is being converted"}"""))
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"detail": "Pair this device"}"""))

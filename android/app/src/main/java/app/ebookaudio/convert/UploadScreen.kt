@@ -112,7 +112,9 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
         try {
             api = graph.api()
             info = api?.info()
-            info?.let { voice = ConvertRules.startVoice(it.languages, appLanguage) }
+            val saved = graph.settings.convertVoice()
+            info?.let { voice = ConvertRules.rememberedVoice(it.languages, saved.voices, saved.lang, appLanguage) }
+            speed = saved.speed
         } catch (e: IOException) {
             message = res.errorText(e)
         }
@@ -180,10 +182,6 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                 Switch(checked = cleaned, onCheckedChange = { cleaned = it })
             }
 
-            info?.let { i ->
-                VoiceAndSpeed(i.languages, voice, speed, { voice = it }, { speed = it }, api, sample, book)
-            }
-
             if (!cleaned) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -210,6 +208,17 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                 }
                 if (!pdf) Text(stringResource(R.string.ocr_hint),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // The voice matters only when the book converts at once; otherwise it waits under Ready to convert, which
+            // has its own picker. Hidden, the remembered voice is still sent: the PC checks it (desktop D-049, A-025).
+            if (cleaned || auto) info?.let { i ->
+                fun keep(v: String, s: Double) {
+                    voice = v
+                    speed = s
+                    scope.launch { graph.settings.rememberConvertVoice(ConvertRules.languageOf(i.languages, v), v, s) }
+                }
+                VoiceAndSpeed(i.languages, voice, speed, { keep(it, speed) }, { keep(voice, it) }, api, sample, book)
             }
 
             val f = file

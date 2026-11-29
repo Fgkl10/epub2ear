@@ -29,6 +29,12 @@ data class Position(val chapter: Int, val ms: Long) {
     }
 }
 
+/**
+ * The voice for converting, remembered like the PC's page keeps it in the browser (desktop D-043, A-025): the last
+ * voice picked for each language ([voices], by language code), the last language picked, and the last speed.
+ */
+data class ConvertVoice(val voices: Map<String, String> = emptyMap(), val lang: String? = null, val speed: Double = 1.0)
+
 /** Small settings in app-private DataStore: the paired PC, playback speed, and each book's position. */
 class Settings(private val context: Context) {
     private val baseUrl = stringPreferencesKey("base_url")
@@ -38,7 +44,28 @@ class Settings(private val context: Context) {
     private val lastBook = stringPreferencesKey("last_book")
     private val textSize = floatPreferencesKey("text_size")
     private val showText = booleanPreferencesKey("show_text")
+    private val convertLang = stringPreferencesKey("convert_lang")
+    private val convertSpeed = floatPreferencesKey("convert_speed")
     private fun positionKey(bookId: String): Preferences.Key<String> = stringPreferencesKey("pos:$bookId")
+    private fun convertVoiceKey(lang: String): Preferences.Key<String> = stringPreferencesKey("$CONVERT_VOICE$lang")
+
+    val convertVoiceFlow: Flow<ConvertVoice> = context.store.data.map { p ->
+        val voices = p.asMap().entries.mapNotNull { (k, v) ->
+            if (k.name.startsWith(CONVERT_VOICE) && v is String) k.name.removePrefix(CONVERT_VOICE) to v else null
+        }.toMap()
+        ConvertVoice(voices, p[convertLang], p[convertSpeed]?.toDouble() ?: 1.0)
+    }
+
+    suspend fun convertVoice(): ConvertVoice = convertVoiceFlow.first()
+
+    /** Remembers [voice] for its language [lang] (null: a voice the PC doesn't list) and [speed]. */
+    suspend fun rememberConvertVoice(lang: String?, voice: String, speed: Double) = context.store.edit {
+        if (lang != null && voice.isNotBlank()) {
+            it[convertVoiceKey(lang)] = voice
+            it[convertLang] = lang
+        }
+        it[convertSpeed] = speed.toFloat()
+    }
 
     val pairing: Flow<Pairing?> = context.store.data.map { p ->
         val b = p[baseUrl]
@@ -85,6 +112,7 @@ class Settings(private val context: Context) {
     suspend fun forget(bookId: String) = context.store.edit { it.remove(positionKey(bookId)) }
 
     companion object {
+        private const val CONVERT_VOICE = "convert_voice:"
         const val TEXT_SIZE_DEFAULT = 18f
         const val TEXT_SIZE_MIN = 12f
         const val TEXT_SIZE_MAX = 32f

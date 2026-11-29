@@ -47,6 +47,7 @@ keyword, then read only that entry.
 | A-022 | Voice names in the Voice dropdown | convert | desktop D-046 | here |
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
 | A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-053 | here |
+| A-025 | Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings | convert, settings, api | desktop D-049; amends A-011, A-021 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -273,3 +274,47 @@ Decision:
   `CN=Ebook Audio`, A-020), which `apk.yml` still checks.
 Why: Installs over the current app; the old names are only seen by developers.
 Consequences: The code and certificate keep the old name. Test AND-M42 checks the update on a phone.
+
+## A-025 Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings
+Status: Accepted · Milestone: M12 (Android follows the web flow) · Amends A-011 (Convert lists), A-021 (start voice)
+Context: The web page changed in M10 (desktop D-049): a cleaned book waits under "Ready to convert" with a one-click
+Convert, Review is optional, and the speech engine sits in a Settings pop-up. The phone still listed cleaned books
+under "Cleaned, to review", converted only through Review, always asked for a voice on Upload, and could not see the
+PC's engine.
+Decision:
+- **Convert screen**, in the web page's order: **Cleaning** (`cleaning`, `error`), **Ready to convert (n)**
+  (`review`, with the count in the title; no bottom-bar badge, which would need polling outside the screen),
+  **Converting & converted** (`queued`, `converting`, `done`, with the voice), **Conversion progress** (jobs).
+  `ConvertRules.isCleaning` / `isReady` / `isConverting` mirror `app.js renderDrafts`. The `review` status reads
+  "cleaned".
+- **Convert** on a ready book opens a **voice dialog** for that book (Language ▸ Voice ▸ ▶ ▸ Speed) and then approves
+  `ConvertRules.quickChapters` (`defaultChapters`, the same picks Review starts with; `null` when all). When every
+  chapter is already in the library the button is disabled with a hint to use Review.
+  - This differs from the web page, which has one shared voice picker on its Convert tab. A shared card was tried
+    first; the user found it useless because they pick the voice per book, so it was replaced by the dialog
+    (2026-11-30).
+- **Start voice**, in the dialog and Review (`ConvertRules.startVoiceFor`): the library book's voice when chapters are
+  added to it (D-035), else the voice last picked for the book's language; no longer the voice sent at upload.
+- **Remembered voice** (like the web page's localStorage, desktop D-043): DataStore keeps the last voice per language
+  (`convert_voice:<lang>`), the last language picked and the last speed (`Settings.convertVoice`). Every picker
+  (Upload, Review, the dialog) writes it.
+- **Questions before converting**, in the dialog and Review (`convertWarnings` + `ConvertAnyway`): a voice in another
+  language than the book's (`ConvertRules.otherLanguage`, e.g. a Chinese voice for an English book) and a voice or
+  speed that would mix voices with chapters already in the library (`mixedVoiceWarning`). Each shows as a line while
+  picking and asks "Convert anyway?" on the button. The user asked for both (2026-11-30); Review's mixed-voice line
+  used to be text only.
+- **Upload**: Language / Voice / Speed show only with "Convert right after cleaning" or "Already cleaned". Hidden,
+  the remembered voice is still sent, because the PC checks it.
+- **Settings → Speech engine on the PC**: the engine (`GET`/`PUT /settings/tts`; an engine that isn't set up is
+  listed "(not set up)" and picking it shows the PC's reason; fixed at the PC's start → read-only with a note; a 409
+  while converting shows the PC's message), Azure's privacy and cost note (the app's own text for `note_key`), and
+  the PC's saved samples with **Delete samples on the PC** (`/voices/samples`). Voice downloads per engine (desktop
+  D-050–D-052) stay on the PC's page; the section says so.
+Why: The same steps as the web page, with the voice chosen where the user actually decides it on a phone. The engine
+is a PC setting, so it sits in Settings, apart from the convert steps (the user's choice).
+Consequences:
+- A one-tap Convert fetches `/info` (once per visit) and `/drafts/{id}` before the dialog opens.
+- After a conversion the book is `done` and leaves Ready to convert; converting more chapters goes through Review
+  again, as on the web page.
+- The PC's draft message ("Ready for review", English) is not shown for ready books (desktop UI-G01).
+- The A-021 consequence "the app doesn't remember the last voice per language" no longer holds.

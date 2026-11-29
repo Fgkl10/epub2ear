@@ -1,0 +1,27 @@
+{
+  "backend": "kokoro",
+  "backends": [
+    {
+      "id": "kokoro",
+      "name": "Kokoro-82M",
+      "available": true,
+      "reason": null,
+      "note_key": null
+    },
+    {
+      "id": "azure",
+      "name": "Azure AI Speech",
+      "available": false,
+      "reason": "Azure AI Speech is not set up: set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server",
+      "note_key": "engine.azure.note"
+    },
+    {
+      "id": "piper",
+      "name": "Piper",
+      "available": false,
+      "reason": "Piper isn't installed: pip install -r requirements-piper.txt, then restart the server",
+      "note_key": null
+    }
+  ],
+  "fixed_by": null
+}
