@@ -385,7 +385,7 @@ sequenceDiagram
     Note over UI: Piper can be picked once the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
     U->>UI: pick Piper under Speech engine (section 6)
     UI->>API: GET → {engine_installed, voices: catalog + own}
-    Note over UI: the box shows only while Piper is the engine;<br/>with no voice: "No Piper voice yet", converting is refused (400)
+    Note over UI: the box shows only while Piper is the engine<br/>with no voice: "No Piper voice yet", converting is refused (400)
     U->>UI: Download (a voice)
     UI->>API: POST /{voice} (409 while another voice downloads)
     API->>V: install(): background thread, hf_hub_download(.onnx, .onnx.json)<br/>into models/huggingface/
