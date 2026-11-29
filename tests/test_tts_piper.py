@@ -86,8 +86,29 @@ def hub(monkeypatch, tmp_path):
     monkeypatch.setattr(piper_voices, "_hub_download", h.download)
     monkeypatch.delenv(backend.ENV, raising=False)
     FakeVoice.loads, FakeVoice.said = [], []
-    service.piper_voices.installing, service.piper_voices.errors = None, {}
+    piper.voices.installing, piper.voices.errors = None, {}
     return h
+
+
+ASSETS = f"{V1}/engines/piper/assets"
+
+
+def _rows(body):
+    """The voices group's rows of an /engines/piper/assets answer."""
+    (group,) = body["groups"]
+    assert group["id"] == "voices" and group["kind"] == "download"
+    return group["assets"]
+
+
+def _row(api, voice):  # noqa: F811
+    return next(v for v in _rows(api.get(ASSETS).json()) if v["id"] == voice)
+
+
+def _wait_download():
+    for _ in range(100):
+        if piper.voices.installing is None:
+            break
+        time.sleep(0.05)
 
 
 def _own(name, code="en_GB", rate=22050, config=True):
@@ -169,50 +190,51 @@ def test_tts37_chinese_reads_simplified(hub):
 
 
 def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
-    s = api.get(f"{V1}/models/piper").json()
-    assert s["engine_installed"] is True and not any(v["installed"] for v in s["voices"])
-    assert len(s["voices"]) == len(piper_voices.CATALOG)
+    body = api.get(ASSETS).json()
+    rows = _rows(body)
+    assert body["groups"][0]["status_key"] == "engine.piper.none"  # no voice yet
+    assert not any(v["installed"] for v in rows) and len(rows) == len(piper_voices.CATALOG)
+    amy = rows[0]
+    assert amy["id"] == AMY and amy["voice"]["name"] == "Amy" and amy["voice"]["gender"] == "female"
+    assert amy["link"].endswith("/MODEL_CARD") and amy["voices"] == [AMY] and amy["deletable"]
+    assert [f["text"] or f["key"] for f in amy["facts"]] == ["medium", "assets.size", "engine.piper.license"]
     assert api.get(f"{V1}/settings/tts").json()["backends"][2] == {
-        "id": "piper", "name": "Piper", "available": True, "reason": None}  # pickable before any voice
+        "id": "piper", "name": "Piper", "available": True, "reason": None, "note_key": None}  # pickable, no voice
 
     hub.gate = threading.Event()
-    r = api.post(f"{V1}/models/piper/{AMY}")
-    assert r.status_code == 200 and next(v for v in r.json()["voices"] if v["id"] == AMY)["installing"]
-    r = api.post(f"{V1}/models/piper/{HIFI}")  # one download at a time
+    r = api.post(f"{ASSETS}/{AMY}")
+    assert r.status_code == 200 and next(v for v in _rows(r.json()) if v["id"] == AMY)["installing"]
+    r = api.post(f"{ASSETS}/{HIFI}")  # one download at a time
     assert r.status_code == 409 and "Another Piper voice" in r.json()["detail"]
     hub.gate.set()
-    for _ in range(100):
-        if service.piper_voices.installing is None:
-            break
-        time.sleep(0.05)
-    amy = next(v for v in api.get(f"{V1}/models/piper").json()["voices"] if v["id"] == AMY)
+    _wait_download()
+    amy = _row(api, AMY)
     assert amy["installed"] and not amy["installing"] and amy["error"] is None
+    assert api.get(ASSETS).json()["groups"][0]["status_key"] is None
 
-    assert api.post(f"{V1}/models/piper/nope").status_code == 404
+    assert api.post(f"{ASSETS}/nope").status_code == 404
     _own("mine")
-    r = api.delete(f"{V1}/models/piper/mine")
+    mine = _row(api, "mine")
+    assert mine["voice"] is None and mine["label_key"] == "engine.piper.own" and not mine["deletable"]
+    r = api.delete(f"{ASSETS}/mine")
     assert r.status_code == 400 and "models/piper" in r.json()["detail"]
     service.jobs.jobs["x"] = {"status": "running", "voice": AMY}
-    assert api.delete(f"{V1}/models/piper/{AMY}").status_code == 409
+    assert api.delete(f"{ASSETS}/{AMY}").status_code == 409
     del service.jobs.jobs["x"]
-    r = api.delete(f"{V1}/models/piper/{AMY}")
-    assert r.status_code == 200 and not next(v for v in r.json()["voices"] if v["id"] == AMY)["installed"]
+    r = api.delete(f"{ASSETS}/{AMY}")
+    assert r.status_code == 200 and not next(v for v in _rows(r.json()) if v["id"] == AMY)["installed"]
     assert not (hub.root / piper_voices.BY_ID[AMY].files[0]).exists()
 
     hub.fail = True  # a failed download is shown on its row
-    api.post(f"{V1}/models/piper/{HIFI}")
-    for _ in range(100):
-        if service.piper_voices.installing is None:
-            break
-        time.sleep(0.05)
-    hifi = next(v for v in api.get(f"{V1}/models/piper").json()["voices"] if v["id"] == HIFI)
+    api.post(f"{ASSETS}/{HIFI}")
+    _wait_download()
+    hifi = _row(api, HIFI)
     assert not hifi["installed"] and "network down" in hifi["error"]
 
 
 def test_tts39_no_engine_no_download(api):  # noqa: F811
-    s = api.get(f"{V1}/models/piper").json()
-    assert s["engine_installed"] is False
-    r = api.post(f"{V1}/models/piper/{AMY}")
+    assert api.get(ASSETS).json() == {"engine": "piper", "groups": []}
+    r = api.post(f"{ASSETS}/{AMY}")
     assert r.status_code == 400 and "requirements-piper.txt" in r.json()["detail"]
 
 
@@ -243,7 +265,7 @@ def test_tts42_missing_language_and_no_voice(api, hub):  # noqa: F811
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
     assert r.status_code == 400 and "Piper can't read" in r.json()["detail"]  # never read by an English voice
     # Its last voice deleted while Piper is the engine: books still clean, converting asks for a voice
-    assert api.delete(f"{V1}/models/piper/{AMY}").status_code == 200
+    assert api.delete(f"{ASSETS}/{AMY}").status_code == 200
     info = api.get(f"{V1}/info").json()
     assert info["languages"] == [] and info["voices"] == []
     draft_id = _upload(api, "story.txt", STORY.encode())

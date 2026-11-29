@@ -12,7 +12,7 @@ import threading
 import numpy as np
 
 from . import piper_voices
-from .backend import Backend, Voice
+from .backend import (Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Backend, EngineInfo, Fact, Voice)
 
 SAMPLE_RATE = 22050  # every catalog voice's; a voice at another rate (an own low-quality one) is resampled to it
 _SPEC = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
@@ -127,3 +127,58 @@ class PiperBackend(Backend):
                 self._loaded.clear()
             else:
                 self._loaded.pop(voice_id, None)
+
+    def no_voices_message(self) -> str:
+        return NO_VOICES
+
+    # ---- assets (D-052): the catalog voices to download or delete, and the user's own voice files
+
+    def asset_groups(self) -> list[AssetGroup]:
+        if not engine_installed():
+            return []
+        rows = []
+        for r in voices.status():
+            voice = None if r["own"] else Voice(id=r["id"], language=r["language"], gender=r["gender"],
+                                                 accent=r["accent"], name=r["name"])
+            mb = Fact(key="assets.size", params={"mb": round(r["size_bytes"] / 1e6)})
+            facts = (mb,) if r["own"] else (Fact(text=r["quality"]), mb,
+                                            Fact(key="engine.piper.license", params={"license": r["license"]}))
+            rows.append(Asset(id=r["id"], language=r["language"], voice=voice,
+                              label_key="engine.piper.own" if r["own"] else None,
+                              label_params={"id": r["id"]} if r["own"] else {}, facts=facts,
+                              size_bytes=r["size_bytes"], link=r["card_url"],
+                              link_key="engine.piper.card" if r["card_url"] else None, installed=r["installed"],
+                              installing=r["installing"], done_bytes=r["done_bytes"], total_bytes=r["size_bytes"],
+                              error=r["error"], deletable=not r["own"], voices=(r["id"],)))
+        return [AssetGroup(id="voices", kind="download", title_key="engine.piper.title",
+                           about_key="engine.piper.about", assets=tuple(rows),
+                           status_key=None if any(a.installed for a in rows) else "engine.piper.none",
+                           confirm_delete_key="engine.piper.confirm_delete")]
+
+    def install_asset(self, asset_id: str) -> None:
+        """Start downloading a catalog voice; refused without the Piper engine, or while another voice downloads."""
+        if not engine_installed():
+            raise AssetRefused(NOT_INSTALLED)
+        try:
+            voices.install(asset_id)
+        except KeyError:
+            raise AssetNotFound(asset_id) from None
+        except RuntimeError as e:
+            raise AssetBusy(str(e)) from None
+
+    def delete_asset(self, asset_id: str) -> None:
+        """Delete a downloaded catalog voice. An own voice is the user's file and stays (they delete it from
+        models/piper/)."""
+        if any(o.id == asset_id for o in piper_voices.own_voices()):
+            raise AssetRefused("This is your own voice file: delete it from models/piper/ yourself")
+        try:
+            voices.remove(asset_id)
+        except KeyError:
+            raise AssetNotFound(asset_id) from None
+        except RuntimeError as e:
+            raise AssetBusy(str(e)) from None
+        self.unload(asset_id)
+
+
+voices = piper_voices.PiperVoices()  # one download at a time, for every PiperBackend
+ENGINE = EngineInfo("piper", "Piper", PiperBackend, order=20, unavailable=unavailable)

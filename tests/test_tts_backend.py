@@ -23,7 +23,7 @@ def test_tts10_kokoro_cache_key_unchanged(tmp_path):
 
 def test_tts11_every_backend_speaks_only_known_languages(monkeypatch):
     monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)  # never the real Azure here: it has its own fake (TTS-23)
-    for name in backend.BACKENDS:
+    for name in backend.engines():
         b = backend.create(name)
         if backend.unavailable(name):
             assert set(b.languages()) <= SUPPORTED_LANGUAGES, name
@@ -125,8 +125,7 @@ class OtherTTS(backend.Backend):
 
 @pytest.fixture
 def other(monkeypatch):
-    monkeypatch.setitem(backend.BACKENDS, "other", OtherTTS)
-    monkeypatch.setitem(backend.NAMES, "other", "Other TTS")
+    monkeypatch.setitem(backend.engines(), "other", backend.EngineInfo("other", "Other TTS", OtherTTS))
     monkeypatch.delenv(backend.ENV, raising=False)
     monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)  # Azure stays "not set up" here (tests/test_tts_azure.py)
 

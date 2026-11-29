@@ -70,50 +70,47 @@ class Info(BaseModel):
     ocr_modes: list[str]
 
 
-class TtsModel(BaseModel):
-    id: Literal["kokoro-v1.1-zh"]
-    installed: bool
+class AssetFact(BaseModel):
+    key: Optional[str] = Field(description="An i18n key of the web page, filled with params; null: show text")
+    params: dict
+    text: str
+
+
+class AssetRow(BaseModel):
+    id: str
+    language: Optional[Literal["en", "zh"]] = Field(description="Rows are grouped by language; null: no heading")
+    voice: Optional[VoiceDetail] = Field(description="A voice: named like the voice lists name it")
+    label_key: Optional[str] = Field(description="Else the label: an i18n key filled with label_params")
+    label_params: dict
+    facts: list[AssetFact]
+    size_bytes: Optional[int]
+    link: Optional[str] = Field(description="More about it (a model card), shown as link_key")
+    link_key: Optional[str]
+    installed: bool = Field(description="Downloaded; for a toggle group: ticked")
     installing: bool
     done_bytes: int = Field(description="Downloaded so far, while installing")
     total_bytes: int
-    error: Optional[str]
+    error: Optional[str] = Field(description="Why the last download failed")
+    deletable: bool = Field(description="False for a file the user put there themselves")
+    hearable: bool = Field(description="▶ plays GET /voices/{id}/sample")
+    voices: list[str] = Field(description="The voices it provides: deleting it is refused while a conversion uses one")
 
 
-class KokoroVoiceRow(VoiceDetail):
-    language: Literal["en", "zh"]
-    shown: bool = Field(description="Offered in the voice lists (and /info)")
+class AssetGroup(BaseModel):
+    id: str
+    kind: Literal["download", "toggle"] = Field(description="download: Download / Delete and progress per row; "
+                                                            "toggle: a tick per row (POST ticks, DELETE unticks)")
+    title_key: str
+    about_key: str
+    status_key: Optional[str] = Field(description="A line under the about text, filled with status_params")
+    status_params: dict
+    confirm_delete_key: Optional[str] = Field(description="Ask before DELETE, filled with {id}")
+    assets: list[AssetRow]
 
 
-class KokoroVoices(BaseModel):
-    v11_zh: bool = Field(description="Kokoro v1.1-zh is installed: Chinese books use all of its voices, so the v1.0 "
-                                     "Chinese ones aren't listed")
-    voices: list[KokoroVoiceRow]
-
-
-class KokoroVoiceChoice(BaseModel):
-    shown: bool
-
-
-class PiperVoiceRow(BaseModel):
-    id: str = Field(description="Piper's voice key (en_US-amy-medium), or an own voice's file name")
-    name: str
-    language: Literal["en", "zh"]
-    accent: Optional[Literal["us", "gb"]]
-    gender: Optional[Literal["female", "male"]] = Field(description="null for an own voice")
-    quality: Optional[str] = Field(description="medium / high; null for an own voice")
-    size_bytes: int
-    license: Optional[str] = Field(description="The voice's dataset license in short, from its model card")
-    card_url: Optional[str] = Field(description="The voice's model card on Hugging Face")
-    own: bool = Field(description="A voice file the user put in models/piper/ (can't be deleted here)")
-    installed: bool
-    installing: bool
-    done_bytes: int = Field(description="Downloaded so far, while installing")
-    error: Optional[str]
-
-
-class PiperVoices(BaseModel):
-    engine_installed: bool = Field(description="False until requirements-piper.txt is installed (D-050)")
-    voices: list[PiperVoiceRow] = Field(description="The catalog, then the own voices")
+class EngineAssets(BaseModel):
+    engine: str
+    groups: list[AssetGroup] = Field(description="Empty when the engine has nothing to manage (or isn't installed)")
 
 
 class TtsBackend(BaseModel):
@@ -121,6 +118,8 @@ class TtsBackend(BaseModel):
     name: str
     available: bool = Field(description="False when it can't be used now (Azure without its key, D-048)")
     reason: Optional[str] = Field(description="Why it can't be used, else null")
+    note_key: Optional[str] = Field(None, description="An i18n key the page shows while this engine is picked or "
+                                                      "not set up (Azure's privacy and cost note)")
 
 
 class TtsSetting(BaseModel):
@@ -327,58 +326,26 @@ def _voices() -> dict:
         raise service.Unavailable(str(e)) from None
 
 
-@router.get("/models/zh", response_model=TtsModel, tags=["server"])
-def zh_model() -> dict:
-    """The optional Kokoro v1.1-zh model (better Chinese voices, D-044): installed, or how far its download is."""
-    return service.zh_model.status()
+@router.get("/engines/{engine}/assets", response_model=EngineAssets, responses={404: {"model": Error}},
+            tags=["server"])
+def engine_assets(engine: str) -> dict:
+    """What a TTS engine lets the user download, delete or tick in Settings (D-052): Kokoro's v1.1-zh model and
+    which v1.0 voices the lists offer, Piper's voices. Poll it while a row is installing."""
+    return service.engine_assets(engine)
 
 
-@router.post("/models/zh", response_model=TtsModel, responses=ERRORS, tags=["server"])
-def install_zh_model() -> dict:
-    """Start downloading Kokoro v1.1-zh (~330 MB). Poll GET to follow it. Nothing happens when it is installed."""
-    service.install_zh_model()
-    return service.zh_model.status()
+@router.post("/engines/{engine}/assets/{asset}", response_model=EngineAssets, responses=ERRORS, tags=["server"])
+def install_asset(engine: str, asset: str) -> dict:
+    """Start a download (poll GET to follow it), or tick a voice. Nothing happens when it is there already.
+    400 when the engine can't (Piper not installed), 409 while another download runs."""
+    return service.install_asset(engine, asset)
 
 
-@router.delete("/models/zh", response_model=TtsModel, responses=ERRORS, tags=["server"])
-def remove_zh_model() -> dict:
-    """Remove Kokoro v1.1-zh. Refused while a conversion uses one of its voices. Chinese goes back to v1.0's voices."""
-    service.remove_zh_model()
-    return service.zh_model.status()
-
-
-@router.get("/models/piper", response_model=PiperVoices, tags=["server"])
-def piper_voices() -> dict:
-    """Piper's voices (D-050): the catalog with what is downloaded or downloading, and the user's own voices."""
-    return service.piper_status()
-
-
-@router.post("/models/piper/{voice}", response_model=PiperVoices, responses=ERRORS, tags=["server"])
-def install_piper_voice(voice: str) -> dict:
-    """Start downloading a catalog voice (~60–120 MB); poll GET to follow it. 400 without the Piper engine, 409
-    while another voice downloads. Nothing happens when it is downloaded already."""
-    service.install_piper_voice(voice)
-    return service.piper_status()
-
-
-@router.delete("/models/piper/{voice}", response_model=PiperVoices, responses=ERRORS, tags=["server"])
-def remove_piper_voice(voice: str) -> dict:
-    """Delete a downloaded catalog voice. 409 while a conversion uses it, 400 for an own voice."""
-    service.remove_piper_voice(voice)
-    return service.piper_status()
-
-
-@router.get("/settings/kokoro-voices", response_model=KokoroVoices, tags=["server"])
-def kokoro_voices() -> dict:
-    """Every Kokoro v1.0 voice, and whether the voice lists offer it (D-051)."""
-    return service.kokoro_voices()
-
-
-@router.put("/settings/kokoro-voices/{voice}", response_model=KokoroVoices, responses=ERRORS, tags=["server"])
-def set_kokoro_voice(voice: str, choice: KokoroVoiceChoice) -> dict:
-    """Offer a Kokoro voice in the lists, or stop offering it (its small cached file is deleted). 404 for an unknown
-    voice, 400 for a language's last offered voice, 409 while a conversion uses it."""
-    return service.set_kokoro_voice(voice, choice.shown)
+@router.delete("/engines/{engine}/assets/{asset}", response_model=EngineAssets, responses=ERRORS, tags=["server"])
+def delete_asset(engine: str, asset: str) -> dict:
+    """Delete a download, or untick a voice. 409 while a conversion uses one of its voices, 400 when the engine
+    refuses (a language's last offered voice, a voice file the user put there)."""
+    return service.delete_asset(engine, asset)
 
 
 @router.get("/settings/tts", response_model=TtsSetting, tags=["server"])

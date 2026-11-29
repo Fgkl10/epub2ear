@@ -9,8 +9,9 @@ import numpy as np
 
 from .. import MODELS
 from . import voice_traits
-from .backend import Backend, Voice
-from .models import V10_REPO, ZH_REPO, ZH_VOICES, repo_of, zh_installed
+from .backend import (Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Backend, EngineInfo, Fact,
+                      Voice)
+from .models import V10_REPO, ZH_REPO, ZH_SIZE, ZH_VOICES, ZhModel, repo_of, zh_installed
 
 SAMPLE_RATE = 24000
 REPO = V10_REPO
@@ -91,6 +92,14 @@ def save_shown_v10(shown: set[str]) -> None:
     save_setting(ROOT, SHOWN_SETTING, [v for ids in V10_VOICES.values() for v in ids if v in shown])
 
 
+def _v10_language(voice_id: str) -> str | None:
+    return next((code for code, ids in V10_VOICES.items() if voice_id in ids), None)
+
+
+ZH_ASSET = "kokoro-v1.1-zh"
+zh_model = ZhModel()  # one install at a time, for every KokoroBackend
+
+
 def forget_voice_file(voice_id: str) -> None:
     """Delete a v1.0 voice's cached .pt (about 0.5 MB); Kokoro fetches it again the next time it reads."""
     try:
@@ -154,6 +163,61 @@ class KokoroBackend(Backend):
 
     def cache_key(self, voice: str, speed: float, text: str) -> str:
         return f"{voice}|{speed}|{text}"  # the key from before D-045, so existing caches stay valid
+
+    def sample_name(self, voice: str, digest: str) -> str:
+        return f"{voice}-{digest}.m4a"  # the name from before D-045, so kept samples stay valid
+
+    # ---- assets (D-052): the optional v1.1-zh model (D-044), and which v1.0 voices the lists offer (D-051)
+
+    def asset_groups(self) -> list[AssetGroup]:
+        m = zh_model.status()
+        v11 = zh_installed()  # as the voice lists see it
+        model = Asset(id=ZH_ASSET, label_key="engine.kokoro.zh.name", size_bytes=ZH_SIZE,
+                      facts=(Fact(key="assets.size", params={"mb": round(ZH_SIZE / 1e6)}),), installed=m["installed"],
+                      installing=m["installing"], done_bytes=m["done_bytes"], total_bytes=m["total_bytes"],
+                      error=m["error"], voices=tuple(ZH_VOICES))
+        shown = shown_v10()
+        # Chinese v1.0 voices only while v1.1-zh isn't installed: with it, Chinese books use all of its voices
+        voices = tuple(Asset(id=v, language=lang, voice=_voice(v), installed=v in shown, hearable=True, voices=(v,))
+                       for lang, ids in V10_VOICES.items() if not (lang == "zh" and v11) for v in ids)
+        return [
+            AssetGroup(id="models", kind="download", title_key="engine.kokoro.zh.title",
+                       about_key="engine.kokoro.zh.about", assets=(model,),
+                       status_key=None if m["installing"] or m["error"] else
+                       "engine.kokoro.zh.installed" if m["installed"] else "engine.kokoro.zh.not_installed",
+                       confirm_delete_key="engine.kokoro.zh.confirm_remove"),
+            AssetGroup(id="voices", kind="toggle", title_key="engine.kokoro.voices.title",
+                       about_key="engine.kokoro.voices.about", assets=voices,
+                       status_key="engine.kokoro.voices.v11_zh" if v11 else None),
+        ]
+
+    def install_asset(self, asset_id: str) -> None:
+        if asset_id == ZH_ASSET:
+            zh_model.install()  # nothing happens when it is installed or installing
+            return
+        if _v10_language(asset_id) is None:
+            raise AssetNotFound(asset_id)
+        save_shown_v10(shown_v10() | {asset_id})
+
+    def delete_asset(self, asset_id: str) -> None:
+        if asset_id == ZH_ASSET:
+            try:
+                zh_model.remove()
+            except RuntimeError as e:
+                raise AssetBusy(str(e)) from None
+            self.unload(ZH_REPO)  # the loaded copy leaves the GPU
+            return
+        lang = _v10_language(asset_id)
+        if lang is None:
+            raise AssetNotFound(asset_id)
+        now = shown_v10()
+        if asset_id not in now:
+            return
+        if not any(v in now for v in V10_VOICES[lang] if v != asset_id):
+            raise AssetRefused("Keep at least one voice for each language")
+        now.discard(asset_id)
+        forget_voice_file(asset_id)
+        save_shown_v10(now)
 
     # ---- speech
 
@@ -258,3 +322,6 @@ def _jieba_cache_in_project() -> None:
 
     (MODELS / "jieba").mkdir(parents=True, exist_ok=True)
     jieba.dt.tmp_dir = str(MODELS / "jieba")
+
+
+ENGINE = EngineInfo("kokoro", "Kokoro-82M", KokoroBackend, order=0)

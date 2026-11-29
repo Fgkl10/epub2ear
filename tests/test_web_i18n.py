@@ -34,10 +34,14 @@ def test_i18n02_page_and_script_use_only_known_keys():
     js = (WEB / "app.js").read_text(encoding="utf-8")
     html_keys = set(re.findall(r'data-i18n(?:-html|-title|-placeholder|-aria)?="([\w.]+)"', html))
     js_keys = set(re.findall(r"\bt\('([\w.]+)'", js)) | set(re.findall(r"'(review\.approve_(?:one|many))'", js))
-    assert html_keys and js_keys
+    # The engines name the texts of their settings boxes (D-052): every "engine.*" / "assets.*" literal in desktop/tts/
+    tts = "".join(f.read_text(encoding="utf-8") for f in (PROJECT / "desktop" / "tts").glob("*.py"))
+    engine_keys = set(re.findall(r"""["']((?:engine|assets)\.[\w.]+)["']""", tts))
+    assert html_keys and js_keys and engine_keys
     assert html_keys <= set(en), html_keys - set(en)
     assert js_keys <= set(en), js_keys - set(en)
-    unused = set(en) - html_keys - js_keys
+    assert engine_keys <= set(en), engine_keys - set(en)
+    unused = set(en) - html_keys - js_keys - engine_keys
     assert not unused, unused  # a key nothing shows is a translation nobody checks
 
 

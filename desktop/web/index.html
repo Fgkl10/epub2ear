@@ -106,36 +106,14 @@
         <div class="card settings">
           <div class="row"><label><span data-i18n="tts.label">Engine</span> <select id="ttsbackend"></select></label>
             <span id="ttsstate" class="muted"></span></div>
-          <div id="ttscloud" class="muted" data-i18n="tts.cloud" hidden>Azure AI Speech sends the book text to Microsoft Azure and is billed per character. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION before starting the server.</div>
+          <div id="ttsnote" class="muted" hidden></div>
           <div class="row"><span id="samplesinfo" class="muted"></span>
             <button type="button" id="samplesdel" data-i18n="samples.delete">Delete saved samples</button></div>
         </div>
       </div>
-      <div id="zhbox">
-        <h2 data-i18n="zh.summary">Better Chinese voices (Kokoro v1.1-zh)</h2>
-        <div class="card settings">
-          <div class="muted" data-i18n="zh.about">An optional second model with about 100 Mandarin voices that sound clearly better than the 8 built-in ones. It is a ~330 MB download and uses more GPU memory. English voices stay as they are.</div>
-          <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
-        </div>
-      </div>
-      <!-- Which Kokoro voices the voice lists offer (D-051): shown only while Kokoro is the engine -->
-      <div id="kokorobox" hidden>
-        <h2 data-i18n="kokoro.summary">Kokoro voices</h2>
-        <div class="card settings">
-          <div class="muted" data-i18n="kokoro.about">Tick the voices the voice lists offer; ▶ plays one first. Each voice is a small file (about 0.5 MB), fetched the first time it reads; unticking a voice deletes it.</div>
-          <div id="kokorostate" class="muted"></div>
-          <div id="kokorovoices" class="pipervoices"></div>
-        </div>
-      </div>
-      <!-- Piper's voices (D-050): shown only while Piper is the engine, like the v1.1-zh box with Kokoro -->
-      <div id="piperbox" hidden>
-        <h2 data-i18n="piper.summary">Piper voices</h2>
-        <div class="card settings">
-          <div class="muted" data-i18n="piper.about">Piper runs on the CPU. Download the voices you want; each is 60–120 MB. Piper is GPL-3.0 software, and each voice has its own license: some are for non-commercial or research use only, so check the model card. Your own Piper voices (.onnx with its .onnx.json) in models/piper/ are listed too.</div>
-          <div id="piperstate" class="muted"></div>
-          <div id="pipervoices" class="pipervoices"></div>
-        </div>
-      </div>
+      <!-- What the engine in use lets the user download, delete or tick (D-052): one box per asset group, drawn by
+           engineAssets() in app.js from /engines/{id}/assets -->
+      <div id="assets"></div>
   </dialog>
 
   <section id="review">
