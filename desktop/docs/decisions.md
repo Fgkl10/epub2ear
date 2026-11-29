@@ -74,6 +74,7 @@ keyword, then read only that entry.
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
 | D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
+| D-049 | Cleaned books wait on the Convert page; voice picked there; Settings tab | web | Amends D-030 | here |
 
 ---
 
@@ -717,3 +718,33 @@ sentence already made is never sent or billed again.
 - **Known gap: never run against the real Azure service.** Only the offline fake is tested (TTS-23 to TTS-31). The
   real-key case TTS-32 was deferred by the user (2026-11-29). The request format, the voice-list fields and the PCM
   output follow Azure's documented REST API, but they haven't been confirmed live.
+
+## D-049 Cleaned books wait on the Convert page; the voice is picked there; a Settings tab
+Status: Accepted · Milestone: M10 (web flow) · Amends D-030 (tab contents)
+**Context:** A cleaned book stayed on the Clean page under "Cleaning & review", and the only way to convert it was
+Review → Approve & convert. Clean and Convert felt like two separate tools, and the Clean form asked for a voice that
+only matters for converting. The speech engine and Chinese-voice boxes crowded the page header.
+**Decision:**
+- **1 · Clean**: file, OCR, "Convert right after cleaning". Language / Voice / ▶ / Speed show only while that box is
+  ticked. When hidden, the remembered voice is still sent, because the API checks it. The list ("Cleaning") holds only
+  `cleaning` and `error` drafts.
+- **2 · Convert**, top to bottom: one shared **Voice for converting** picker; **Ready to convert** (drafts in
+  `review`) with **Convert** / Review / Discard; **Converting & converted** (`queued`, `converting`, `done`, with the
+  voice used); conversion progress; the `.std.epub` upload, which uses the shared picker. The tab shows a count badge
+  of the books ready to convert.
+- **Convert** approves with the shared picker's voice and speed and the default chapters: not yet converted, and after
+  an interrupted run only the chapters it was doing. `defaultChapters()` is shared with the review page's ticks. When
+  every chapter is already in the library, the button is disabled with a hint to use Review. When some chapters are
+  already in the library with another voice or speed, it asks before mixing voices.
+- The review page's voice starts on the library book's voice, else on the shared picker (no longer the voice sent at
+  upload).
+- **4 · Settings**: the "Speech engine" box (engine, Azure note, saved samples) and the "Better Chinese voices" box
+  leave the header. The header keeps pairing: URL, other addresses, QR code.
+- No API change: `GET /drafts` already returns `chapters`, `converted` and `last_chapters`. The Android app is
+  unchanged.
+**Why:** Cleaning finishes on its own, and its result belongs where converting happens. One click covers the usual
+case (all new chapters, one voice). Review stays for checking the text, picking chapters and Sigil. A per-row voice
+picker and keeping the voice on the Clean form were both considered; the user picked one shared picker on Convert.
+**Consequences:** The upload-time voice now matters only for "convert right after cleaning". A draft's
+`status.review` label reads "cleaned". The server's draft message ("Ready for review") is still English and still says
+review (UI-G01).
