@@ -79,6 +79,21 @@ class TtsModel(BaseModel):
     error: Optional[str]
 
 
+class KokoroVoiceRow(VoiceDetail):
+    language: Literal["en", "zh"]
+    shown: bool = Field(description="Offered in the voice lists (and /info)")
+
+
+class KokoroVoices(BaseModel):
+    v11_zh: bool = Field(description="Kokoro v1.1-zh is installed: Chinese books use all of its voices, so the v1.0 "
+                                     "Chinese ones aren't listed")
+    voices: list[KokoroVoiceRow]
+
+
+class KokoroVoiceChoice(BaseModel):
+    shown: bool
+
+
 class PiperVoiceRow(BaseModel):
     id: str = Field(description="Piper's voice key (en_US-amy-medium), or an own voice's file name")
     name: str
@@ -351,6 +366,19 @@ def remove_piper_voice(voice: str) -> dict:
     """Delete a downloaded catalog voice. 409 while a conversion uses it, 400 for an own voice."""
     service.remove_piper_voice(voice)
     return service.piper_status()
+
+
+@router.get("/settings/kokoro-voices", response_model=KokoroVoices, tags=["server"])
+def kokoro_voices() -> dict:
+    """Every Kokoro v1.0 voice, and whether the voice lists offer it (D-051)."""
+    return service.kokoro_voices()
+
+
+@router.put("/settings/kokoro-voices/{voice}", response_model=KokoroVoices, responses=ERRORS, tags=["server"])
+def set_kokoro_voice(voice: str, choice: KokoroVoiceChoice) -> dict:
+    """Offer a Kokoro voice in the lists, or stop offering it (its small cached file is deleted). 404 for an unknown
+    voice, 400 for a language's last offered voice, 409 while a conversion uses it."""
+    return service.set_kokoro_voice(voice, choice.shown)
 
 
 @router.get("/settings/tts", response_model=TtsSetting, tags=["server"])

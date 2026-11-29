@@ -76,6 +76,7 @@ keyword, then read only that entry.
 | D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
 | D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
 | D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
+| D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
 
 ---
 
@@ -835,3 +836,38 @@ the user's own voice files.
   (as in D-044).
 - One download at a time: a second Download is refused (409), and the page disables the other buttons meanwhile.
 - The phone app is unchanged. It lists Piper's voices from `/info`, and own voices appear by id.
+
+## D-051 Settings picks which Kokoro voices the lists offer
+**Context:** The user wanted Kokoro voices chosen in Settings the way Piper's are (2026-11-29). Kokoro differs:
+its 313 MB model is shared, and a voice is a ~0.5 MB `voices/<id>.pt` fetched on first use, so "download / delete"
+would save almost nothing. Kokoro v1.0 has 28 English and 8 Chinese voices, but the app offered only 14 English.
+The user chose "pick which voices show" over Download/Delete buttons.
+**Decision:**
+- `kokoro.V10_VOICES` is now every v1.0 English and Chinese voice (checked against the repo's `voices/` list).
+  `SHOWN_BY_DEFAULT` is the set offered before, used until the user picks.
+- The picked set is saved in `settings.json` under `kokoro_voices` (`kokoro.shown_v10()` / `save_shown_v10()`).
+  `KokoroBackend.voices()` lists only those, so `/info`, the pickers, `check_options` and approval follow it. A
+  language with none saved (a hand-edited file) gets its defaults back.
+- `default_voice(lang)` is af_heart / zf_xiaoxiao when offered, else the language's first offered voice.
+- v1.1-zh's 100 voices are always all offered. While it is installed the Chinese v1.0 voices aren't listed in
+  Settings, and the box says why.
+- `Backend.all_voice_ids()`: the voices a ▶ sample can be made of. Kokoro returns every voice, so a voice can be
+  heard before it is ticked.
+- API (api.md): `GET /settings/kokoro-voices`, and `PUT /settings/kokoro-voices/{voice}` with `{shown}`. Unticking
+  deletes the voice's cached `.pt`. It is refused with 400 for a language's last offered voice and 409 while a
+  queued or running conversion reads with it.
+- Page: a **Kokoro voices** box, shown only while Kokoro is the engine, like the v1.1-zh box. Each voice has a tick,
+  its label (D-046) and ▶.
+**Why:**
+- Ticks match what a voice costs: nothing to download that matters, only a long list to trim.
+- Keeping the old set as the default changes nothing for anyone who doesn't open the box.
+**Consequences:**
+- The 14 added voices were measured (`python -m desktop.tts.voice_traits`). The words are ranked in thirds within a
+  group, so adding them changed the words of 6 existing English voices: af_heart is now "bright", af_bella
+  "bright, lively", af_sky "deep, lively", am_michael "calm", am_puck "deep, lively", am_adam "lively". The ranking
+  covers every v1.0 voice, ticked or not, so ticking never changes a word.
+  - The same run gave slightly different pitches for 5 v1.1-zh voices. Their earlier entries were kept, so Chinese
+    words didn't change.
+- The phone app is unchanged. It gets the offered voices from `/info`.
+- The ticks only limit what the server offers. The CLI (`ebook-convert --voice`) still reads with any Kokoro voice
+  id, because Kokoro tells a voice's language from its id.

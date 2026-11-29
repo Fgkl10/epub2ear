@@ -163,6 +163,7 @@ async function ttsBackend(choice) {
   // The Azure note (privacy, cost, the two variables) shows while it is picked and while it isn't set up yet.
   $('#ttscloud').hidden = !s.backends.some(b => b.id === 'azure' && (b.id === s.backend || b.available === false));
   $('#zhbox').hidden = s.backend !== 'kokoro';
+  kokoroVoices();  // its box shows only with Kokoro (D-051)
   piperVoices();  // its box shows only with Piper (D-050)
   if (choice && ok) loadInfo();
 }
@@ -184,11 +185,39 @@ async function zhModel(method = 'GET') {
   $('#zhremove').hidden = !m.installed;
   clearTimeout(zhTimer);
   if (m.installing) zhTimer = setTimeout(() => zhModel(), 1500);
-  else if (zhModel.last !== undefined && m.installed !== zhModel.last) loadInfo();  // the Chinese voice list changed
+  else if (zhModel.last !== undefined && m.installed !== zhModel.last) {  // the Chinese voice list changed
+    loadInfo(); kokoroVoices();
+  }
   zhModel.last = m.installed;
 }
 $('#zhinstall').onclick = () => zhModel('POST');
 $('#zhremove').onclick = () => { if (confirm(t('zh.confirm_remove'))) zhModel('DELETE'); };
+
+// Which Kokoro voices the lists offer (D-051): a tick per voice, and ▶ to hear one before ticking it. Shown only
+// while Kokoro is the engine. Chinese ones only without v1.1-zh, whose voices are then all offered.
+async function kokoroVoices(voice = '', shown = true) {
+  if (ttsBackend.current !== 'kokoro') { $('#kokorobox').hidden = true; return; }
+  const r = voice
+    ? await fetch(`${API}/settings/kokoro-voices/${encodeURIComponent(voice)}`, { method: 'PUT',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shown }) })
+    : await fetch(`${API}/settings/kokoro-voices`);
+  const err = r.ok ? '' : await errText(r);
+  const s = r.ok ? await r.json() : await getJSON('/settings/kokoro-voices');
+  $('#kokorobox').hidden = false;
+  $('#kokorostate').classList.toggle('err', !!err);
+  $('#kokorostate').textContent = err || (s.v11_zh ? t('kokoro.v11_zh') : '');
+  const row = (v) => `<div class="row"><label class="pvname"><input type="checkbox" data-voice="${esc(v.id)}"${
+    v.shown ? ' checked' : ''}> ${esc(voiceLabel(v))}</label><button type="button" class="hear" data-voice="${
+    esc(v.id)}" title="${esc(t('form.hear'))}">▶</button></div>`;
+  const name = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
+  $('#kokorovoices').innerHTML = ['en', 'zh'].map(lang => {
+    const vs = s.voices.filter(v => v.language === lang);
+    return vs.length ? `<h3>${esc(name[lang])}</h3>${vs.map(row).join('')}` : '';
+  }).join('');
+  $('#kokorovoices').querySelectorAll('input[data-voice]').forEach(c => c.onchange = () => kokoroVoices(c.dataset.voice, c.checked));
+  $('#kokorovoices').querySelectorAll('.hear').forEach(b => b.onclick = () => hear(b));
+  if (voice && r.ok) loadInfo();  // the voice lists follow
+}
 
 // Piper's voices (D-050): the catalog to download or delete, and the user's own voice files. Like the Kokoro
 // v1.1-zh box, it shows only while Piper is the engine; Piper can be picked with no voice yet, to download one.
@@ -311,14 +340,16 @@ const resetSample = () => {
   sampleBtn = null; sampleNote.remove();
 };
 sampleAudio.onended = resetSample;
-document.querySelectorAll('.hear').forEach(btn => btn.onclick = async () => {
+// The voice is the one picked in the list the button is next to (data-for), or its own (data-voice, Settings).
+async function hear(btn) {
   const playing = sampleBtn === btn;
   sampleAudio.pause(); sampleAudio.removeAttribute('src'); resetSample();
   if (playing) return;  // a second click stops it, also while it is being prepared
   sampleBtn = btn; btn.textContent = '…'; btn.title = t('sample.cancel');
   sampleNote.textContent = t('sample.preparing');
   btn.after(sampleNote);
-  sampleAudio.src = tok(`${API}/voices/${$(btn.dataset.for).value}/sample`);
+  const voice = btn.dataset.voice || $(btn.dataset.for).value;
+  sampleAudio.src = tok(`${API}/voices/${encodeURIComponent(voice)}/sample`);
   try {
     await sampleAudio.play();
     if (sampleBtn === btn) { btn.textContent = '■'; btn.title = t('sample.stop'); sampleNote.remove(); loadSamples(); }
@@ -326,7 +357,8 @@ document.querySelectorAll('.hear').forEach(btn => btn.onclick = async () => {
     if (sampleBtn !== btn || e.name === 'AbortError') return;  // cancelled, or another sample was asked for
     resetSample(); alert(t('sample.error'));
   }
-});
+}
+document.querySelectorAll('.hear').forEach(btn => btn.onclick = () => hear(btn));
 
 // Voice samples kept on the PC, with a Delete button (in the Speech engine box).
 async function loadSamples() {

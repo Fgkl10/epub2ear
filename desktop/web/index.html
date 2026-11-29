@@ -118,6 +118,15 @@
           <div class="row"><span id="zhstate" class="muted"></span> <button type="button" id="zhinstall" data-i18n="zh.install" hidden>Install</button> <button type="button" id="zhremove" data-i18n="zh.remove" hidden>Remove</button></div>
         </div>
       </div>
+      <!-- Which Kokoro voices the voice lists offer (D-051): shown only while Kokoro is the engine -->
+      <div id="kokorobox" hidden>
+        <h2 data-i18n="kokoro.summary">Kokoro voices</h2>
+        <div class="card settings">
+          <div class="muted" data-i18n="kokoro.about">Tick the voices the voice lists offer; ▶ plays one first. Each voice is a small file (about 0.5 MB), fetched the first time it reads; unticking a voice deletes it.</div>
+          <div id="kokorostate" class="muted"></div>
+          <div id="kokorovoices" class="pipervoices"></div>
+        </div>
+      </div>
       <!-- Piper's voices (D-050): shown only while Piper is the engine, like the v1.1-zh box with Kokoro -->
       <div id="piperbox" hidden>
         <h2 data-i18n="piper.summary">Piper voices</h2>

@@ -75,6 +75,10 @@ class Backend:
     def voice_ids(self, lang: str | None = None) -> list[str]:
         return [v.id for v in self.voices(lang)]
 
+    def all_voice_ids(self) -> list[str]:
+        """Voices a sample can be made of: the offered ones, plus (Kokoro, D-051) those not ticked in Settings."""
+        return self.voice_ids()
+
     def voice(self, voice_id: str) -> Voice | None:
         return next((v for v in self.voices() if v.id == voice_id), None)
 

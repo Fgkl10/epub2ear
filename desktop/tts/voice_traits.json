@@ -2,24 +2,27 @@
  "af_heart": {
   "group": "v1.0-en",
   "gender": "f",
-  "pitch_hz": 200.0,
+  "pitch_hz": 199.2,
   "rate": 6.12,
-  "traits": []
+  "traits": [
+   "high"
+  ]
  },
  "af_bella": {
   "group": "v1.0-en",
   "gender": "f",
-  "pitch_hz": 200.8,
-  "rate": 6.22,
+  "pitch_hz": 200.0,
+  "rate": 6.25,
   "traits": [
-   "high"
+   "high",
+   "fast"
   ]
  },
  "af_nicole": {
   "group": "v1.0-en",
   "gender": "f",
   "pitch_hz": 153.8,
-  "rate": 5.85,
+  "rate": 5.83,
   "traits": [
    "low",
    "slow"
@@ -29,7 +32,7 @@
   "group": "v1.0-en",
   "gender": "f",
   "pitch_hz": 192.0,
-  "rate": 6.58,
+  "rate": 6.56,
   "traits": [
    "fast"
   ]
@@ -38,18 +41,71 @@
   "group": "v1.0-en",
   "gender": "f",
   "pitch_hz": 164.4,
-  "rate": 6.4,
+  "rate": 6.35,
+  "traits": [
+   "low",
+   "fast"
+  ]
+ },
+ "af_alloy": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 148.1,
+  "rate": 6.08,
   "traits": [
    "low"
   ]
  },
- "am_michael": {
+ "af_aoede": {
   "group": "v1.0-en",
-  "gender": "m",
-  "pitch_hz": 118.2,
+  "gender": "f",
+  "pitch_hz": 179.1,
+  "rate": 6.3,
+  "traits": [
+   "fast"
+  ]
+ },
+ "af_jessica": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 214.3,
+  "rate": 6.08,
+  "traits": [
+   "high"
+  ]
+ },
+ "af_kore": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 152.9,
   "rate": 5.99,
   "traits": [
    "low",
+   "slow"
+  ]
+ },
+ "af_nova": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 163.3,
+  "rate": 6.17,
+  "traits": [
+   "low"
+  ]
+ },
+ "af_river": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 180.5,
+  "rate": 6.12,
+  "traits": []
+ },
+ "am_michael": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 119.1,
+  "rate": 5.99,
+  "traits": [
    "slow"
   ]
  },
@@ -57,7 +113,7 @@
   "group": "v1.0-en",
   "gender": "m",
   "pitch_hz": 143.7,
-  "rate": 6.5,
+  "rate": 6.56,
   "traits": [
    "high",
    "fast"
@@ -66,24 +122,72 @@
  "am_puck": {
   "group": "v1.0-en",
   "gender": "m",
-  "pitch_hz": 118.2,
+  "pitch_hz": 118.8,
   "rate": 6.5,
   "traits": [
+   "low",
    "fast"
   ]
  },
  "am_adam": {
   "group": "v1.0-en",
   "gender": "m",
-  "pitch_hz": 120.0,
-  "rate": 6.4,
+  "pitch_hz": 119.4,
+  "rate": 6.45,
+  "traits": [
+   "fast"
+  ]
+ },
+ "am_echo": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 110.1,
+  "rate": 6.23,
+  "traits": [
+   "low"
+  ]
+ },
+ "am_eric": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 160.5,
+  "rate": 6.15,
+  "traits": [
+   "high"
+  ]
+ },
+ "am_liam": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 120.9,
+  "rate": 6.02,
   "traits": []
+ },
+ "am_onyx": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 89.6,
+  "rate": 6.23,
+  "traits": [
+   "low",
+   "fast"
+  ]
+ },
+ "am_santa": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 207.0,
+  "rate": 5.84,
+  "traits": [
+   "high",
+   "slow"
+  ]
  },
  "bf_emma": {
   "group": "v1.0-en",
   "gender": "f",
   "pitch_hz": 179.1,
-  "rate": 6.11,
+  "rate": 6.14,
   "traits": []
  },
  "bf_isabella": {
@@ -93,6 +197,25 @@
   "rate": 6.0,
   "traits": [
    "high",
+   "slow"
+  ]
+ },
+ "bf_alice": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 222.2,
+  "rate": 5.8,
+  "traits": [
+   "high",
+   "slow"
+  ]
+ },
+ "bf_lily": {
+  "group": "v1.0-en",
+  "gender": "f",
+  "pitch_hz": 192.0,
+  "rate": 5.48,
+  "traits": [
    "slow"
   ]
  },
@@ -109,8 +232,8 @@
  "bm_fable": {
   "group": "v1.0-en",
   "gender": "m",
-  "pitch_hz": 125.0,
-  "rate": 6.63,
+  "pitch_hz": 124.7,
+  "rate": 6.67,
   "traits": [
    "fast"
   ]
@@ -118,10 +241,19 @@
  "bm_lewis": {
   "group": "v1.0-en",
   "gender": "m",
-  "pitch_hz": 98.8,
-  "rate": 6.19,
+  "pitch_hz": 99.8,
+  "rate": 6.2,
   "traits": [
    "low"
+  ]
+ },
+ "bm_daniel": {
+  "group": "v1.0-en",
+  "gender": "m",
+  "pitch_hz": 127.7,
+  "rate": 5.63,
+  "traits": [
+   "slow"
   ]
  },
  "zf_xiaoxiao": {
@@ -136,7 +268,7 @@
  "zf_xiaobei": {
   "group": "v1.0-zh",
   "gender": "f",
-  "pitch_hz": 251.3,
+  "pitch_hz": 252.6,
   "rate": 5.02,
   "traits": [
    "slow"
@@ -145,14 +277,14 @@
  "zf_xiaoni": {
   "group": "v1.0-zh",
   "gender": "f",
-  "pitch_hz": 235.3,
-  "rate": 5.82,
+  "pitch_hz": 237.6,
+  "rate": 5.79,
   "traits": []
  },
  "zf_xiaoyi": {
   "group": "v1.0-zh",
   "gender": "f",
-  "pitch_hz": 300.0,
+  "pitch_hz": 301.9,
   "rate": 6.12,
   "traits": [
    "high"
@@ -161,7 +293,7 @@
  "zm_yunxi": {
   "group": "v1.0-zh",
   "gender": "m",
-  "pitch_hz": 177.8,
+  "pitch_hz": 178.4,
   "rate": 7.22,
   "traits": [
    "fast"
@@ -170,8 +302,8 @@
  "zm_yunjian": {
   "group": "v1.0-zh",
   "gender": "m",
-  "pitch_hz": 133.3,
-  "rate": 5.7,
+  "pitch_hz": 132.2,
+  "rate": 5.69,
   "traits": [
    "low",
    "slow"
@@ -181,7 +313,7 @@
   "group": "v1.0-zh",
   "gender": "m",
   "pitch_hz": 300.0,
-  "rate": 5.96,
+  "rate": 5.97,
   "traits": [
    "high"
   ]
@@ -190,7 +322,7 @@
   "group": "v1.0-zh",
   "gender": "m",
   "pitch_hz": 137.9,
-  "rate": 7.96,
+  "rate": 7.92,
   "traits": [
    "fast"
   ]
@@ -207,8 +339,8 @@
  "zf_002": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 222.2,
-  "rate": 5.57,
+  "pitch_hz": 221.2,
+  "rate": 5.54,
   "traits": [
    "low"
   ]
@@ -217,7 +349,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 226.4,
-  "rate": 5.12,
+  "rate": 5.11,
   "traits": [
    "low",
    "slow"
@@ -227,7 +359,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 233.0,
-  "rate": 5.32,
+  "rate": 5.34,
   "traits": [
    "slow"
   ]
@@ -235,8 +367,8 @@
  "zf_005": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 242.4,
-  "rate": 5.67,
+  "pitch_hz": 241.2,
+  "rate": 5.69,
   "traits": []
  },
  "zf_006": {
@@ -260,8 +392,8 @@
  "zf_008": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 222.2,
-  "rate": 5.15,
+  "pitch_hz": 224.3,
+  "rate": 5.16,
   "traits": [
    "low",
    "slow"
@@ -270,8 +402,8 @@
  "zf_017": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 311.7,
-  "rate": 5.35,
+  "pitch_hz": 307.7,
+  "rate": 5.34,
   "traits": [
    "high",
    "slow"
@@ -281,7 +413,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 242.4,
-  "rate": 4.87,
+  "rate": 4.88,
   "traits": [
    "slow"
   ]
@@ -289,7 +421,7 @@
  "zf_019": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 199.2,
+  "pitch_hz": 198.3,
   "rate": 4.77,
   "traits": [
    "low",
@@ -300,7 +432,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 250.0,
-  "rate": 6.01,
+  "rate": 6.0,
   "traits": [
    "fast"
   ]
@@ -308,8 +440,8 @@
  "zf_022": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 206.0,
-  "rate": 5.16,
+  "pitch_hz": 205.1,
+  "rate": 5.15,
   "traits": [
    "low",
    "slow"
@@ -318,8 +450,8 @@
  "zf_023": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 221.2,
-  "rate": 5.57,
+  "pitch_hz": 220.2,
+  "rate": 5.58,
   "traits": [
    "low"
   ]
@@ -337,7 +469,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 244.9,
-  "rate": 6.25,
+  "rate": 6.26,
   "traits": [
    "fast"
   ]
@@ -365,7 +497,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 216.2,
-  "rate": 4.99,
+  "rate": 5.0,
   "traits": [
    "low",
    "slow"
@@ -374,8 +506,8 @@
  "zf_036": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 215.3,
-  "rate": 6.06,
+  "pitch_hz": 214.3,
+  "rate": 6.08,
   "traits": [
    "low",
    "fast"
@@ -384,8 +516,8 @@
  "zf_038": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 296.3,
-  "rate": 4.74,
+  "pitch_hz": 298.1,
+  "rate": 4.75,
   "traits": [
    "high",
    "slow"
@@ -394,15 +526,15 @@
  "zf_039": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 231.9,
-  "rate": 5.49,
+  "pitch_hz": 233.0,
+  "rate": 5.51,
   "traits": []
  },
  "zf_040": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 216.2,
-  "rate": 4.72,
+  "pitch_hz": 218.2,
+  "rate": 4.73,
   "traits": [
    "low",
    "slow"
@@ -411,8 +543,8 @@
  "zf_042": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 263.7,
-  "rate": 4.86,
+  "pitch_hz": 258.1,
+  "rate": 4.87,
   "traits": [
    "slow"
   ]
@@ -420,8 +552,8 @@
  "zf_043": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 271.2,
-  "rate": 5.05,
+  "pitch_hz": 272.7,
+  "rate": 5.06,
   "traits": [
    "high",
    "slow"
@@ -431,7 +563,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 228.6,
-  "rate": 5.07,
+  "rate": 5.09,
   "traits": [
    "low",
    "slow"
@@ -440,7 +572,7 @@
  "zf_046": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 179.1,
+  "pitch_hz": 177.8,
   "rate": 5.82,
   "traits": [
    "low"
@@ -460,7 +592,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 233.0,
-  "rate": 4.54,
+  "rate": 4.53,
   "traits": [
    "slow"
   ]
@@ -468,14 +600,14 @@
  "zf_049": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 242.4,
-  "rate": 5.43,
+  "pitch_hz": 241.2,
+  "rate": 5.44,
   "traits": []
  },
  "zf_051": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 218.2,
+  "pitch_hz": 222.2,
   "rate": 4.61,
   "traits": [
    "low",
@@ -485,8 +617,8 @@
  "zf_059": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 233.0,
-  "rate": 5.53,
+  "pitch_hz": 231.9,
+  "rate": 5.51,
   "traits": []
  },
  "zf_060": {
@@ -503,7 +635,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 307.7,
-  "rate": 5.93,
+  "rate": 5.94,
   "traits": [
    "high",
    "fast"
@@ -513,7 +645,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 282.4,
-  "rate": 5.75,
+  "rate": 5.73,
   "traits": [
    "high"
   ]
@@ -522,14 +654,14 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 260.9,
-  "rate": 5.79,
+  "rate": 5.82,
   "traits": []
  },
  "zf_072": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 292.7,
-  "rate": 5.01,
+  "pitch_hz": 296.3,
+  "rate": 4.99,
   "traits": [
    "high",
    "slow"
@@ -539,7 +671,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 315.8,
-  "rate": 5.49,
+  "rate": 5.5,
   "traits": [
    "high"
   ]
@@ -548,7 +680,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 324.3,
-  "rate": 5.79,
+  "rate": 5.83,
   "traits": [
    "high"
   ]
@@ -556,8 +688,8 @@
  "zf_075": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 269.7,
-  "rate": 5.34,
+  "pitch_hz": 266.7,
+  "rate": 5.31,
   "traits": [
    "high",
    "slow"
@@ -576,7 +708,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 303.8,
-  "rate": 6.22,
+  "rate": 6.2,
   "traits": [
    "high",
    "fast"
@@ -585,7 +717,7 @@
  "zf_078": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 241.2,
+  "pitch_hz": 240.0,
   "rate": 5.72,
   "traits": []
  },
@@ -593,7 +725,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 143.7,
-  "rate": 5.99,
+  "rate": 6.0,
   "traits": [
    "low",
    "fast"
@@ -612,7 +744,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 285.7,
-  "rate": 5.48,
+  "rate": 5.5,
   "traits": [
    "high"
   ]
@@ -621,7 +753,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 296.3,
-  "rate": 5.5,
+  "rate": 5.51,
   "traits": [
    "high"
   ]
@@ -629,7 +761,7 @@
  "zf_086": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 250.0,
+  "pitch_hz": 251.3,
   "rate": 6.12,
   "traits": [
    "fast"
@@ -639,7 +771,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 242.4,
-  "rate": 5.36,
+  "rate": 5.38,
   "traits": []
  },
  "zf_088": {
@@ -653,7 +785,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 250.0,
-  "rate": 4.65,
+  "rate": 4.68,
   "traits": [
    "slow"
   ]
@@ -662,7 +794,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 315.8,
-  "rate": 5.49,
+  "rate": 5.5,
   "traits": [
    "high"
   ]
@@ -671,7 +803,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 282.4,
-  "rate": 5.44,
+  "rate": 5.43,
   "traits": [
    "high"
   ]
@@ -679,8 +811,8 @@
  "zf_094": {
   "group": "v1.1-zh-zh",
   "gender": "f",
-  "pitch_hz": 200.8,
-  "rate": 5.75,
+  "pitch_hz": 200.0,
+  "rate": 5.72,
   "traits": [
    "low"
   ]
@@ -689,7 +821,7 @@
   "group": "v1.1-zh-zh",
   "gender": "f",
   "pitch_hz": 205.1,
-  "rate": 5.09,
+  "rate": 5.07,
   "traits": [
    "low",
    "slow"
@@ -698,7 +830,7 @@
  "zm_009": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 126.3,
+  "pitch_hz": 127.0,
   "rate": 6.35,
   "traits": [
    "low",
@@ -708,8 +840,8 @@
  "zm_010": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 147.2,
-  "rate": 6.01,
+  "pitch_hz": 146.3,
+  "rate": 6.04,
   "traits": [
    "fast"
   ]
@@ -717,7 +849,7 @@
  "zm_011": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 115.9,
+  "pitch_hz": 115.4,
   "rate": 5.71,
   "traits": [
    "low"
@@ -726,8 +858,8 @@
  "zm_012": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 141.2,
-  "rate": 5.33,
+  "pitch_hz": 142.0,
+  "rate": 5.34,
   "traits": [
    "slow"
   ]
@@ -735,8 +867,8 @@
  "zm_013": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 121.8,
-  "rate": 6.64,
+  "pitch_hz": 121.2,
+  "rate": 6.6,
   "traits": [
    "low",
    "fast"
@@ -746,7 +878,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 118.5,
-  "rate": 6.26,
+  "rate": 6.29,
   "traits": [
    "low",
    "fast"
@@ -755,7 +887,7 @@
  "zm_015": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 131.1,
+  "pitch_hz": 132.2,
   "rate": 7.16,
   "traits": [
    "low",
@@ -765,8 +897,8 @@
  "zm_016": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 167.8,
-  "rate": 6.28,
+  "pitch_hz": 169.6,
+  "rate": 6.26,
   "traits": [
    "high",
    "fast"
@@ -775,7 +907,7 @@
  "zm_020": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 206.9,
+  "pitch_hz": 205.1,
   "rate": 4.06,
   "traits": [
    "high",
@@ -785,8 +917,8 @@
  "zm_025": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 132.6,
-  "rate": 8.24,
+  "pitch_hz": 131.9,
+  "rate": 8.17,
   "traits": [
    "low",
    "fast"
@@ -796,7 +928,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 104.8,
-  "rate": 5.27,
+  "rate": 5.26,
   "traits": [
    "low",
    "slow"
@@ -806,7 +938,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 125.0,
-  "rate": 8.07,
+  "rate": 8.03,
   "traits": [
    "low",
    "fast"
@@ -815,8 +947,8 @@
  "zm_031": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 124.4,
-  "rate": 4.89,
+  "pitch_hz": 125.7,
+  "rate": 4.88,
   "traits": [
    "low",
    "slow"
@@ -826,7 +958,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 108.6,
-  "rate": 6.05,
+  "rate": 6.09,
   "traits": [
    "low",
    "fast"
@@ -845,15 +977,15 @@
  "zm_035": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 139.9,
-  "rate": 5.84,
+  "pitch_hz": 140.4,
+  "rate": 5.85,
   "traits": []
  },
  "zm_037": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 133.3,
-  "rate": 6.09,
+  "pitch_hz": 132.6,
+  "rate": 6.08,
   "traits": [
    "fast"
   ]
@@ -861,8 +993,8 @@
  "zm_041": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 216.2,
-  "rate": 5.49,
+  "pitch_hz": 218.2,
+  "rate": 5.48,
   "traits": [
    "high"
   ]
@@ -870,8 +1002,8 @@
  "zm_045": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 163.3,
-  "rate": 5.93,
+  "pitch_hz": 163.8,
+  "rate": 5.95,
   "traits": [
    "high",
    "fast"
@@ -880,8 +1012,8 @@
  "zm_050": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 162.7,
-  "rate": 6.38,
+  "pitch_hz": 163.8,
+  "rate": 6.43,
   "traits": [
    "high",
    "fast"
@@ -890,8 +1022,8 @@
  "zm_052": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 176.5,
-  "rate": 5.95,
+  "pitch_hz": 175.8,
+  "rate": 6.0,
   "traits": [
    "high",
    "fast"
@@ -900,8 +1032,8 @@
  "zm_053": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 136.4,
-  "rate": 5.22,
+  "pitch_hz": 137.1,
+  "rate": 5.2,
   "traits": [
    "slow"
   ]
@@ -910,14 +1042,14 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 157.9,
-  "rate": 5.59,
+  "rate": 5.6,
   "traits": []
  },
  "zm_055": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 125.0,
-  "rate": 5.97,
+  "pitch_hz": 122.1,
+  "rate": 5.91,
   "traits": [
    "low",
    "fast"
@@ -926,7 +1058,7 @@
  "zm_056": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 169.0,
+  "pitch_hz": 170.2,
   "rate": 5.15,
   "traits": [
    "high",
@@ -936,15 +1068,15 @@
  "zm_057": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 143.7,
+  "pitch_hz": 144.1,
   "rate": 5.89,
   "traits": []
  },
  "zm_058": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 155.8,
-  "rate": 6.16,
+  "pitch_hz": 157.4,
+  "rate": 6.17,
   "traits": [
    "fast"
   ]
@@ -952,8 +1084,8 @@
  "zm_061": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 187.5,
-  "rate": 6.08,
+  "pitch_hz": 189.0,
+  "rate": 6.09,
   "traits": [
    "high",
    "fast"
@@ -962,8 +1094,8 @@
  "zm_062": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 152.9,
-  "rate": 6.08,
+  "pitch_hz": 150.9,
+  "rate": 6.04,
   "traits": [
    "fast"
   ]
@@ -972,7 +1104,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 176.5,
-  "rate": 6.35,
+  "rate": 6.33,
   "traits": [
    "high",
    "fast"
@@ -991,7 +1123,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 177.8,
-  "rate": 5.41,
+  "rate": 5.4,
   "traits": [
    "high"
   ]
@@ -1000,14 +1132,14 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 135.6,
-  "rate": 5.7,
+  "rate": 5.69,
   "traits": []
  },
  "zm_068": {
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 167.2,
-  "rate": 6.39,
+  "rate": 6.4,
   "traits": [
    "high",
    "fast"
@@ -1016,8 +1148,8 @@
  "zm_069": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 167.8,
-  "rate": 5.97,
+  "pitch_hz": 166.7,
+  "rate": 5.96,
   "traits": [
    "high",
    "fast"
@@ -1036,7 +1168,7 @@
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 145.5,
-  "rate": 5.15,
+  "rate": 5.17,
   "traits": [
    "slow"
   ]
@@ -1044,8 +1176,8 @@
  "zm_082": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 155.3,
-  "rate": 6.61,
+  "pitch_hz": 154.8,
+  "rate": 6.58,
   "traits": [
    "fast"
   ]
@@ -1053,15 +1185,15 @@
  "zm_089": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 141.2,
-  "rate": 5.79,
+  "pitch_hz": 142.0,
+  "rate": 5.83,
   "traits": []
  },
  "zm_091": {
   "group": "v1.1-zh-zh",
   "gender": "m",
   "pitch_hz": 159.5,
-  "rate": 6.92,
+  "rate": 6.95,
   "traits": [
    "high",
    "fast"
@@ -1070,8 +1202,8 @@
  "zm_095": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 166.1,
-  "rate": 5.34,
+  "pitch_hz": 166.7,
+  "rate": 5.31,
   "traits": [
    "high",
    "slow"
@@ -1080,8 +1212,8 @@
  "zm_096": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 181.1,
-  "rate": 5.59,
+  "pitch_hz": 181.8,
+  "rate": 5.6,
   "traits": [
    "high"
   ]
@@ -1089,8 +1221,8 @@
  "zm_097": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 127.7,
-  "rate": 5.4,
+  "pitch_hz": 128.0,
+  "rate": 5.44,
   "traits": [
    "low"
   ]
@@ -1098,8 +1230,8 @@
  "zm_098": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 100.2,
-  "rate": 5.08,
+  "pitch_hz": 100.0,
+  "rate": 5.1,
   "traits": [
    "low",
    "slow"
@@ -1108,8 +1240,8 @@
  "zm_100": {
   "group": "v1.1-zh-zh",
   "gender": "m",
-  "pitch_hz": 150.9,
-  "rate": 4.77,
+  "pitch_hz": 151.9,
+  "rate": 4.8,
   "traits": [
    "slow"
   ]

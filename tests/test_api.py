@@ -31,6 +31,8 @@ EXPECTED_ROUTES = {
     ("GET", "/api/v1/models/piper"),
     ("POST", "/api/v1/models/piper/{voice}"),
     ("DELETE", "/api/v1/models/piper/{voice}"),
+    ("GET", "/api/v1/settings/kokoro-voices"),
+    ("PUT", "/api/v1/settings/kokoro-voices/{voice}"),
     ("GET", "/api/v1/settings/tts"),
     ("PUT", "/api/v1/settings/tts"),
     ("POST", "/api/v1/drafts"),
