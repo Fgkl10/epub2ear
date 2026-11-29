@@ -163,6 +163,7 @@ async function ttsBackend(choice) {
   // The Azure note (privacy, cost, the two variables) shows while it is picked and while it isn't set up yet.
   $('#ttscloud').hidden = !s.backends.some(b => b.id === 'azure' && (b.id === s.backend || b.available === false));
   $('#zhbox').hidden = s.backend !== 'kokoro';
+  piperVoices();  // its box shows only with Piper (D-050)
   if (choice && ok) loadInfo();
 }
 $('#ttsbackend').onchange = () => ttsBackend($('#ttsbackend').value);
@@ -189,18 +190,19 @@ async function zhModel(method = 'GET') {
 $('#zhinstall').onclick = () => zhModel('POST');
 $('#zhremove').onclick = () => { if (confirm(t('zh.confirm_remove'))) zhModel('DELETE'); };
 
-// Piper's voices (D-050): the catalog to download or delete, and the user's own voice files. The box shows once
-// the Piper engine is installed, whichever engine is picked, so voices can be fetched before switching to it.
+// Piper's voices (D-050): the catalog to download or delete, and the user's own voice files. Like the Kokoro
+// v1.1-zh box, it shows only while Piper is the engine; Piper can be picked with no voice yet, to download one.
 let piperTimer = null;
 async function piperVoices(method = 'GET', voice = '') {
   const r = await fetch(voice ? `${API}/models/piper/${encodeURIComponent(voice)}` : `${API}/models/piper`, { method });
-  const state = $('#piperstate');
-  state.classList.toggle('err', !r.ok);
-  state.textContent = r.ok ? '' : await errText(r);
+  const err = r.ok ? '' : await errText(r);
   const s = r.ok ? await r.json() : await getJSON('/models/piper');
-  $('#piperbox').hidden = !s.engine_installed;
-  if (!s.engine_installed) return;
+  $('#piperbox').hidden = !s.engine_installed || ttsBackend.current !== 'piper';
+  if ($('#piperbox').hidden) return;
   const busy = s.voices.some(v => v.installing);
+  const state = $('#piperstate');
+  state.classList.toggle('err', !!err);
+  state.textContent = err || (s.voices.some(v => v.installed) ? '' : t('piper.none'));
   const mb = (n) => Math.round(n / 1e6);
   const row = (v) => {
     const label = v.own ? t('piper.own', { id: v.id }) : voiceLabel({ ...v, traits: [] });
@@ -227,12 +229,9 @@ async function piperVoices(method = 'GET', voice = '') {
   });
   clearTimeout(piperTimer);
   if (busy) piperTimer = setTimeout(() => piperVoices(), 1500);
-  // The installed set changed: Piper may have become usable (or not), and its voice lists changed.
+  // The installed set changed: the voice lists follow (the box only shows while Piper is the engine).
   const have = s.voices.filter(v => v.installed).map(v => v.id).join(',');
-  if (piperVoices.last !== undefined && have !== piperVoices.last) {
-    ttsBackend();
-    if (ttsBackend.current === 'piper') loadInfo();
-  }
+  if (piperVoices.last !== undefined && have !== piperVoices.last) loadInfo();
   piperVoices.last = have;
 }
 
@@ -731,5 +730,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); piperVoices(); refresh(); setInterval(refresh, 2000);
+  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); refresh(); setInterval(refresh, 2000);
 });

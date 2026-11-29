@@ -18,7 +18,7 @@ SAMPLE_RATE = 22050  # every catalog voice's; a voice at another rate (an own lo
 _SPEC = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
 
 NOT_INSTALLED = "Piper isn't installed: pip install -r requirements-piper.txt, then restart the server"
-NO_VOICES = "No Piper voice yet: download one under Piper voices in Settings"
+NO_VOICES = "No Piper voice yet: download one under Piper voices in Settings"  # refuses converting, not picking
 
 
 def engine_installed() -> bool:
@@ -36,9 +36,9 @@ def _voices() -> list[Voice]:
 
 
 def unavailable() -> str | None:
-    if not engine_installed():
-        return NOT_INSTALLED
-    return None if _voices() else NO_VOICES
+    """Only a missing install stops Piper from being picked. With no voice yet it can be picked, so its Settings
+    box (shown only with Piper) offers the downloads; converting is refused until a voice is there."""
+    return None if engine_installed() else NOT_INSTALLED
 
 
 def _files(voice_id: str):

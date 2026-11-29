@@ -116,10 +116,11 @@ def test_tts34_not_installed_and_no_voices(tmp_path, monkeypatch):
     assert backend.unavailable("piper") == piper.NOT_INSTALLED  # conftest: not installed
     with pytest.raises(ValueError, match="requirements-piper.txt"):
         backend.chosen(tmp_path, "piper")
-    monkeypatch.setattr(piper, "engine_installed", lambda: True)
-    assert backend.unavailable("piper") == piper.NO_VOICES
-    backend.save_setting(tmp_path, "tts", "piper")  # picked once, its voices deleted since: back to Kokoro
+    backend.save_setting(tmp_path, "tts", "piper")  # picked once, uninstalled since: back to Kokoro
     assert backend.chosen(tmp_path) == ("kokoro", None)
+    monkeypatch.setattr(piper, "engine_installed", lambda: True)
+    assert backend.unavailable("piper") is None  # no voice yet, but it can be picked (to download one)
+    assert backend.chosen(tmp_path) == ("piper", None)
 
 
 def test_tts35_own_voices():
@@ -172,7 +173,7 @@ def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
     assert s["engine_installed"] is True and not any(v["installed"] for v in s["voices"])
     assert len(s["voices"]) == len(piper_voices.CATALOG)
     assert api.get(f"{V1}/settings/tts").json()["backends"][2] == {
-        "id": "piper", "name": "Piper", "available": False, "reason": piper.NO_VOICES}
+        "id": "piper", "name": "Piper", "available": True, "reason": None}  # pickable before any voice
 
     hub.gate = threading.Event()
     r = api.post(f"{V1}/models/piper/{AMY}")
@@ -186,7 +187,6 @@ def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
         time.sleep(0.05)
     amy = next(v for v in api.get(f"{V1}/models/piper").json()["voices"] if v["id"] == AMY)
     assert amy["installed"] and not amy["installing"] and amy["error"] is None
-    assert api.get(f"{V1}/settings/tts").json()["backends"][2]["available"] is True
 
     assert api.post(f"{V1}/models/piper/nope").status_code == 404
     _own("mine")
@@ -235,14 +235,20 @@ def test_tts40_convert_with_piper(api, hub):  # noqa: F811
     assert service.jobs.tts.sample_rate == 22050
 
 
-def test_tts42_missing_language_and_last_voice(api, hub):  # noqa: F811
+def test_tts42_missing_language_and_no_voice(api, hub):  # noqa: F811
     hub.install(AMY)  # English only
     assert api.put(f"{V1}/settings/tts", json={"backend": "piper"}).status_code == 200
     draft_id = _upload(api, "zh.txt", ("第一章\n\n" + "这是一个很长的中文句子，用来测试语言检测。" * 30).encode())
     _wait(api, draft_id, "review")
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
     assert r.status_code == 400 and "Piper can't read" in r.json()["detail"]  # never read by an English voice
-    r = api.delete(f"{V1}/models/piper/{AMY}")  # the engine in use would be left with no voice
-    assert r.status_code == 409 and "pick another engine" in r.json()["detail"]
-    assert api.put(f"{V1}/settings/tts", json={"backend": "kokoro"}).status_code == 200
+    # Its last voice deleted while Piper is the engine: books still clean, converting asks for a voice
     assert api.delete(f"{V1}/models/piper/{AMY}").status_code == 200
+    info = api.get(f"{V1}/info").json()
+    assert info["languages"] == [] and info["voices"] == []
+    draft_id = _upload(api, "story.txt", STORY.encode())
+    _wait(api, draft_id, "review")
+    r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
+    assert r.status_code == 400 and r.json()["detail"] == piper.NO_VOICES
+    r = api.post(f"{V1}/drafts", files={"file": ("s.txt", STORY.encode())}, data={"auto": "true"})
+    assert r.status_code == 400 and r.json()["detail"] == piper.NO_VOICES  # clean & convert needs a voice

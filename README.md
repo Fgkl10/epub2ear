@@ -125,8 +125,9 @@ server:
 .venv\Scripts\pip install -r requirements-piper.txt
 ```
 
-Then open **⚙ Settings**. Under **Piper voices**, download the voices you want: about 30 English (US, UK) and
-Chinese voices, each 60–120 MB. Next, pick **Piper** under **Speech engine**, or start the server with `--tts piper`.
+Then open **⚙ Settings** and pick **Piper** under **Speech engine** (or start the server with `--tts piper`). A
+**Piper voices** box appears below it. Download the voices you want there: about 30 English (US, UK) and Chinese
+voices, each 60–120 MB. Until you have one, books can be cleaned but not converted.
 To use your own Piper voices, put each `.onnx` file with its `.onnx.json` in `models/piper/`. They are listed too,
 by file name.
 

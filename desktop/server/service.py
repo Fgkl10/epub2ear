@@ -133,10 +133,19 @@ def _voice_ids(backend: Backend) -> list[str]:
         raise Unavailable(str(e)) from None
 
 
-def check_options(voice: str | None, speed: float) -> None:
-    """voice None: the backend's default for the book's language, chosen when the language is known."""
-    if voice is not None and voice not in _voice_ids(tts()):
+def no_voices_message(backend: Backend) -> str:
+    return piper_tts.NO_VOICES if backend.id == "piper" else f"{backend.name} has no voices"
+
+
+def check_options(voice: str | None, speed: float, convert: bool = True) -> None:
+    """voice None or "": the backend's default for the book's language, chosen when the language is known.
+    convert: the book will be read, so the backend needs a voice (Piper may have none yet, D-050); cleaning alone
+    doesn't."""
+    ids = _voice_ids(tts())
+    if voice and voice not in ids:
         raise Invalid(f"Unknown voice {voice}")
+    if convert and not ids:
+        raise Invalid(no_voices_message(tts()))
     if not 0.5 <= speed <= 2.0:
         raise Invalid("Speed must be between 0.5 and 2.0")
 
@@ -199,8 +208,8 @@ class Drafts:
         """Upload a book to clean. auto=True converts right after cleaning, with no review stop.
         ocr (PDF only): auto, always or never (D-030). voice None: the English default (a Chinese book then gets
         the Chinese default at approval)."""
-        voice = voice or tts().default_voice("en")
-        check_options(voice, speed)
+        voice = voice or tts().default_voice("en")  # "" when the backend has no voice yet (Piper, D-050)
+        check_options(voice, speed, convert=auto)
         if ocr not in OCR_MODES:
             raise Invalid(f"OCR must be one of {', '.join(OCR_MODES)}")
         if Path(filename).suffix.lower() not in BOOK_TYPES:
@@ -783,8 +792,6 @@ def remove_piper_voice(voice: str) -> None:
     with jobs.lock:
         if any(j["status"] in ("queued", "running") and j["voice"] == voice for j in jobs.jobs.values()):
             raise Conflict("A conversion is using this voice: wait for it or cancel it first")
-    if jobs.tts is not None and jobs.tts.id == "piper" and jobs.tts.voice_ids() == [voice]:
-        raise Conflict("This is Piper's last voice and Piper is the speech engine: pick another engine first")
     try:
         piper_voices.remove(voice)
     except KeyError:
