@@ -714,4 +714,6 @@ sentence already made is never sent or billed again.
 - en-AU, en-IN and similar locales, and Cantonese, aren't offered. Supporting them would need new accent words on
   the page and the phone.
 - Prosody follows sentence boundaries, as with Kokoro (D-002).
-- Only the offline fake is tested automatically. The real service is the manual case TTS-32.
+- **Known gap: never run against the real Azure service.** Only the offline fake is tested (TTS-23 to TTS-31). The
+  real-key case TTS-32 was deferred by the user (2026-11-29). The request format, the voice-list fields and the PCM
+  output follow Azure's documented REST API, but they haven't been confirmed live.
