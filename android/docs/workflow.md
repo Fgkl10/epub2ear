@@ -111,7 +111,7 @@ flowchart TD
   C -- "yes (.std.epub): voice shown" --> D["POST /drafts/cleaned"]
   D -- "400 Not a cleaned book" --> E["Clean it now?"] --> F
   D -- ok --> J
-  C -- no --> F["POST /drafts (voice, speed, auto, ocr)<br/>voice shown only with 'Convert right after cleaning';<br/>else the remembered voice is sent"]
+  C -- no --> F["POST /drafts (voice, speed, auto, ocr)<br/>voice shown only with 'Convert right after cleaning',<br/>else the remembered voice is sent"]
   F --> G["PC cleans it: under Cleaning"]
   G -- "auto" --> J
   G --> R["Ready to convert (n): status 'cleaned'"]
