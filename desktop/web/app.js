@@ -215,10 +215,13 @@ $('#addrform').onsubmit = async (e) => {
 };
 const show = (id) => ['#home', '#review', '#reader'].forEach(s => $(s).style.display = s === id ? 'block' : 'none');
 
-// ---------------- tabs: Clean | Convert | Library | Settings (kept in the URL hash, so a reload stays on the tab)
+// ---------------- tabs: Clean | Convert | Library, and Settings from the button at the top right (kept in the URL
+// hash, so a reload stays on the page)
 function showTab() {
   const tab = ['clean', 'convert', 'library', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'clean';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  $('#settingsbtn').classList.toggle('on', tab === 'settings');
+  $('#settingsbtn').setAttribute('aria-current', tab === 'settings' ? 'page' : 'false');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${tab}`));
 }
 addEventListener('hashchange', showTab);

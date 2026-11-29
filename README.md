@@ -112,7 +112,7 @@ The models download on first use into `models/` inside the project. Set `HF_HOME
 somewhere else.
 
 **Better Chinese voices (optional).** Chinese books work out of the box with Kokoro's 8 built-in Mandarin voices.
-For clearly better ones, open the web page's **Settings** tab, find **Better Chinese voices (Kokoro v1.1-zh)** and click
+For clearly better ones, open the web page's **⚙ Settings** (top right), find **Better Chinese voices (Kokoro v1.1-zh)** and click
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
@@ -125,7 +125,7 @@ $env:AZURE_SPEECH_REGION = "westeurope"
 ebook-server
 ```
 
-Then pick **Azure AI Speech** under **Speech engine** on the page's **Settings** tab (or start with `--tts azure`). The English (US, UK)
+Then pick **Azure AI Speech** under **Speech engine** in the page's **⚙ Settings** (top right) (or start with `--tts azure`). The English (US, UK)
 and Chinese (Mainland, Taiwan) neural voices are offered. Note that with Azure **the book text is sent to
 Microsoft** and billed per character. The free tier covers about 0.5 million characters a month, and after it the cost is about $15 per million
 characters, roughly one book. Sentences already made are cached, so a cancelled conversion that resumes isn't billed twice.
@@ -145,7 +145,9 @@ Open <http://localhost:8000> and follow the tabs:
    the cleaned book. To check the report and the chapter text or to pick chapters first, click **Review**. Progress
    is shown live, and you can cancel and resume later.
 3. **Library**: play a book in the browser with the sentence highlighting, or open it on your phone.
-4. **Settings**: the speech engine, saved voice samples and the optional better Chinese voices.
+
+
+**⚙ Settings** at the top right holds the speech engine, saved voice samples and the optional better Chinese voices.
 
 > **Tip:** to try a voice, convert a single chapter first.
 

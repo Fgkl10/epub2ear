@@ -12,6 +12,10 @@ h2 { font-size: 16px; margin: 28px 0 10px; }
 .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
 input, select, button { font: inherit; color: inherit; background: var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
 button { cursor:pointer; }
+/* long voice names (D-046) must not push a phone-width page sideways */
+select { max-width: 100%; text-overflow: ellipsis; }
+.row > label { max-width: 100%; display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.row > label select { min-width: 0; flex: 1 1 auto; }
 select:disabled, input:disabled, button:disabled { opacity: .4; cursor: not-allowed; }
 .formmsg { margin-top: 6px; }
 .formmsg:empty { display: none; }
@@ -64,5 +68,9 @@ details summary { cursor:pointer; font-weight:600; }
   font-size:12px; line-height:18px; text-align:center; }
 .badge[hidden], #autovoice[hidden] { display:none; }
 .settings > * + * { margin-top: 10px; }
+.topbar { justify-content: space-between; margin-bottom: 6px; }
+.topbtn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg); background: var(--card);
+  text-decoration: none; font-size: 13px; white-space: nowrap; }
+.topbtn.on { outline: 2px solid var(--accent); }
 .tab { display: none; }
 .tab.on { display: block; }
