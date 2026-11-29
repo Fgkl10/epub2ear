@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 
-from .backend import Backend, Voice
+from .backend import Backend, EngineInfo, Voice
 
 KEY_ENV = "AZURE_SPEECH_KEY"
 REGION_ENV = "AZURE_SPEECH_REGION"
@@ -213,3 +213,7 @@ def _retry_after(value: str | None, attempt: int) -> float:
         return min(max(float(value), 0.0), 60.0)
     except (TypeError, ValueError):
         return float(2 ** attempt)
+
+
+ENGINE = EngineInfo("azure", "Azure AI Speech", AzureBackend, order=10, unavailable=unavailable,
+                    note_key="engine.azure.note")

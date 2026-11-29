@@ -303,30 +303,58 @@ sequenceDiagram
 | a client downloading a chapter | nothing (read-only) | the client resumes with HTTP Range |
 | downloading Kokoro v1.1-zh | a `*.incomplete` file in its cache folder | not installed: Install again downloads it again (D-044) |
 
-## 5. Optional Kokoro v1.1-zh: better Chinese voices (D-044)
+## 5. An engine's assets in Settings (D-052)
+
+Every engine's models and voices go through the same calls. The page knows no engine: it draws one box per
+asset group from `/engines/{id}/assets`, for the engine in use.
 
 ```mermaid
 sequenceDiagram
     actor U as User (PC's page)
-    participant UI as app.js: "Better Chinese voices" box
-    participant API as /api/v1/models/zh
-    participant M as tts/models.py ZhModel
+    participant UI as app.js engineAssets()
+    participant API as /api/v1/engines/{id}/assets
+    participant S as service.py
+    participant E as the engine's Backend
+
+    UI->>API: GET
+    API->>S: engine_assets(id): the backend in use, else create(id)
+    S->>E: asset_groups()
+    E-->>UI: groups: kind download or toggle, i18n keys, rows
+    U->>UI: Download, or tick a toggle row
+    UI->>API: POST /{asset}
+    S->>E: install_asset(): a download runs in a background thread<br/>AssetRefused 400, AssetBusy 409, AssetNotFound 404
+    loop every 1.5 s while a row is installing
+        UI->>API: GET → installing, done_bytes
+    end
+    UI->>UI: the installed or ticked set changed → loadInfo(): the voice lists follow
+    U->>UI: Delete (confirm when the group asks), or untick
+    UI->>API: DELETE /{asset}
+    S->>S: a queued or running job reads with one of the asset's voices → 409
+    S->>E: delete_asset(): deletes the files and unloads what it had loaded
+```
+
+### 5a. Optional Kokoro v1.1-zh: better Chinese voices (D-044)
+
+Kokoro's `models` group, asset `kokoro-v1.1-zh`:
+
+```mermaid
+sequenceDiagram
+    actor U as User (PC's page)
+    participant API as /engines/kokoro/assets
+    participant M as kokoro.zh_model (ZhModel)
     participant T as KokoroBackend (shared, D-031)
 
-    UI->>API: GET → {installed: false}
-    U->>UI: Install
-    UI->>API: POST
+    U->>API: POST /kokoro-v1.1-zh
     API->>M: install(): background thread, hf_hub_download(config.json, kokoro-v1_1-zh.pth)<br/>into models/huggingface/
     loop every 1.5 s while installing
-        UI->>API: GET → installing (done_bytes stays 0 with xet: "Downloading about 327 MB…")
+        U->>API: GET → installing (done_bytes stays 0 with xet: "Downloading…")
     end
     M-->>API: installed
-    UI->>API: GET /info → languages.zh = zf_001 … zm_100, default zf_001
+    U->>API: GET /info → languages.zh = zf_001 … zm_100, default zf_001
     Note over T: first sentence of a v1.1-zh voice loads its KModel<br/>next to v1.0's, English stays on v1.0
-    U->>UI: Remove (confirm)
-    UI->>API: DELETE (409 while a queued/running job uses one of its voices)
-    API->>T: unload(v1.1-zh repo)
+    U->>API: DELETE /kokoro-v1.1-zh (409 while a queued/running job uses one of its voices)
     API->>M: delete the model folder → Chinese is v1.0's 8 voices again
+    API->>T: unload(v1.1-zh repo)
 ```
 
 ## 6. Picking the speech engine (D-045)
@@ -351,7 +379,7 @@ sequenceDiagram
         S->>B: create(name), voices(): Azure fetches its voice list, a rejected key → 400
         S->>B: the old backend's unload()
         S->>B: save_setting(settings.json)
-        UI->>UI: loadInfo(): voices, labels and the zh box follow the new engine
+        UI->>UI: loadInfo() and engineAssets(): voices, labels, the note and the asset boxes follow the new engine
     end
 ```
 
@@ -377,15 +405,15 @@ The voice list comes from `GET /cognitiveservices/voices/list` once and is kept 
 ```mermaid
 sequenceDiagram
     actor U as User (PC's page)
-    participant UI as app.js: "Piper voices" box
-    participant API as /api/v1/models/piper
-    participant V as tts/piper_voices.py PiperVoices
+    participant UI as app.js: "Piper voices" box (section 5)
+    participant API as /api/v1/engines/piper/assets
+    participant V as piper.voices (PiperVoices)
     participant P as PiperBackend
 
     Note over UI: Piper can be picked once the piper package is installed<br/>(pip install -r requirements-piper.txt, restart)
     U->>UI: pick Piper under Speech engine (section 6)
-    UI->>API: GET → {engine_installed, voices: catalog + own}
-    Note over UI: the box shows only while Piper is the engine<br/>with no voice: "No Piper voice yet", converting is refused (400)
+    UI->>API: GET → one download group: catalog + own voices (no groups without the package)
+    Note over UI: with no voice: "No Piper voice yet", converting is refused (400)
     U->>UI: Download (a voice)
     UI->>API: POST /{voice} (409 while another voice downloads)
     API->>V: install(): background thread, hf_hub_download(.onnx, .onnx.json)<br/>into models/huggingface/
@@ -396,8 +424,8 @@ sequenceDiagram
     Note over P: first sentence of a voice: PiperVoice.load(model, CPU)<br/>pinyin voices first fetch g2pW into models/piper/g2pW/
     U->>UI: Delete (confirm)
     UI->>API: DELETE /{voice} (409 while a job uses it, 400 for an own voice)
-    API->>P: unload(voice)
     API->>V: delete its two files
+    API->>P: unload(voice)
 ```
 
 One Piper sentence: `length_scale = voice's length_scale / speed`, no peak normalization, chunks joined, Chinese

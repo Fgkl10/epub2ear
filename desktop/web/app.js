@@ -142,8 +142,7 @@ PICKERS.forEach(s => $(s).addEventListener('change', () => {
 }));
 
 // The TTS backend (D-045): which speech engine converts. Fixed by --tts / EBOOK_AUDIO_TTS, the dropdown is
-// disabled and says so. A switch reloads the voice lists; Kokoro's v1.1-zh box shows only with Kokoro. Piper
-// without a downloaded voice is "not set up" until one is downloaded below (D-050).
+// disabled and says so. A switch reloads the voice lists and the engine's asset boxes (D-052).
 async function ttsBackend(choice) {
   const r = choice
     ? await fetch(`${API}/settings/tts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -160,108 +159,73 @@ async function ttsBackend(choice) {
   pick.disabled = !!s.fixed_by;
   $('#ttsstate').classList.toggle('err', !ok);
   $('#ttsstate').textContent = !ok ? await errText(r) : s.fixed_by ? t('tts.fixed', { by: s.fixed_by }) : '';
-  // The Azure note (privacy, cost, the two variables) shows while it is picked and while it isn't set up yet.
-  $('#ttscloud').hidden = !s.backends.some(b => b.id === 'azure' && (b.id === s.backend || b.available === false));
-  $('#zhbox').hidden = s.backend !== 'kokoro';
-  kokoroVoices();  // its box shows only with Kokoro (D-051)
-  piperVoices();  // its box shows only with Piper (D-050)
+  // An engine's note (Azure: privacy, cost, the two variables) shows while it is picked and while it isn't set up.
+  const notes = s.backends.filter(b => b.note_key && (b.id === s.backend || b.available === false));
+  $('#ttsnote').hidden = !notes.length;
+  $('#ttsnote').textContent = notes.map(b => t(b.note_key)).join(' ');
+  engineAssets();
   if (choice && ok) loadInfo();
 }
 $('#ttsbackend').onchange = () => ttsBackend($('#ttsbackend').value);
 
-// The optional Kokoro v1.1-zh model (D-044): install or remove it; while it downloads, the line shows how far it is.
-let zhTimer = null;
-async function zhModel(method = 'GET') {
-  const r = await fetch(`${API}/models/zh`, { method });
-  if (!r.ok) { $('#zhstate').textContent = await errText(r); $('#zhstate').classList.add('err'); return; }
-  const m = await r.json();
-  $('#zhstate').classList.toggle('err', !!m.error);
-  // Hugging Face's xet transfer writes the file only at the end, so a count is shown only when there is one.
-  const mb = { done: Math.round(m.done_bytes / 1e6), total: Math.round(m.total_bytes / 1e6) };
-  $('#zhstate').textContent = m.error || (m.installing
-    ? (m.done_bytes ? t('zh.downloading', mb) : t('zh.downloading_start', mb))
-    : m.installed ? t('zh.installed') : t('zh.not_installed'));
-  $('#zhinstall').hidden = m.installed || m.installing;
-  $('#zhremove').hidden = !m.installed;
-  clearTimeout(zhTimer);
-  if (m.installing) zhTimer = setTimeout(() => zhModel(), 1500);
-  else if (zhModel.last !== undefined && m.installed !== zhModel.last) {  // the Chinese voice list changed
-    loadInfo(); kokoroVoices();
-  }
-  zhModel.last = m.installed;
-}
-$('#zhinstall').onclick = () => zhModel('POST');
-$('#zhremove').onclick = () => { if (confirm(t('zh.confirm_remove'))) zhModel('DELETE'); };
-
-// Which Kokoro voices the lists offer (D-051): a tick per voice, and ▶ to hear one before ticking it. Shown only
-// while Kokoro is the engine. Chinese ones only without v1.1-zh, whose voices are then all offered.
-async function kokoroVoices(voice = '', shown = true) {
-  if (ttsBackend.current !== 'kokoro') { $('#kokorobox').hidden = true; return; }
-  const r = voice
-    ? await fetch(`${API}/settings/kokoro-voices/${encodeURIComponent(voice)}`, { method: 'PUT',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shown }) })
-    : await fetch(`${API}/settings/kokoro-voices`);
+// What the engine in use lets the user manage (D-052): one box per asset group from /engines/{id}/assets, the same
+// code for every engine. A "download" group has Download / Delete and progress per row; a "toggle" group a tick per
+// row, with ▶ to hear the voice first. Texts are i18n keys the engine names. While a download runs the boxes
+// refresh; when what is installed or ticked changes, the voice lists follow.
+let assetsTimer = null;
+async function engineAssets(method = 'GET', id = '') {
+  const engine = ttsBackend.current;
+  if (!engine) return;
+  const base = `${API}/engines/${encodeURIComponent(engine)}/assets`;
+  const r = await fetch(id ? `${base}/${encodeURIComponent(id)}` : base, { method });
   const err = r.ok ? '' : await errText(r);
-  const s = r.ok ? await r.json() : await getJSON('/settings/kokoro-voices');
-  $('#kokorobox').hidden = false;
-  $('#kokorostate').classList.toggle('err', !!err);
-  $('#kokorostate').textContent = err || (s.v11_zh ? t('kokoro.v11_zh') : '');
-  const row = (v) => `<div class="row"><label class="pvname"><input type="checkbox" data-voice="${esc(v.id)}"${
-    v.shown ? ' checked' : ''}> ${esc(voiceLabel(v))}</label><button type="button" class="hear" data-voice="${
-    esc(v.id)}" title="${esc(t('form.hear'))}">▶</button></div>`;
-  const name = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
-  $('#kokorovoices').innerHTML = ['en', 'zh'].map(lang => {
-    const vs = s.voices.filter(v => v.language === lang);
-    return vs.length ? `<h3>${esc(name[lang])}</h3>${vs.map(row).join('')}` : '';
-  }).join('');
-  $('#kokorovoices').querySelectorAll('input[data-voice]').forEach(c => c.onchange = () => kokoroVoices(c.dataset.voice, c.checked));
-  $('#kokorovoices').querySelectorAll('.hear').forEach(b => b.onclick = () => hear(b));
-  if (voice && r.ok) loadInfo();  // the voice lists follow
-}
-
-// Piper's voices (D-050): the catalog to download or delete, and the user's own voice files. Like the Kokoro
-// v1.1-zh box, it shows only while Piper is the engine; Piper can be picked with no voice yet, to download one.
-let piperTimer = null;
-async function piperVoices(method = 'GET', voice = '') {
-  const r = await fetch(voice ? `${API}/models/piper/${encodeURIComponent(voice)}` : `${API}/models/piper`, { method });
-  const err = r.ok ? '' : await errText(r);
-  const s = r.ok ? await r.json() : await getJSON('/models/piper');
-  $('#piperbox').hidden = !s.engine_installed || ttsBackend.current !== 'piper';
-  if ($('#piperbox').hidden) return;
-  const busy = s.voices.some(v => v.installing);
-  const state = $('#piperstate');
-  state.classList.toggle('err', !!err);
-  state.textContent = err || (s.voices.some(v => v.installed) ? '' : t('piper.none'));
+  const s = r.ok ? await r.json() : await (await fetch(base)).json();
+  if (engine !== ttsBackend.current) return;  // another engine was picked meanwhile
+  const busy = s.groups.some(g => g.assets.some(a => a.installing));
   const mb = (n) => Math.round(n / 1e6);
-  const row = (v) => {
-    const label = v.own ? t('piper.own', { id: v.id }) : voiceLabel({ ...v, traits: [] });
-    const facts = v.own ? [t('piper.size', { mb: mb(v.size_bytes) })]
-      : [v.quality, t('piper.size', { mb: mb(v.size_bytes) }), t('piper.license', { license: v.license })];
-    const card = v.card_url ? ` · <a href="${esc(v.card_url)}" target="_blank" rel="noopener">${esc(t('piper.card'))}</a>` : '';
-    const act = v.installing
-      ? `<span class="muted">${esc(v.done_bytes ? t('piper.downloading', { done: mb(v.done_bytes), total: mb(v.size_bytes) })
-        : t('piper.downloading_start'))}</span>`
-      : v.own ? ''
-      : v.installed ? `<button type="button" data-del="${esc(v.id)}">${esc(t('piper.delete'))}</button>`
-      : `<button type="button" data-get="${esc(v.id)}"${busy ? ' disabled' : ''}>${esc(t('piper.download'))}</button>`;
-    const err = v.error ? `<div class="err">${esc(v.error)}</div>` : '';
-    return `<div class="row"><span class="pvname">${esc(label)}<br><span class="muted">${esc(facts.join(' · '))}${card}</span>${err}</span>${act}</div>`;
+  const label = (a) => a.voice ? voiceLabel(a.voice) : t(a.label_key, a.label_params);
+  const downloadRow = (a) => {
+    const facts = a.facts.map(f => esc(f.key ? t(f.key, f.params) : f.text)).filter(Boolean);
+    if (a.link) facts.push(`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(t(a.link_key))}</a>`);
+    // Hugging Face's xet transfer writes the file only at the end, so a count is shown only when there is one.
+    const act = a.installing
+      ? `<span class="muted">${esc(a.done_bytes ? t('assets.downloading', { done: mb(a.done_bytes), total: mb(a.total_bytes) })
+        : t('assets.downloading_start'))}</span>`
+      : a.installed ? (a.deletable ? `<button type="button" data-del="${esc(a.id)}">${esc(t('assets.delete'))}</button>` : '')
+      : `<button type="button" data-get="${esc(a.id)}"${busy ? ' disabled' : ''}>${esc(t('assets.download'))}</button>`;
+    const sub = facts.length ? `<br><span class="muted">${facts.join(' · ')}</span>` : '';
+    const e = a.error ? `<div class="err">${esc(a.error)}</div>` : '';
+    return `<div class="row"><span class="pvname">${esc(label(a))}${sub}${e}</span>${act}</div>`;
   };
-  const name = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
-  $('#pipervoices').innerHTML = ['en', 'zh'].map(lang => {
-    const vs = s.voices.filter(v => v.language === lang);
-    return vs.length ? `<h3>${esc(name[lang])}</h3>${vs.map(row).join('')}` : '';
+  const toggleRow = (a) => `<div class="row"><label class="pvname"><input type="checkbox" data-tick="${esc(a.id)}"${
+    a.installed ? ' checked' : ''}> ${esc(label(a))}</label>${a.hearable ? `<button type="button" class="hear" data-voice="${
+    esc(a.id)}" title="${esc(t('form.hear'))}">▶</button>` : ''}</div>`;
+  const langName = { en: t('voice_lang.en'), zh: t('voice_lang.zh') };
+  const rows = (g) => [...new Set(g.assets.map(a => a.language))].map(lang => {
+    const of = g.assets.filter(a => a.language === lang).map(g.kind === 'toggle' ? toggleRow : downloadRow).join('');
+    return (lang ? `<h3>${esc(langName[lang] || lang)}</h3>` : '') + of;
   }).join('');
-  $('#pipervoices').querySelectorAll('[data-get]').forEach(b => b.onclick = () => piperVoices('POST', b.dataset.get));
-  $('#pipervoices').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (confirm(t('piper.confirm_delete', { id: b.dataset.del }))) piperVoices('DELETE', b.dataset.del);
+  // A refusal shows in the box of the row it was about.
+  const errIn = err && (s.groups.find(g => g.assets.some(a => a.id === id)) || s.groups[0])?.id;
+  if (err && !errIn) alert(err);
+  const box = $('#assets');
+  box.innerHTML = s.groups.map(g => `<h2>${esc(t(g.title_key))}</h2><div class="card settings">
+    <div class="muted">${esc(t(g.about_key))}</div>
+    ${g.id === errIn ? `<div class="err">${esc(err)}</div>`
+      : g.status_key ? `<div class="muted">${esc(t(g.status_key, g.status_params))}</div>` : ''}
+    <div class="assetrows">${rows(g)}</div></div>`).join('');
+  box.querySelectorAll('[data-get]').forEach(b => b.onclick = () => engineAssets('POST', b.dataset.get));
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const g = s.groups.find(x => x.assets.some(a => a.id === b.dataset.del));
+    if (!g.confirm_delete_key || confirm(t(g.confirm_delete_key, { id: b.dataset.del }))) engineAssets('DELETE', b.dataset.del);
   });
-  clearTimeout(piperTimer);
-  if (busy) piperTimer = setTimeout(() => piperVoices(), 1500);
-  // The installed set changed: the voice lists follow (the box only shows while Piper is the engine).
-  const have = s.voices.filter(v => v.installed).map(v => v.id).join(',');
-  if (piperVoices.last !== undefined && have !== piperVoices.last) loadInfo();
-  piperVoices.last = have;
+  box.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => engineAssets(c.checked ? 'POST' : 'DELETE', c.dataset.tick));
+  box.querySelectorAll('.hear').forEach(b => b.onclick = () => hear(b));
+  clearTimeout(assetsTimer);
+  if (busy) assetsTimer = setTimeout(() => engineAssets(), 1500);
+  const have = s.groups.flatMap(g => g.assets.filter(a => a.installed).map(a => a.id)).join(',');
+  if (engineAssets.last?.engine === engine && engineAssets.last.have !== have) loadInfo();
+  engineAssets.last = { engine, have };
 }
 
 // ---------------- the phone's address: the QR code can show any of the PC's addresses, or one typed by hand
@@ -762,5 +726,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); zhModel(); refresh(); setInterval(refresh, 2000);
+  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });

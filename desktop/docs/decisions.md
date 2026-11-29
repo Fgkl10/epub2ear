@@ -77,6 +77,7 @@ keyword, then read only that entry.
 | D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
 | D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
+| D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
 
 ---
 
@@ -871,3 +872,60 @@ The user chose "pick which voices show" over Download/Delete buttons.
 - The phone app is unchanged. It gets the offered voices from `/info`.
 - The ticks only limit what the server offers. The CLI (`ebook-convert --voice`) still reads with any Kokoro voice
   id, because Kokoro tells a voice's language from its id.
+
+## D-052 Engines own their code: discovered, with generic Settings assets
+**Context:** Each engine had code outside its module:
+- `service.py` imported `kokoro`, `piper`, `piper_voices` and `models`, and checked engine ids (the Piper
+  "no voices" message, Kokoro's sample file names).
+- `api.py` had a route group per engine: `/models/zh`, `/models/piper`, `/settings/kokoro-voices`.
+- `app.js` drew `#zhbox`, `#kokorobox` and `#piperbox` and named Azure for its note.
+- `backend.py` listed every engine in `BACKENDS`, `NAMES` and `UNAVAILABLE`.
+
+Adding the next engine (IndexTTS) would have meant changing service, API and web. The user asked that a new engine be
+one engine file (2026-11-30), and decided the four design choices below.
+**Decision:**
+- **Discovery.** Each `desktop/tts/<engine>.py` sets a module-level `ENGINE = EngineInfo(id, name, factory, order,
+  unavailable, note_key)`. `backend.engines()` imports the package's modules once and keeps every `ENGINE`, sorted
+  by `order` (Kokoro 0, Azure 10, Piper 20). `BACKENDS`, `NAMES` and `UNAVAILABLE` are gone.
+- **Optional asset interface on `Backend`.**
+  - `asset_groups()` returns a list of `AssetGroup(id, kind, title_key, about_key, status_key, confirm_delete_key,
+    assets)`. `kind` is `download` (button + progress) or `toggle` (a tick, with ▶).
+  - Each `Asset` carries its state (`installed`, `installing`, `done_bytes`/`total_bytes`, `error`), a voice or a
+    label key, facts, a link, `deletable`, `hearable`, and the `voices` it provides.
+  - `install_asset(id)` and `delete_asset(id)` raise `AssetNotFound`/`AssetRefused`/`AssetBusy`, which the service
+    maps to 404/400/409.
+  - Defaults: no assets.
+  - The state lives in the engine's module (`kokoro.zh_model`, `piper.voices`). The server can then manage an engine
+    that isn't the one in use, through a fresh instance.
+- `Backend.no_voices_message()` and `Backend.sample_name()` replace the engine checks in `service.py`. Kokoro keeps
+  its pre-D-045 sample names.
+- **Kokoro** has two groups: `models` (download: `kokoro-v1.1-zh`, D-044) and `voices` (toggle: the v1.0 ticks,
+  D-051). **Piper** has one: `voices` (download: catalog + own voices, D-050), none without the package. **Azure**
+  has none. Its note under the dropdown comes from `note_key`.
+- **Labels are i18n keys.** Strings stay in `desktop/web/i18n/*.json`, as `engine.<id>.*`; generic buttons and
+  progress are `assets.*`. I18N-02 also checks the keys named in `desktop/tts/`.
+- **API.** `GET /engines/{engine}/assets`, plus `POST` / `DELETE /engines/{engine}/assets/{asset}`. The service
+  checks running and queued jobs against the asset's `voices` before a delete, once for every engine.
+  `/settings/tts` rows gain `note_key`.
+- **Old routes removed** (`/models/zh`, `/models/piper[/{voice}]`, `/settings/kokoro-voices[/{voice}]`). The user
+  asked to keep them for the Android app, but the app never called them: it uses `/info` and
+  `/voices/{id}/sample` only. The user chose removal once that was shown.
+- **Page.** One `#assets` container. `engineAssets()` draws the engine-in-use's groups the same way for every engine.
+  It polls while a row installs, and reloads the voice lists when the installed or ticked set changes. `#ttsnote`
+  shows the `note_key` of the picked or not-set-up engine.
+**Why:**
+- A new engine is now one file plus its strings. ENG-04 proves it with an engine that exists only in a test.
+- Auto-discovery over a one-line registry: the user wanted no shared file to touch. Engine modules already import
+  nothing heavy at load (LAY-03), so importing them all to find `ENGINE` is cheap.
+- i18n keys over strings in Python: CLAUDE.md keeps translations in the i18n files.
+- A `kind` per group covers Kokoro's ticks without a Kokoro-only route.
+**Consequences:**
+- Settings looks almost the same, with a few changes:
+  - The v1.1-zh box's Install/Remove buttons are now Download/Delete on a row, with its size.
+  - The download line no longer says "about 327 MB": the size is on the row.
+- While v1.1-zh is installed, the Chinese v1.0 voices aren't listed, so the page can't untick them. The API still
+  can. For an asset the engine doesn't list, the server checks running jobs against the asset id itself (TTS-46).
+- A third-party script that called the removed routes breaks. None is known, and API v1's "never break" rule
+  (D-032) is bent here on purpose for routes only this page used.
+- ENG-06 fails if `server/*.py`, `app.js` or `index.html` quote an engine id, or if the server imports an engine
+  module.
