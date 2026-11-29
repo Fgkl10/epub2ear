@@ -729,9 +729,11 @@ only matters for converting. The speech engine and Chinese-voice boxes crowded t
 - **1 · Clean**: file, OCR, "Convert right after cleaning". Language / Voice / ▶ / Speed show only while that box is
   ticked. When hidden, the remembered voice is still sent, because the API checks it. The list ("Cleaning") holds only
   `cleaning` and `error` drafts.
-- **2 · Convert**, top to bottom: one shared **Voice for converting** picker; **Ready to convert** (drafts in
+- **2 · Convert**, top to bottom: one card, **Voice for converting · upload a cleaned book**, holding the shared voice
+  picker together with the `.std.epub` upload, as before D-049 (the user asked to join them again on 2026-11-29; at
+  first the upload sat apart at the bottom); **Ready to convert** (drafts in
   `review`) with **Convert** / Review / Discard; **Converting & converted** (`queued`, `converting`, `done`, with the
-  voice used); conversion progress; the `.std.epub` upload, which uses the shared picker. The tab shows a count badge
+  voice used); conversion progress. The tab shows a count badge
   of the books ready to convert.
 - **Convert** approves with the shared picker's voice and speed and the default chapters: not yet converted, and after
   an interrupted run only the chapters it was doing. `defaultChapters()` is shared with the review page's ticks. When
