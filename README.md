@@ -117,6 +117,9 @@ For clearly better ones, open the web page's **⚙ Settings** (top right), find 
 **Install** (~330 MB download; it also uses more GPU memory). The Chinese voice list then shows its 100 voices.
 **Remove** takes it away again.
 
+**More Kokoro voices.** Kokoro has 28 English voices; the voice lists offer 14 of them at first. Under **⚙ Settings**
+▸ **Kokoro voices**, tick the ones you want offered; ▶ plays a voice before you tick it.
+
 **Piper (optional, local, CPU).** [Piper](https://github.com/OHF-Voice/piper1-gpl) is a second local engine. It
 needs no GPU and reads a chapter in well under real time on the CPU. Install it into the same venv and restart the
 server:

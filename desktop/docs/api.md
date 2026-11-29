@@ -35,13 +35,15 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `GET /models/zh` | The optional Kokoro v1.1-zh model (D-044): `{id, installed, installing, done_bytes, total_bytes, error}`. While it is installed, the `zh` voices in `/info` are its 100 voices |
 | `POST /models/zh` | Start downloading it (~327 MB, in the background) → the status; nothing happens when it is installed or installing |
 | `DELETE /models/zh` | Remove it → the status. 409 while it is downloading or while a queued or running conversion uses one of its voices |
+| `GET /settings/kokoro-voices` | Which Kokoro voices the lists offer (D-051): `{v11_zh, voices: [{id, gender, accent, name, number, traits, language, shown}]}`, every v1.0 voice; the Chinese ones only while `v11_zh` is false (with v1.1-zh, all of its voices are offered) |
+| `PUT /settings/kokoro-voices/{voice}` | JSON `{shown}` → the same as GET; saved in `settings.json`. Unticking deletes the voice's cached `.pt` (fetched again on its next use). 404 for an unknown voice, 400 for a language's last offered voice, 409 while a queued or running conversion uses it |
 | `GET /models/piper` | Piper's voices (D-050): `{engine_installed, voices: [{id, name, language, accent, gender, quality, size_bytes, license, card_url, own, installed, installing, done_bytes, error}]}`. The catalog comes first, then the own voices from `models/piper/` (`own: true`, `gender`, `quality`, `license` and `card_url` null) |
 | `POST /models/piper/{voice}` | Start downloading a catalog voice (60–120 MB, in the background) → the same as GET. Nothing happens when it is downloaded. 400 without the `piper-tts` package, 404 for an unknown voice, 409 while another voice downloads |
 | `DELETE /models/piper/{voice}` | Delete a downloaded catalog voice → the same as GET. 400 for an own voice (delete the file yourself), 404 for an unknown voice, 409 while it downloads or while a queued or running conversion uses it |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
-| `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered now |
+| `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered (Kokoro: a voice not ticked in Settings still plays, D-051) now |
 | `POST /drafts` | Upload and clean. Multipart `file`, `voice`, `speed` (0.5–2.0), `auto`, `ocr` (`auto`/`always`/`never`, PDF only) → `{draft_id}`. Waits for review, or converts at once with `auto=true` (replaces the old `/api/clean` and `/api/convert`) |
 | `POST /drafts/cleaned` | Multipart `file` (a cleaned `.std.epub`), `voice`, `speed` → `{draft_id, job_id}`. No cleaning; converted at once. 400 for anything without the `ebook-audio:normalized` marker |
 | `GET /drafts` | All drafts (`Draft`: status, message, OCR progress, chapters, checks, job and book ids, `converted`) |
@@ -66,9 +68,10 @@ names reject `/`, `\`, and a leading `.` (path-traversal guard).
 ## What the Android app calls
 
 The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` routes, the three `/models/zh`
-routes, the three `/models/piper` routes, the two `/settings/tts` routes and the two `/voices/samples` routes (those
-are the web page's typed-address QR code, the Sigil round-trip, installing Kokoro v1.1-zh, downloading Piper voices,
-picking the speech engine and the PC's saved samples, which stay on the PC's page).
+routes, the three `/models/piper` routes, the two `/settings/tts` routes, the two `/settings/kokoro-voices` routes and
+the two `/voices/samples` routes (those are the web page's typed-address QR code, the Sigil round-trip, installing
+Kokoro v1.1-zh, downloading Piper voices, picking the speech engine, picking Kokoro's voices and the PC's saved
+samples, which stay on the PC's page).
 
 | Call | Used for |
 |---|---|

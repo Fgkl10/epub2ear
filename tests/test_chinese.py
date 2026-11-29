@@ -147,7 +147,7 @@ def test_zh07_voices_by_language(monkeypatch):
     assert k.voice_for("zm_yunxi", "zh") == "zm_yunxi"
     assert k.voice_ids("zh") == kokoro.V10_VOICES["zh"]
     monkeypatch.setattr(kokoro, "zh_installed", lambda: True)  # Kokoro v1.1-zh installed (D-044)
-    assert k.voice_ids("zh") == models.ZH_VOICES and k.voice_ids("en") == kokoro.V10_VOICES["en"]
+    assert k.voice_ids("zh") == models.ZH_VOICES and k.voice_ids("en") == kokoro.SHOWN_BY_DEFAULT["en"]
     assert k.default_voice("zh") == "zf_001" and k.voice_for("af_heart", "zh") == "zf_001"
     assert models.repo_of("zf_001") == models.ZH_REPO and models.repo_of("zf_xiaoxiao") == models.V10_REPO
 

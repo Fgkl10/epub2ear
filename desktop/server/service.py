@@ -29,6 +29,7 @@ from ..tts.backend import BACKENDS, Backend, chosen, create, save_setting
 from ..tts.backend import NAMES as BACKEND_NAMES
 from ..tts.backend import unavailable as backend_unavailable
 from ..tts.models import ZH_REPO, ZH_VOICES, ZhModel
+from ..tts import kokoro as kokoro_tts
 from ..tts import piper as piper_tts
 from ..tts import piper_voices as piper_catalog
 
@@ -710,7 +711,11 @@ _sample_lock = threading.Lock()
 def voice_sample(voice: str) -> Path:
     """About 5 s of the voice reading one fixed sentence; made once, then kept in cache/voice-samples/."""
     backend = tts()
-    if voice not in _voice_ids(backend):
+    try:
+        known = backend.all_voice_ids()  # Kokoro: also a voice not ticked in Settings, to hear it first (D-051)
+    except RuntimeError as e:
+        raise Unavailable(str(e)) from None
+    if voice not in known:
         raise NotFound("No such voice")
     text = SAMPLE_TEXTS[backend.voice_language(voice) or "en"]
     digest = hashlib.sha1(text.encode()).hexdigest()[:8]
@@ -760,6 +765,39 @@ def remove_zh_model() -> None:
         raise Conflict(str(e)) from None
     if jobs.tts is not None and jobs.tts.id == "kokoro":
         jobs.tts.unload(ZH_REPO)
+
+
+# ---------------------------------------------------------------- which Kokoro voices are offered (D-051)
+
+def kokoro_voices() -> dict:
+    """Every v1.0 voice with whether the lists offer it. Chinese ones only while v1.1-zh isn't installed: with it,
+    Chinese books use all of v1.1-zh's voices instead."""
+    v11 = kokoro_tts.zh_installed()
+    shown = kokoro_tts.shown_v10()
+    return {"v11_zh": v11, "voices": [
+        {**kokoro_tts._voice(v).public(), "language": lang, "shown": v in shown}
+        for lang, ids in kokoro_tts.V10_VOICES.items() if not (lang == "zh" and v11) for v in ids]}
+
+
+def set_kokoro_voice(voice: str, shown: bool) -> dict:
+    """Offer a v1.0 voice in the lists, or stop offering it (its cached file is deleted). Refused for a language's
+    last offered voice, and while a queued or running conversion reads with it."""
+    lang = next((code for code, ids in kokoro_tts.V10_VOICES.items() if voice in ids), None)
+    if lang is None:
+        raise NotFound("No such Kokoro voice")
+    now = kokoro_tts.shown_v10()
+    if shown:
+        now.add(voice)
+    elif voice in now:
+        if not any(v in now for v in kokoro_tts.V10_VOICES[lang] if v != voice):
+            raise Invalid("Keep at least one voice for each language")
+        with jobs.lock:
+            if any(j["status"] in ("queued", "running") and j["voice"] == voice for j in jobs.jobs.values()):
+                raise Conflict("A conversion is using this voice: wait for it or cancel it first")
+        now.discard(voice)
+        kokoro_tts.forget_voice_file(voice)
+    kokoro_tts.save_shown_v10(now)
+    return kokoro_voices()
 
 
 # ---------------------------------------------------------------- Piper's voices (D-050)

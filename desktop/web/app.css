@@ -72,6 +72,7 @@ details summary { cursor:pointer; font-weight:600; }
 .pipervoices h3 { margin: 12px 0 4px; font-size: 14px; }
 .pipervoices .row { gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
 .pipervoices .pvname { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.pipervoices label.pvname { display: flex; gap: 6px; align-items: baseline; }
 .topbar { justify-content: space-between; margin-bottom: 6px; }
 .topbtn { padding: 3px 10px; border-radius: 8px; background: var(--card); font-size: 13px; white-space: nowrap; }
 /* the Settings pop-up: a centred panel; on a phone it fills the screen */
