@@ -10,17 +10,21 @@
 <!-- Text comes from /static/i18n/<lang>.json through data-i18n* attributes (D-040); the English here is the fallback. -->
 <main>
   <section id="home">
+    <!-- top bar: the name on the left; language and Settings at the top right (D-049) -->
+    <div class="row topbar">
+      <h1 data-i18n="app.name">Ebook Audio</h1>
+      <span class="row">
+        <!-- each language in its own script, so it can be found whatever language the page is in -->
+        <select class="langs" id="langs" data-i18n-aria="lang.label" aria-label="Language">
+          <option value="en" lang="en">English</option>
+          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        </select>
+        <a href="#settings" class="topbtn" id="settingsbtn">⚙ <span data-i18n="tab.settings">Settings</span></a>
+      </span>
+    </div>
     <div class="row" style="justify-content:space-between">
       <div>
-        <div class="row" style="justify-content:space-between">
-          <h1 data-i18n="app.name">Ebook Audio</h1>
-          <!-- each language in its own script, so it can be found whatever language the page is in -->
-          <select class="langs" id="langs" data-i18n-aria="lang.label" aria-label="Language">
-            <option value="en" lang="en">English</option>
-            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
-            <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
-          </select>
-        </div>
         <div class="muted"><span data-i18n="app.tagline">Convert ebooks to audiobooks with local Kokoro or Azure TTS. Phone app connects to:</span> <b id="url">…</b></div>
         <div class="err" id="unpaired" hidden data-i18n="app.unpaired">This device isn't paired: scan the QR code shown on the PC's page.</div>
         <details class="addrbox">
@@ -41,7 +45,6 @@
       <a href="#clean" data-tab="clean" data-i18n="tab.clean">1 · Clean</a>
       <a href="#convert" data-tab="convert"><span data-i18n="tab.convert">2 · Convert</span> <span class="badge" id="readycount" hidden></span></a>
       <a href="#library" data-tab="library" data-i18n="tab.library">3 · Library</a>
-      <a href="#settings" data-tab="settings" data-i18n="tab.settings">4 · Settings</a>
     </nav>
 
     <div class="tab" id="tab-clean">
