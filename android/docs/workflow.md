@@ -67,7 +67,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  J["Old job download-&lt;id&gt; runs after the update"] --> O["OldDownloads.move: GET /books/{id}"]
+  J["Old job download-{id} runs after the update"] --> O["OldDownloads.move: GET /books/{id}"]
   O -- "answered" --> Q[Queue its chapters, schedule the new job]
   O -- "network failure, or a server error other than 404" --> R[Retry, however often it was tried before] --> O
   O -- "404, not paired, bad data" --> X[Give up, with no message]

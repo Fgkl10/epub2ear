@@ -382,6 +382,8 @@ Consequences:
 - WorkManager's backoff doesn't start over when the count does: each retry of one job waits about 10 s longer than
   the last. Adding a chapter or Retry during the wait starts a new job at once. With the PC off, the list took almost
   7 minutes to fail on the K60E, because that job had already retried.
+- Each retry of the job loads the manifest again before any audio, and that doesn't count as downloading more. On a
+  connection that always drops before it is loaded, the list still fails after 5 tries (not seen in testing).
 - If moving an older app's job gives up, its chapters are lost without a message. They can be queued again. An old
   job keeps its exponential backoff, so a move can come late.
 - Turning the phone loads the PC's chapters again (2.6 MB for a 38-chapter book).
