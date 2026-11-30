@@ -7,7 +7,7 @@ venv:
 | Package | Contents | May import |
 |---|---|---|
 | `desktop/core/` | Book text: parsing, chapter splitting, sentence segmentation, cleaning, language check. No web, GPU or TTS code | nothing else (only `desktop.ocr`, lazily, when `normalize()` reads a PDF) |
-| `desktop/ocr/` | Scanned-PDF OCR: detection, page rendering, docTR, rebuilding chapters from OCR lines, word check | `core` |
+| `desktop/ocr/` | Scanned-PDF OCR: detection, page rendering, docTR (English) or PaddleOCR in its own venv (Chinese, D-054), rebuilding chapters from OCR lines, word check | `core` |
 | `desktop/tts/` | Kokoro speech and the converter that times every sentence and writes the library | `core` |
 | `desktop/server/` | Backend service, JSON API v1, the FastAPI app | `core`, `ocr`, `tts` |
 | `desktop/web/` | The page: `index.html`, `app.js`, `app.css`, translations `i18n/*.json` (static files, no Python) | `/api/v1` over HTTP only |
@@ -81,11 +81,13 @@ flowchart LR
     CACHE[("cache/&lt;book_id&gt;/<br/>*.npy")]
     FFMPEG[["ffmpeg<br/>(external)"]]
 
-    subgraph ocr ["desktop/ocr (optional docTR)"]
+    subgraph ocr ["desktop/ocr (optional docTR / PaddleOCR)"]
         SCAN["scanned.py<br/>rebuild chapters from OCR"]
-        OCRM["engine.py<br/>scan detection, gutter split,<br/>docTR"]
+        SCANZH["scanned_zh.py<br/>Chinese rebuild (D-054)"]
+        OCRM["engine.py<br/>scan detection, gutter split,<br/>docTR, ChineseEngine"]
         WORDS["words.py<br/>English word list<br/>(Kokoro's misaki dictionary)"]
     end
+    PADDLE["paddle_worker.py in .venv-ocr-zh<br/>PaddleOCR PP-OCRv5<br/>(child process, JSON lines)"]
 
     LIB[("library/&lt;book_id&gt;/<br/>book.json, chNNN.m4a, cover")]
     UP[("drafts/&lt;id&gt;/<br/>upload, book.std.epub,<br/>report.json, draft.json")]
@@ -94,6 +96,8 @@ flowchart LR
     MDNS["zeroconf<br/>_epub2ear._tcp"]
 
     NORM -- "PDF read with OCR<br/>(lazy import)" --> SCAN --> OCRM
+    SCAN -- "ocr_lang zh" --> SCANZH
+    OCRM -- "stdin/stdout" --> PADDLE
     NORM --> LANG
     BUILD --> LANG
     SCAN --> WORDS
@@ -125,9 +129,11 @@ flowchart LR
 |---|---|---|
 | `core/parse.py` | Read EPUB / PDF / TXT (`.md` too) into a uniform `Book` of `Chapter`s (D-005). Skips EPUB front matter (D-016), removes footnote paragraphs (D-027) and note-reference markers (D-026), and extracts the cover. | `load_book(path) -> Book`, `clean_body(html)` (shared with `normalize.py`) |
 | `core/segment.py` | Split chapter text into paragraphs of sentences: pysbd for English, a rule of its own for Chinese (after 。！？ with their closing quotes, D-042). Splits sentences over 350 chars (Chinese: 120) at soft breaks. Attaches punctuation-only fragments to the previous sentence. | `split_text(text, lang="en") -> list[list[str]]` |
-| `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr) -> (path, Report)`, `OCR_MODES` |
-| `ocr/engine.py` | Detects scanned PDFs (nearly every page one full-page image), renders pages at 200 dpi, splits two-page scans at the gutter, and runs docTR on each book page. docTR is optional (`requirements-ocr.txt`) and imported only here, so CI and text books never need it; a missing install raises `ValueError` with the install command. Frees the GPU after OCR. | `is_scanned(path)`, `split_spread(img)`, `ocr_pdf(path, progress) -> (pages, cover)`, `make_engine()` (tests replace it) |
-| `ocr/scanned.py` | Pure functions that turn OCR lines (`Line` of `Word`s with boxes) into chapters: page cleanup, paragraphs, word fixes (D-023), chapter cuts and quiz answer placement (D-022). Steps in `workflow.md` section 0b. Returns notes for the report. | `rebuild(pages, lex) -> ScanResult`, `paragraphs(pages, lex, fixes)`, `load_scanned_pdf(path, progress) -> (Book, ScanResult)` |
+| `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033), read with the OCR language the user picked (D-054). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr, ocr_lang) -> (path, Report)`, `OCR_MODES`, `OCR_LANGS` |
+| `ocr/engine.py` | Detects scanned PDFs (nearly every page one full-page image, or a page with no text and an image covering half of it, D-054), renders pages at 200 dpi, splits two-page scans at the gutter, and runs the OCR engine on each book page: docTR for English, `ChineseEngine` for Chinese. docTR is optional (`requirements-ocr.txt`) and imported only here, so CI and text books never need it; a missing install raises `ValueError` with the install command. Frees the GPU after OCR. `ChineseEngine` starts `paddle_worker.py` with `.venv-ocr-zh`'s Python (`EPUB2EAR_OCR_ZH_PYTHON` overrides it) and returns one `Word` per line, lines below confidence 0.5 dropped. | `is_scanned(path)`, `split_spread(img)`, `ocr_pdf(path, progress, lang) -> (pages, cover)`, `make_engine(lang)` (tests replace it), `zh_python()` |
+| `ocr/paddle_worker.py` | A standalone script run by `.venv-ocr-zh`'s Python, never imported by the main venv. Loads PaddleOCR PP-OCRv5 (GPU when available, `enable_mkldnn=False`), then reads JSON lines on stdin: `{"image": "<path>.npy"}` → `{"lines": [{"text", "box" (0..1), "conf"}]}`, `{"quit": true}`. Its first line is `{"ready": true, "device": …}`; anything else it prints goes to stderr. | stdin/stdout JSON lines |
+| `ocr/scanned.py` | Pure functions that turn OCR lines (`Line` of `Word`s with boxes) into chapters: page cleanup, paragraphs, word fixes (D-023), chapter cuts and quiz answer placement (D-022). Steps in `workflow.md` section 0b. Returns notes for the report. | `rebuild(pages, lex) -> ScanResult`, `paragraphs(pages, lex, fixes)`, `load_scanned_pdf(path, progress, lang) -> (Book, ScanResult)` |
+| `ocr/scanned_zh.py` | The Chinese rebuild (D-054): rows merged, running headers and page numbers, notes and note marks, headings confirmed by running headers, the 目录 page or 第N章 labels, paragraphs, pull quotes. Steps in `workflow.md` section 0c. Pure functions, tested with synthetic OCR lines. | `rebuild_zh(pages) -> ScanResult`, `merge_rows`, `strip_margins`, `drop_notes`, `find_headings` |
 | `ocr/words.py` | A yes/no English word check for the OCR fixes: the pronunciation dictionary shipped with Kokoro's G2P (misaki, ~216,000 entries) plus simple inflections ('berries', 'makes'), possessives and hyphenated compounds. Never suggests a replacement. Empty when misaki is not installed (CI), which turns the dictionary fixes off. | `load_lexicon() -> Lexicon`, `Lexicon.knows(word)` |
 | `core/language.py` | Tells a book's language from its text: Chinese when most letters are Chinese characters, English by the share of English function words (D-018, D-042). Refuses anything else. Metadata is only a hint. Called by `normalize` and by `build_book` before TTS loads. Holds `SUPPORTED_LANGUAGES` (moved from the TTS module, so core imports nothing else, D-033). | `check_language(book) -> "en" \| "zh"`, `detect_language(book)`, `english_score`, `chinese_share`, `SUPPORTED_LANGUAGES` |
 | `tts/backend.py` | The TTS backend interface (D-045): what every engine offers, the `Voice` record, and which engine to use (`--tts` > `EPUB2EAR_TTS` > `settings.json` > `kokoro`). Engines are found, not listed (D-052): `engines()` imports each module of the package once and keeps every module-level `ENGINE` (`EngineInfo`). Engine modules import nothing heavy at load (LAY-03). The optional asset interface covers what an engine lets the user download, delete or tick in Settings; the server and page show it generically. Engine-specific texts are i18n keys. | `Backend` (`languages()`, `voices(lang)`, `default_voice(lang)`, `synth(text, voice, speed)`, `sample_rate`, `unload()`, `cache_key()`, `sample_name()`, `no_voices_message()`, `asset_groups()`, `install_asset(id)`, `delete_asset(id)`, `voice_ids()`, `voice_for(voice, lang)`, `voice_language(voice)`), `Voice`, `EngineInfo`, `engines()`, `AssetGroup`, `Asset`, `Fact`, `AssetNotFound`/`AssetRefused`/`AssetBusy`, `unavailable(name)`, `create(name)`, `chosen(root, cli)`, `save_setting()` |
@@ -190,6 +196,8 @@ models/piper/               the user's own Piper voices (<name>.onnx + <name>.on
                             Piper's pinyin Chinese voices download on their first sentence (D-050)
 models/jieba/               jieba's Chinese dictionary cache, made on the first Chinese sentence (D-043)
 models/doctr/               docTR OCR models (DOCTR_CACHE_DIR), downloaded on first use
+models/paddlex/             PaddleOCR PP-OCRv5 models (PADDLE_PDX_CACHE_HOME), downloaded on first Chinese OCR (D-054)
+.venv-ocr-zh/               (in the project folder) the venv for Chinese OCR, from requirements-ocr-zh.txt; gitignored
 settings.json               {"tts": "<backend>", "kokoro_voices": [...]}: the engine picked on the page (D-045) and
                             the Kokoro voices ticked there (D-051); not in git
 cache/voice-samples/<voice>-<sha1(text)[:8]>.m4a  ~5 s sample per voice, made on first ▶ click and kept
@@ -302,3 +310,7 @@ Optional, for the Piper engine only: `piper-tts[zh]` (GPL-3.0, with onnxruntime 
 
 Optional, for scanned PDFs only: `python-doctr` from `requirements-ocr.txt`, which pins torch/torchvision to
 the CUDA build so the TTS keeps the GPU (D-021). It is not in `requirements-ci.txt`; the tests use a fake engine.
+
+Optional, for Chinese scanned PDFs only: `paddleocr` 3.7 and `paddlepaddle-gpu` 3.3 (CUDA 12.6 wheels) from
+`requirements-ocr-zh.txt`, installed into **their own venv** `.venv-ocr-zh`, because their pins clash with the main
+venv (D-054). The main venv only starts that venv's Python; the tests use synthetic OCR lines.

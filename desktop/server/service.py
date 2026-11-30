@@ -19,7 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import BinaryIO
 
-from ..core.normalize import OCR_MODES, normalize, write_std_epub
+from ..core.normalize import OCR_LANGS, OCR_MODES, normalize, write_std_epub
 from ..core.parse import load_book
 from ..tts.build import (LEFTOVER_SUFFIXES, ROOT, Cancelled, build_book, chapter_number, chapter_text_sha1,
                          encode_m4a, make_book_id, remove_leftovers, select_chapters)
@@ -70,7 +70,7 @@ def _write_json(path: Path, data) -> None:
 
 _DRAFT_DEFAULTS = {
     "file": "", "source": "", "message": "", "done": 0, "total": 0, "auto": False, "voice": "",
-    "speed": 1.0, "ocr": "auto", "error": None, "created": 0, "chapters": 0, "checks": 0, "job_id": None,
+    "speed": 1.0, "ocr": "auto", "ocr_lang": "en", "error": None, "created": 0, "chapters": 0, "checks": 0, "job_id": None,
     "book_id": None, "source_sha1": "", "last_chapters": None,
 }
 
@@ -198,14 +198,16 @@ class Drafts:
                 _write_json(self.root / draft_id / "draft.json", draft)
 
     def create(self, upload: BinaryIO, filename: str, auto: bool = False, voice: str | None = None,
-               speed: float = 1.0, ocr: str = "auto") -> dict:
+               speed: float = 1.0, ocr: str = "auto", ocr_lang: str = "en") -> dict:
         """Upload a book to clean. auto=True converts right after cleaning, with no review stop.
-        ocr (PDF only): auto, always or never (D-030). voice None: the English default (a Chinese book then gets
-        the Chinese default at approval)."""
+        ocr (PDF only): auto, always or never (D-030); ocr_lang: the scan's language, en or zh (D-054).
+        voice None: the English default (a Chinese book then gets the Chinese default at approval)."""
         voice = voice or tts().default_voice("en")  # "" when the backend has no voice yet (Piper, D-050)
         check_options(voice, speed, convert=auto)
         if ocr not in OCR_MODES:
             raise Invalid(f"OCR must be one of {', '.join(OCR_MODES)}")
+        if ocr_lang not in OCR_LANGS:
+            raise Invalid(f"OCR language must be one of {', '.join(OCR_LANGS)}")
         if Path(filename).suffix.lower() not in BOOK_TYPES:
             raise Invalid("Upload an .epub, .pdf or .txt file")
         draft_id = uuid.uuid4().hex[:12]
@@ -221,7 +223,8 @@ class Drafts:
             shutil.copyfileobj(upload, out)
         draft = {
             "id": draft_id, "file": filename, "source": source.name, "status": "cleaning", "message": "Waiting",
-            "done": 0, "total": 0, "auto": auto, "voice": voice, "speed": speed, "ocr": ocr, "error": None,
+            "done": 0, "total": 0, "auto": auto, "voice": voice, "speed": speed, "ocr": ocr, "ocr_lang": ocr_lang,
+            "error": None,
             "created": time.time(), "chapters": 0, "checks": 0, "job_id": None, "book_id": None,
             "source_sha1": hashlib.sha1(source.read_bytes()).hexdigest(),
         }
@@ -249,7 +252,8 @@ class Drafts:
             raise Invalid("Not a cleaned book (.std.epub): clean it on the Clean page first.")
         draft = {
             "id": draft_id, "file": filename, "source": STD, "status": "review", "message": "Uploaded cleaned book",
-            "done": 0, "total": 0, "auto": True, "voice": voice, "speed": speed, "ocr": "auto", "error": None,
+            "done": 0, "total": 0, "auto": True, "voice": voice, "speed": speed, "ocr": "auto", "ocr_lang": "en",
+            "error": None,
             "created": time.time(), "chapters": 0, "checks": 0, "job_id": None, "book_id": None,
             # the original book's hash, so the library id and sentence cache match a cleaning on this server
             "source_sha1": book.source_hash or hashlib.sha1((d / STD).read_bytes()).hexdigest(),
@@ -420,7 +424,7 @@ class Drafts:
             try:
                 self.update(draft_id, message="Cleaning the book")
                 _std, report = normalize(d / draft["source"], d / STD, progress=progress,
-                                         ocr=draft.get("ocr", "auto"))
+                                         ocr=draft.get("ocr", "auto"), ocr_lang=draft.get("ocr_lang", "en"))
                 self.set_report(draft_id, asdict(report))
                 self.update(draft_id, status="review", message="Ready for review")
                 if draft["auto"]:

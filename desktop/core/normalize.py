@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .language import LANGUAGE_NAMES, check_language, detect_language
-from .parse import (CJK, MIN_CHAPTER_CHARS, Book, Chapter, _FRONT_MATTER_GUIDE, _is_front_matter_title, body_blocks,
+from .parse import (CJK, MIN_CHAPTER_CHARS, meta_text, Book, Chapter, _FRONT_MATTER_GUIDE, _is_front_matter_title, body_blocks,
                     clean_body, load_book, parse_html)
 
 MARKER = "ebook-audio:normalized"
@@ -443,9 +443,9 @@ def write_std_epub(book: Book, out: Path, source_hash: str) -> None:
 
     eb = epub.EpubBook()
     eb.set_identifier(f"ebook-audio-{source_hash}")
-    eb.set_title(book.title)
+    eb.set_title(meta_text(book.title))  # EPUB metadata can carry a NUL too
     eb.set_language(book.language or "en")
-    for name in [a.strip() for a in book.author.split(",") if a.strip()] or []:
+    for name in [meta_text(a) for a in book.author.split(",") if meta_text(a)]:
         eb.add_author(name)
     eb.add_metadata(None, "meta", "", {"name": MARKER, "content": "1"})
     eb.add_metadata(None, "meta", "", {"name": SOURCE_HASH, "content": source_hash})
@@ -475,16 +475,20 @@ def _is_title_page(ch: Chapter, book_title: str) -> bool:
 
 
 OCR_MODES = ("auto", "always", "never")
+OCR_LANGS = ("en", "zh")  # the language a scan is read in; the user picks it (D-054)
 
 
 def normalize(source: str | Path, out: str | Path | None = None, ignore_language: bool = False,
-              progress=None, ocr: str = "auto") -> tuple[Path, Report]:
+              progress=None, ocr: str = "auto", ocr_lang: str = "en") -> tuple[Path, Report]:
     """Write a standard EPUB for source. Returns (path written, report). Raises ValueError.
     progress(done_pages, total_pages) is called while a scanned PDF is read with OCR.
     ocr (PDF only, D-030): "auto" reads a PDF with OCR when it is a scan, "always" reads every PDF with OCR
-    (a garbled text layer, a partly scanned book), "never" uses only the PDF's own text layer."""
+    (a garbled text layer, a partly scanned book), "never" uses only the PDF's own text layer.
+    ocr_lang (D-054): "en" reads a scan with docTR, "zh" with the Chinese OCR engine."""
     if ocr not in OCR_MODES:
         raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}")
+    if ocr_lang not in OCR_LANGS:
+        raise ValueError(f"ocr_lang must be one of {', '.join(OCR_LANGS)}")
     source = Path(source)
     out_arg = out
     out = Path(out) if out else source.with_name(source.name.rsplit(".", 1)[0].removesuffix(".std") + ".std.epub")
@@ -495,7 +499,7 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
         from ..ocr.scanned import load_scanned_pdf
     scanned = pdf and (ocr == "always" or (ocr == "auto" and is_scanned(source)))
     if scanned:  # before load_book: an image-only scan has no text layer to load (D-021)
-        book, scan = load_scanned_pdf(source, progress)
+        book, scan = load_scanned_pdf(source, progress, ocr_lang)
         report.removed += scan.removed
         report.unconfirmed += scan.unconfirmed
         report.notes += scan.notes
@@ -503,13 +507,17 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
     else:
         book = load_book(source)  # metadata, cover, front matter rules, and the fallback chapters
     # Refuse before the user spends time reviewing. Forced through, the book still gets the best guess.
-    lang = (detect_language(book) or "en") if ignore_language else check_language(book)
+    try:
+        lang = (detect_language(book) or "en") if ignore_language else check_language(book)
+    except ValueError as e:
+        if scanned and ocr_lang == "en":  # docTR reads a Chinese scan as Latin noise
+            raise ValueError(f"{e} If the scanned book is in Chinese, choose Chinese as the OCR language.") from e
+        raise
     report.language = lang
     if not (book.language or "").lower().startswith(lang):  # keep a matching tag as it is ('zh-TW')
         book.language = lang
     if scanned:
-        report.method = ("scanned PDF read with OCR (docTR), each two-page scan split at the gutter; chapters "
-                         "cut at headings confirmed by the book's contents page (D-021, D-022)")
+        report.method = scan.method
     elif book.normalized and out_arg is None:
         # Never rewrite a .std.epub in place: the user may have edited it in Sigil.
         report.method = "already a standard EPUB: nothing written"
@@ -563,6 +571,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--ignore-language", action="store_true", help="skip the English check")
     ap.add_argument("--ocr", choices=OCR_MODES, default="auto",
                     help="PDF only: auto = OCR scanned PDFs (default), always = OCR every page, never = text layer only")
+    ap.add_argument("--ocr-lang", choices=OCR_LANGS, default="en",
+                    help="language of a scanned book: en = English (docTR, default), zh = Chinese")
     args = ap.parse_args(argv)
 
     def progress(done: int, total: int) -> None:
@@ -571,7 +581,7 @@ def main(argv: list[str] | None = None) -> None:
             sys.stderr.write("\n")
 
     try:
-        out, report = normalize(args.source, args.out, args.ignore_language, progress, args.ocr)
+        out, report = normalize(args.source, args.out, args.ignore_language, progress, args.ocr, args.ocr_lang)
     except ValueError as e:
         sys.exit(f"error: {e}")
     print(report.render())

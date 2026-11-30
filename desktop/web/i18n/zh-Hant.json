@@ -79,6 +79,8 @@
   "ocr.auto": "自動",
   "ocr.always": "一律",
   "ocr.never": "永不",
+  "ocr.lang": "掃描語言",
+  "ocr.lang_title": "掃描版書籍的語言：OCR 以不同的引擎辨識英文和中文。",
   "ocr.hint": "OCR 用於辨識掃描版 PDF。選擇 PDF 後即可選擇模式；EPUB 和 TXT 檔案本身就有文字，不需要 OCR。",
   "clean.auto": "清理後直接轉換（略過審閱）",
   "clean.go": "清理",

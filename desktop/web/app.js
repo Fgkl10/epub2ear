@@ -460,13 +460,14 @@ async function refresh() {
 function formMsg(sel, text, isError = false) { $(sel).textContent = text; $(sel).classList.toggle('err', isError); }
 
 // Upload a book to clean; used by the Clean form and by "Clean it now?" on the Convert page.
-async function cleanUpload(file, voice, speed, auto, ocr) {
+async function cleanUpload(file, voice, speed, auto, ocr, ocrLang) {
   const fd = new FormData();
   fd.append('file', file);
   fd.append('voice', voice);
   fd.append('speed', speed);
   fd.append('auto', auto);
   fd.append('ocr', ocr);
+  fd.append('ocr_lang', ocrLang);
   const r = await fetch(`${API}/drafts`, { method: 'POST', body: fd });
   return r.ok ? null : await errText(r);
 }
@@ -482,20 +483,26 @@ $('#form').onsubmit = async (e) => {
   const file = $('#file').files[0];
   $('#go').disabled = true;
   formMsg('#cleanmsg', t('msg.uploading', { name: file.name }));
-  const err = await cleanUpload(file, $('#voice').value, $('#speed').value, $('#auto').checked, $('#ocr').value);
+  const err = await cleanUpload(file, $('#voice').value, $('#speed').value, $('#auto').checked, $('#ocr').value,
+                                $('#ocrlang').value);
   $('#go').disabled = false;
   if (err) { formMsg('#cleanmsg', err, true); return; }
   formMsg('#cleanmsg', $('#auto').checked ? t('msg.uploaded_auto', { name: file.name }) : t('msg.uploaded', { name: file.name }));
   $('#file').value = ''; ocrForFile();
   pollNow();
 };
-// OCR only means something for a PDF: greyed out otherwise, with the reason shown.
+// The scan language starts as the page's language: a Chinese page most likely gets Chinese scans (D-054).
+const ocrLangDefault = () => (LANG.startsWith('zh') ? 'zh' : 'en');
+// OCR only means something for a PDF: greyed out otherwise, with the reason shown. The scan language too, and
+// also with OCR set to Never.
 function ocrForFile() {
   const pdf = /\.pdf$/i.test($('#file').files[0]?.name || '');
   $('#ocr').disabled = !pdf;
+  $('#ocrlang').disabled = !pdf || $('#ocr').value === 'never';
   $('#ocrhint').textContent = pdf ? '' : t('ocr.hint');
 }
 $('#file').onchange = () => { ocrForFile(); formMsg('#cleanmsg', ''); };
+$('#ocr').onchange = ocrForFile;
 
 $('#stdform').onsubmit = async (e) => {
   e.preventDefault();
@@ -519,7 +526,7 @@ $('#stdform').onsubmit = async (e) => {
     formMsg('#stdmsg', t('msg.not_cleaned', { name: file.name }), true);
     if (confirm(t('confirm.clean', { name: file.name }))) {
       formMsg('#stdmsg', t('msg.uploading_clean', { name: file.name }));
-      const cleanErr = await cleanUpload(file, voice, speed, false, 'auto');
+      const cleanErr = await cleanUpload(file, voice, speed, false, 'auto', ocrLangDefault());
       if (cleanErr) { formMsg('#stdmsg', cleanErr, true); return; }
       formMsg('#stdmsg', ''); $('#stdfile').value = '';
       goTab('clean'); formMsg('#cleanmsg', t('msg.uploaded', { name: file.name })); pollNow();
@@ -726,5 +733,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
+  $('#ocrlang').value = ocrLangDefault(); ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });

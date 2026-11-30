@@ -146,6 +146,7 @@ def test_api07_info(api):  # noqa: F811
     assert info["api_version"] == 1 and info["url"].startswith("http://") and info["url"].endswith(":8000")
     assert "af_heart" in info["voices"] and info["default_voice"] in info["voices"]
     assert info["ocr_modes"] == ["auto", "always", "never"]
+    assert info["ocr_langs"] == ["en", "zh"]  # D-054
 
 
 # ---------------------------------------------------------------- drafts
@@ -535,7 +536,7 @@ def test_api17_older_files_still_serve(api, monkeypatch, tmp_path):  # noqa: F81
     (root / "abc123" / "draft.json").write_text(json.dumps(
         {"id": "abc123", "status": "error", "created": 1, "error": "x", "message": "Failed"}), encoding="utf-8")
     monkeypatch.setattr(service, "drafts", service.Drafts(root))
-    assert [d["ocr"] for d in api.get(f"{V1}/drafts").json()] == ["auto"]
+    assert [(d["ocr"], d["ocr_lang"]) for d in api.get(f"{V1}/drafts").json()] == [("auto", "en")]
     assert api.get(f"{V1}/drafts/abc123").json()["report"] is None
     d = service.LIBRARY / "old-book-0123abcd"
     d.mkdir(parents=True)

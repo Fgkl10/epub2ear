@@ -51,7 +51,7 @@ books over Wi-Fi (or a VPN) and plays them offline.
 |---|---|
 | **Local, private TTS** | Kokoro-82M on an NVIDIA GPU (CPU works, slowly), or optionally Piper, which is fast on the CPU. Your books never leave your devices. |
 | **Book cleaning with review** | Headers, footers, page numbers, footnote markers and other clutter are removed. The book is split into chapters, and you review the result before converting. |
-| **Scanned PDFs** | Optional OCR (docTR) for image-only or garbled PDFs. |
+| **Scanned PDFs** | Optional OCR for image-only or garbled PDFs: docTR for English, PaddleOCR for Chinese (you pick the scan's language on upload). |
 | **Sentence-accurate read-along** | The text follows the audio sentence by sentence, on the phone and in the browser. |
 | **Partial conversions** | Convert one chapter to try a voice, add more chapters later, cancel and resume. |
 | **Android player** | Offline playback, background and lock-screen controls, a sleep timer (minutes or end of chapter), variable speed, text size. |
@@ -60,8 +60,8 @@ books over Wi-Fi (or a VPN) and plays them offline.
 | **English and Chinese interface** | The app and the web page are in English, Simplified Chinese and Traditional Chinese. |
 | **Open API** | Everything the web page does goes through a documented JSON API (`/api/v1`, OpenAPI at `/docs`). |
 
-> **Note:** books in other languages are refused. Scanned **Chinese** PDFs are not supported yet: the OCR reads
-> Latin script only.
+> **Note:** books in other languages are refused. Scanned Chinese PDFs need the optional Chinese OCR (see
+> [Installation](#installation-pc)) and a scan set in horizontal lines; vertical text is not supported.
 
 ## How it works
 
@@ -107,10 +107,19 @@ py -3.10 -m venv .venv
 
 # Optional: OCR for scanned PDFs (docTR; keeps the CUDA build of PyTorch)
 .venv\Scripts\pip install -r requirements-ocr.txt
+
+# Optional: OCR for scanned Chinese PDFs (PaddleOCR, in a venv of its own, about 5 GB)
+python -m venv .venv-ocr-zh
+.venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
 ```
 
 The models download on first use into `models/` inside the project. Set `HF_HOME` / `DOCTR_CACHE_DIR` to keep them
 somewhere else.
+
+Chinese OCR runs PaddleOCR in its own venv, `.venv-ocr-zh`, because its packages clash with the main one; the
+server starts it only while it reads a Chinese scan. It needs an NVIDIA GPU (CUDA 12.6 wheels) to be fast: about
+1–3 s a page, against about a minute a page on the CPU (see the comments in `requirements-ocr-zh.txt` for the CPU
+install). Set `EPUB2EAR_OCR_ZH_PYTHON` to use a Python somewhere else.
 
 **Better Chinese voices (optional).** Chinese books work out of the box with Kokoro's 8 built-in Mandarin voices.
 For clearly better ones, open the web page's **⚙ Settings** (top right), find **Better Chinese voices (Kokoro v1.1-zh)** and click
@@ -187,7 +196,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 o
 | Command | Main options |
 |---|---|
 | `epub2ear-server` | `--port` (default 8000), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
-| `epub2ear-normalize` | `--out`, `--ocr auto\|always\|never`, `--ignore-language` |
+| `epub2ear-normalize` | `--out`, `--ocr auto\|always\|never`, `--ocr-lang en\|zh` (the scan's language), `--ignore-language` |
 | `epub2ear-convert` | `--voice`, `--speed`, `--chapters`, `--list-chapters`, `--out`, `--ignore-language`, `--tts BACKEND` |
 
 The project used to be called Ebook Audio. The old command names (`ebook-server`, `ebook-normalize`, `ebook-convert`)
@@ -203,6 +212,7 @@ set, the new variable wins. Run `pip install -e .` again after updating to get t
 | `EPUB2EAR_TTS=<backend>` / `--tts` | The speech engine: `kokoro` (Kokoro-82M, local), `piper` (Piper, local, optional install) or `azure` (Azure AI Speech, cloud). Without it, the engine picked in the page's **Speech engine** box is used |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Your Azure AI Speech resource's key and region (e.g. `westeurope`). Needed only for the `azure` engine |
 | `HF_HOME`, `DOCTR_CACHE_DIR` | Where the TTS and OCR models are stored |
+| `EPUB2EAR_OCR_ZH_PYTHON=<python.exe>` | The Python of the Chinese OCR venv, if it isn't `.venv-ocr-zh` in the project |
 | `epub2ear-server --new-token` | Make a new pairing token. This unpairs every phone |
 
 The API reference is at <http://localhost:8000/docs> while the server runs. The full route table is in
@@ -326,6 +336,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | Playback stops with the screen off | See [Background playback](#background-playback) |
 | A scanned PDF has no text | Install `requirements-ocr.txt` and choose OCR **Always** |
+| A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (`requirements-ocr-zh.txt`) |
 | Conversion is slow | Check that PyTorch sees the GPU: `python -c "import torch; print(torch.cuda.is_available())"` |
 
 ## Project structure
@@ -333,7 +344,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | Path | Contents |
 |---|---|
 | `desktop/core/` | Book text: parsing, chapter splitting, cleaning (no web or GPU code) |
-| `desktop/ocr/` | Scanned-PDF OCR (optional, docTR) |
+| `desktop/ocr/` | Scanned-PDF OCR (optional: docTR for English, PaddleOCR in `.venv-ocr-zh` for Chinese) |
 | `desktop/tts/` | The speech engines (Kokoro, Piper, Azure), sentence timing, the converter |
 | `desktop/server/` | Backend and the JSON API under `/api/v1` |
 | `desktop/web/` | The web page (HTML/JS/CSS) and its translations (`i18n/`) |
@@ -384,7 +395,7 @@ git push origin v0.5.0      # -> a GitHub Release with epub2ear-0.5.0.apk
 - [x] M10 Simpler web flow: cleaned books go straight to Convert; Settings as a pop-up
 - [x] M11 Piper as an optional local speech engine, with voice downloads in Settings
 - [x] M12 Android app follows the web flow: cleaned books wait under Ready to convert, the voice is picked on Convert, the PC's speech engine in Settings
-- [ ] Chinese scanned PDFs (OCR for Chinese)
+- [x] M13 Chinese scanned PDFs: Chinese OCR (PaddleOCR), with the scan's language picked on upload
 - [ ] Further polish
 
 ## License

@@ -49,7 +49,7 @@ epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名�
 |---|---|
 | **本機、私密的語音合成** | 在 NVIDIA 顯示卡上執行 Kokoro-82M（也可以用 CPU，但較慢）。書籍不會離開你自己的裝置。 |
 | **清理書籍並審閱** | 自動移除頁首、頁尾、頁碼、註腳標記等雜項，並分割章節。轉換前可以先審閱結果。 |
-| **掃描版 PDF** | 可選用的 OCR（docTR），用於只有圖片或文字層亂碼的 PDF。 |
+| **掃描版 PDF** | 可選用的 OCR，用於只有圖片或文字層亂碼的 PDF：英文用 docTR，中文用 PaddleOCR（上傳時選擇掃描語言）。 |
 | **逐句精確的跟讀** | 文字隨音訊逐句標示，手機和瀏覽器上都可以。 |
 | **部分轉換** | 先轉換一章試聽語音，之後再加入更多章節；可以取消並從中斷處繼續。 |
 | **Android 播放器** | 離線播放、背景與鎖定畫面控制、睡眠定時（依分鐘或播完本章）、播放速度、文字大小。 |
@@ -58,7 +58,7 @@ epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名�
 | **中英文介面** | 應用程式和網頁都提供英文、簡體中文和繁體中文。 |
 | **開放的 API** | 網頁的所有操作都透過有文件的 JSON API 完成（`/api/v1`，OpenAPI 請見 `/docs`）。 |
 
-> **注意：** 其他語言的書會被拒絕。暫不支援**中文**掃描版 PDF：OCR 只能辨識拉丁字母。
+> **注意：** 其他語言的書會被拒絕。中文掃描版 PDF 需要安裝選用的中文 OCR（見[安裝](#安裝電腦)），而且只支援橫排文字，不支援直排。
 
 ## 運作方式
 
@@ -103,9 +103,15 @@ py -3.10 -m venv .venv
 
 # 選用：掃描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
 .venv\Scripts\pip install -r requirements-ocr.txt
+
+# 選用：中文掃描版 PDF 的 OCR（PaddleOCR，使用獨立的虛擬環境，約 5 GB）
+python -m venv .venv-ocr-zh
+.venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
 ```
 
 模型會在第一次使用時下載到專案內的 `models/` 資料夾。設定 `HF_HOME` / `DOCTR_CACHE_DIR` 可以把它們放到其他位置。
+
+中文 OCR 在獨立的虛擬環境 `.venv-ocr-zh` 中執行 PaddleOCR，因為它的相依套件與主環境衝突；伺服器只在讀取中文掃描版時才啟動它。需要 NVIDIA 顯示卡（CUDA 12.6）才夠快：每頁約 1–3 秒，只用 CPU 時每頁約一分鐘（CPU 版的安裝方式見 `requirements-ocr-zh.txt` 中的說明）。設定 `EPUB2EAR_OCR_ZH_PYTHON` 可以使用其他位置的 Python。
 
 **更好的中文語音（可選）。** 中文書不需額外安裝，使用 Kokoro 內建的 8 個華語語音即可朗讀。想要明顯更好的語音，請開啟網頁右上角的 **⚙ 設定**，找到 **更好的中文語音（Kokoro v1.1-zh）**，按 **安裝**（下載約 330 MB，也會多占用一些顯示記憶體）。之後中文語音清單會顯示它的 100 個語音。按 **移除** 可以再刪除。
 
@@ -163,7 +169,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 | 指令 | 主要參數 |
 |---|---|
 | `epub2ear-server` | `--port`（預設 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
-| `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ignore-language` |
+| `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ocr-lang en\|zh`（掃描語言）、`--ignore-language` |
 | `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
 
 本專案原名 Ebook Audio。舊的指令名稱（`ebook-server`、`ebook-normalize`、`ebook-convert`）和環境變數
@@ -179,6 +185,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 | `EPUB2EAR_TTS=<引擎>` / `--tts` | 語音引擎：`kokoro`（Kokoro-82M，本機）、`piper`（Piper，本機，需另行安裝）或 `azure`（Azure AI 語音，雲端）。未設定時，使用網頁「語音引擎」中選擇的引擎 |
 | `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | 你的 Azure AI 語音資源的金鑰和區域（例如 `eastasia`）。只有 `azure` 引擎需要 |
 | `HF_HOME`、`DOCTR_CACHE_DIR` | 語音和 OCR 模型的存放位置 |
+| `EPUB2EAR_OCR_ZH_PYTHON=<python.exe>` | 中文 OCR 虛擬環境的 Python（不在專案內的 `.venv-ocr-zh` 時設定） |
 | `epub2ear-server --new-token` | 產生新的配對權杖，所有手機都會解除配對 |
 
 伺服器執行時，API 文件在 <http://localhost:8000/docs>。完整的路由表請見
@@ -285,6 +292,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 書被判定為「不是英文或中文」 | 目前只有英文和中文語音。如果書確實是其中一種語言，可在命令列使用 `--ignore-language` |
 | 關閉螢幕後播放停止 | 請見[背景播放](#背景播放) |
 | 掃描版 PDF 沒有文字 | 安裝 `requirements-ocr.txt`，並把 OCR 設為 **一律** |
+| 中文掃描版被拒絕或出現亂碼 | 把掃描語言設為 **中文**，並安裝中文 OCR（`requirements-ocr-zh.txt`） |
 | 轉換很慢 | 檢查 PyTorch 是否偵測到顯示卡：`python -c "import torch; print(torch.cuda.is_available())"` |
 
 ## 專案結構
@@ -292,7 +300,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 路徑 | 內容 |
 |---|---|
 | `desktop/core/` | 書籍文字：解析、分章、清理（不含網頁或 GPU 程式碼） |
-| `desktop/ocr/` | 掃描版 PDF 的 OCR（選用，docTR） |
+| `desktop/ocr/` | 掃描版 PDF 的 OCR（選用：英文用 docTR，中文用 `.venv-ocr-zh` 中的 PaddleOCR） |
 | `desktop/tts/` | 語音引擎（Kokoro、Piper、Azure）、句子時間、轉換器 |
 | `desktop/server/` | 後端和 `/api/v1` 下的 JSON API |
 | `desktop/web/` | 網頁（HTML/JS/CSS）及其翻譯（`i18n/`） |
@@ -341,7 +349,7 @@ git push origin v0.5.0      # -> 產生附有 epub2ear-0.5.0.apk 的 GitHub Rele
 - [x] M10 更簡單的網頁流程：清理好的書直接進入「轉換」；「設定」改為彈出視窗
 - [x] M11 Piper：可選的本機語音引擎，在設定中下載語音
 - [x] M12 Android 應用程式採用與網頁相同的流程：清理好的書在「可以轉換」中等待，輕觸「轉換」時選擇語音，電腦的語音引擎在「設定」中
-- [ ] 中文掃描版 PDF（中文 OCR）
+- [x] M13 中文掃描版 PDF：中文 OCR（PaddleOCR），上傳時選擇掃描語言
 - [ ] 進一步改善
 
 ## 授權條款

@@ -46,7 +46,7 @@ keyword, then read only that entry.
 | D-018 | Refuse unsupported languages, judged from the text | core, tts | Amended by D-042 (Chinese) | here |
 | D-019 | Clean every book into a standard EPUB | core, server | Web part superseded by D-029 | [archive](decisions-archive.md) |
 | D-020 | Cut chapters only at confirmed headings | core | Refined by D-024, D-025 | here |
-| D-021 | Scanned PDFs read with docTR (optional) | ocr | Extended by D-030 | [archive](decisions-archive.md) |
+| D-021 | Scanned PDFs read with docTR (optional) | ocr | Extended by D-030, D-054 | [archive](decisions-archive.md) |
 | D-022 | Quiz answers read right after each question | ocr | | [archive](decisions-archive.md) |
 | D-023 | OCR word fixes by rules and a word list | ocr | | [archive](decisions-archive.md) |
 | D-024 | A nested TOC's top level is the chapter list | core | Refines D-020 | here |
@@ -55,7 +55,7 @@ keyword, then read only that entry.
 | D-027 | Footnote paragraphs removed | core | Extends D-025, D-026 | [archive](decisions-archive.md) |
 | D-028 | Model caches live inside the project | tts, ocr | Amended by D-044 (jieba, v1.1-zh) | [archive](decisions-archive.md) |
 | D-029 | Cleaning is its own step on the website | server, web | Supersedes the web part of D-019 | [archive](decisions-archive.md) |
-| D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029 | [archive](decisions-archive.md) |
+| D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029; extended by D-054 | [archive](decisions-archive.md) |
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
 | D-033 | Subpackages and one-way imports | all | | [archive](decisions-archive.md) |
@@ -79,6 +79,7 @@ keyword, then read only that entry.
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
 | D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
 | D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
+| D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
 
 ---
 
@@ -549,7 +550,7 @@ general, matching the "fewer cuts, general rules" approach the cleaner already f
 - `book_id`'s slug only keeps ASCII letters, so Chinese books are `book-<hash>`. They are still unique, but the
   folder name doesn't say which book it is.
 - Japanese and other CJK-script books are refused. Chinese **scanned** PDFs are not supported: docTR reads Latin
-  script only. This is a known gap (ZH-G01).
+  script only. This is a known gap (ZH-G01). *Closed by D-054 (M13): Chinese OCR with PaddleOCR.*
 
 ## D-043 Voices by language: two pickers, fallback, Chinese pronunciation
 Status: Accepted · Milestone: M7 (Chinese voices)
@@ -967,3 +968,70 @@ whichever comes first on `PATH` wins, as before.
   `_ebookaudio._tcp` would have to look for `_epub2ear._tcp`.
 - The old names stay in the stored formats and in older decision entries (up to D-052), which describe what was true
   then.
+
+## D-054 Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language
+Status: Accepted · Milestone: M13 · Extends D-021, D-030 · Closes D-042's gap ZH-G01 · android A-026
+**Context:** docTR (D-021) reads Latin script only, so a scanned Chinese PDF was refused or garbled (ZH-G01). The
+English rebuild in `ocr/scanned.py` depends on capital-letter headings, a CONTENTS page, hyphens and an English word
+list. The user added two real scans to `samples/`: 蛤蟆先生去看心理醫生 (Traditional, 101 pages, running headers,
+pull quotes on the chapter openers, a 版權頁) and 人生的智慧 (Simplified, 285 pages, chapter openers without a
+header, page numbers inside the headers, a 目录 page, 第…节 sections, footnotes and end-notes, a scanner's info page
+at the end).
+**Decision:**
+- **The user picks the OCR language**: English (docTR) or Chinese. It is a new upload field `ocr_lang` (`en` | `zh`,
+  default `en`): web select "Scan language" next to OCR, API `POST /drafts` form field, `/info` `ocr_langs`, CLI
+  `epub2ear-normalize --ocr-lang`, the Android upload screen. The web and the app default it to the page/app language.
+  It only applies when the PDF is read with OCR, so it is disabled for other files and for OCR mode Never. The text
+  could tell the language only after OCR, which is the slow part, so guessing would cost a second full OCR pass when
+  wrong.
+- **Engine: PaddleOCR 3 with the PP-OCRv5 server models**, on the GPU (paddlepaddle-gpu, CUDA 12.6). It was compared
+  side by side on real pages of both samples with RapidOCR (PP-OCR on ONNX) and EasyOCR ch_sim/ch_tra; the user
+  picked it. PaddleOCR dropped no lines and kept the punctuation （，。「」）; RapidOCR dropped or garbled lines and
+  mixed Simplified forms into Traditional text; EasyOCR was unusable. Speed: about 1–3 s a page on an RTX 4060, about
+  60 s a page on the CPU. `enable_mkldnn=False` works around a oneDNN error on Windows.
+- **Its own venv, run as a child process.** PaddleOCR needs `opencv-contrib-python` and CUDA 12.6 wheels that clash
+  with the main venv's packages (a dry-run install showed the conflicts), so it lives in `.venv-ocr-zh`
+  (`requirements-ocr-zh.txt`, not in `requirements.txt` or CI). `ocr/engine.py` `ChineseEngine` starts
+  `ocr/paddle_worker.py` with that venv's Python (`EPUB2EAR_OCR_ZH_PYTHON` overrides the path) and talks JSON lines
+  over stdin/stdout; page images go through `.npy` files in a temp folder. The worker's own output goes to stderr,
+  whose tail is shown when it fails. Models are cached in `models/paddlex` (D-028). Without the venv, normalize
+  raises an error that names the install commands.
+- **Scan detection** (D-021's rule) also counts a page whose largest image covers 50–85 % of it when the page has
+  no text at all, so scans with white margins are read with OCR. OCR mode Never still turns OCR off.
+- **A rebuild of its own**, `ocr/scanned_zh.py` `rebuild_zh`, because the English rules don't apply to Chinese. Rules:
+  - Boxes on one row with a small gap are one line ('第一章' + '基本的划分' → '第一章 基本的划分').
+  - Running headers and footers: a band at the same height on at least half the pages, set apart from the text by
+    at least 1.4× that page's line spacing. Page numbers (also 'N of M', and numbers at either end of a header) go.
+    The pages after the last numbered page go as the back cover.
+  - Footnotes are not read (as D-027 for EPUB): a block starts at a 注释 line, or at a note number ('[11] …')
+    hanging left of the body margin, and runs to the end of the page and on over the next pages while they start
+    with a note number that hangs left of their other lines (a page opening with '18世纪末…' at the margin is text). Note marks ('尚福尔[1]') are stripped (as D-026).
+  - Heading candidates are lines in large print (≥ 1.25× the body), at most 25 characters, not ending like running
+    text (。；，、：」』）). A candidate is a chapter when a running header on its page or the next two names it,
+    when the 目录 page lists it, or when it is a chapter label in large print (第N章, Chapter N; a small label needs
+    the title below it or a header). A header that names front or back matter (版權頁) starts a section, which
+    normalize then removes.
+  - Fewer cuts (D-025): when a book has 第…章 chapters, other labels (第…节, 第…部分, 卷, 篇) stay in the text.
+  - Paragraphs: an indent of at least 0.8 of a character, a gap of 1.7× the line spacing, or a change of print size
+    starts one. Chinese lines are joined without a space (`parse.unwrap`).
+  - A pull quote on a chapter opener (small print that repeats a sentence of the chapter) is removed when at least
+    half of its 4-character pieces, and at least 4 of them, appear later in the chapter. In real text the share was
+    ≤ 0.17, in pull quotes ≥ 0.57.
+  - Without any heading the whole text is one chapter, 全文, with a check in the report.
+- **Hints:** an English-OCR scan refused by the language check adds "If the scanned book is in Chinese, choose
+  Chinese as the OCR language."
+- PDF titles and authors lose control characters (`parse.meta_text`): FreePic2Pdf ends them with a NUL, which made
+  the EPUB writer drop the title and its navigation.
+**Why:** The user's choice keeps OCR to one pass. A child process keeps PaddlePaddle's large, pinned dependencies
+out of the main venv, so the server, the TTS engines and CI don't change. The rebuild rules are general, each one
+checked on both samples, and they cut too few rather than too many.
+**Consequences:**
+- Results on the samples: 蛤蟆先生, 19 chapters (版權頁 removed as front matter, all 16 pull quotes removed);
+  人生的智慧, 10 chapters (译者序, 引言, 第一章 to 第六章, two appendices), 目录 removed, 16 notes blocks and 100 note
+  marks removed.
+- The Chinese OCR needs about 5 GB for the venv and models, and a GPU to be fast; on the CPU a 300-page book takes
+  hours.
+- **Known gaps:** vertical text (right-to-left columns) is not handled; a mixed Chinese/English scan is read with
+  one engine; a footnote that continues on the next page without a number at the top of that page is read as text;
+  a pull quote that doesn't repeat the chapter's text closely enough is kept; cuDNN 9.5 prints a
+  harmless warning (the GPU text equals the CPU text).

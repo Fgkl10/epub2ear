@@ -1,0 +1,13 @@
+# Optional: OCR for Chinese scanned PDFs (desktop/ocr/paddle_worker.py, decision D-054). It goes into its OWN venv,
+# never the project's .venv: PaddlePaddle brings CUDA 12.6 libraries and opencv-contrib-python, which would sit next
+# to torch's CUDA 12.4 and docTR's opencv-python. The server runs it as a child process. Install once, from the
+# project folder:
+#   python -m venv .venv-ocr-zh
+#   .venv-ocr-zh\Scripts\python -m pip install -r requirements-ocr-zh.txt
+# Another location: set EPUB2EAR_OCR_ZH_PYTHON to that venv's python. The models (~200 MB) download on first use
+# into models/paddlex/ inside the project (D-028).
+# GPU build for CUDA 12.6 (an NVIDIA driver is enough; no CUDA toolkit). Without an NVIDIA GPU, replace the next two
+# lines with: paddlepaddle==3.3.1 (CPU, about 20x slower: ~1 minute a page).
+--extra-index-url https://www.paddlepaddle.org.cn/packages/stable/cu126/
+paddlepaddle-gpu==3.3.1
+paddleocr==3.7.0

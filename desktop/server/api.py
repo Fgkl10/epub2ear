@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import auth, network, service
-from ..core.normalize import OCR_MODES
+from ..core.normalize import OCR_LANGS, OCR_MODES
 
 API_VERSION = 1
 PREFIX = f"/api/v{API_VERSION}"
@@ -68,6 +68,7 @@ class Info(BaseModel):
     default_voice: str = Field(description="The English default voice")
     languages: list[VoiceLanguage] = Field(description="The voices by the language they speak (D-043)")
     ocr_modes: list[str]
+    ocr_langs: list[str] = Field(description="Languages a scan can be read in (D-054): en, zh")
 
 
 class AssetFact(BaseModel):
@@ -158,6 +159,7 @@ class Draft(BaseModel):
     voice: str = ""
     speed: float = 1.0
     ocr: str = "auto"
+    ocr_lang: str = Field("en", description="The language the scan is read in (D-054)")
     error: Optional[str] = None
     created: float = 0
     chapters: int = 0
@@ -310,7 +312,7 @@ def info(request: Request) -> dict:
             for a in network.phone_addresses(getattr(request.app.state, "advertise", None))]
     return {"api_version": API_VERSION, "name": socket.gethostname(), "url": urls[0]["url"],
             "qr_svg": urls[0]["qr_svg"], "urls": urls,
-            "ocr_modes": list(OCR_MODES), **_voices()}
+            "ocr_modes": list(OCR_MODES), "ocr_langs": list(OCR_LANGS), **_voices()}
 
 
 def _voices() -> dict:
@@ -397,10 +399,10 @@ def voice_sample(voice: str) -> FileResponse:
 
 @router.post("/drafts", response_model=DraftCreated, responses=ERRORS, tags=["drafts"])
 def create_draft(file: UploadFile = File(...), voice: Optional[str] = Form(None), speed: float = Form(1.0),
-                 auto: bool = Form(False), ocr: str = Form("auto")) -> dict:
+                 auto: bool = Form(False), ocr: str = Form("auto"), ocr_lang: str = Form("en")) -> dict:
     """Upload an .epub, .pdf or .txt to clean. auto=true converts right after cleaning, with no review stop.
-    ocr (PDF only): auto, always or never."""
-    draft = service.drafts.create(file.file, _upload_name(file), auto, voice, speed, ocr)
+    ocr (PDF only): auto, always or never. ocr_lang: the language of a scanned book, en or zh (D-054)."""
+    draft = service.drafts.create(file.file, _upload_name(file), auto, voice, speed, ocr, ocr_lang)
     return {"draft_id": draft["id"]}
 
 

@@ -11,6 +11,7 @@
     "voice": "af_heart",
     "speed": 1.0,
     "ocr": "auto",
+    "ocr_lang": "en",
     "error": null,
     "created": 1795856626.68664,
     "chapters": 2,

@@ -217,6 +217,7 @@
     <string name="ocr_auto">自動</string>
     <string name="ocr_always">一律</string>
     <string name="ocr_never">永不</string>
+    <string name="ocr_lang_title">掃描語言</string>
     <string name="ocr_hint">OCR 用於辨識掃描版 PDF。EPUB 和 TXT 檔案本身就有文字，不需要 OCR。</string>
     <string name="cleaned_is_epub">已清理的書必須是 .epub（.std.epub）。</string>
     <string name="upload_convert">上傳並轉換</string>

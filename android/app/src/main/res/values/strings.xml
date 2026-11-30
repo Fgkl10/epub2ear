@@ -226,6 +226,7 @@
     <string name="ocr_auto">auto</string>
     <string name="ocr_always">always</string>
     <string name="ocr_never">never</string>
+    <string name="ocr_lang_title">Scan language</string>
     <string name="ocr_hint">OCR reads scanned PDFs. EPUB and TXT files have their own text, so they need no OCR.</string>
     <string name="cleaned_is_epub">A cleaned book is an .epub (.std.epub).</string>
     <string name="upload_convert">Upload &amp; convert</string>
