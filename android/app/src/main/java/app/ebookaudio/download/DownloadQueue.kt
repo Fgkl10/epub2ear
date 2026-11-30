@@ -30,7 +30,7 @@ data class QueueItem(
     /** With [updatedMs], the chapter's version on the PC when it was queued (D-038). */
     val sizeBytes: Long = 0,
     val updatedMs: Long = 0,
-    /** Network failures so far. */
+    /** Network failures in a row that downloaded nothing more of the chapter. */
     val attempts: Int = 0,
     val failure: Failure? = null,
     /** The PC's or the network's own message, if any. */
@@ -102,11 +102,17 @@ class DownloadQueue(private val file: File) {
         old.map { if (it.waiting && which(it)) it.copy(failure = failure, detail = detail) else it }
     }
 
-    /** Counts a network failure. Returns the item's failures so far, or 0 when it was removed meanwhile. */
-    fun countAttempt(id: String): Int {
-        var attempts = 0
+    /**
+     * Counts a network failure, or starts again from 0 when the try [downloadedMore] of the chapter. Returns the
+     * failures in a row with nothing new, or null when the item was removed meanwhile.
+     */
+    fun countAttempt(id: String, downloadedMore: Boolean = false): Int? {
+        var attempts: Int? = null
         change { old ->
-            old.map { if (it.id == id) it.copy(attempts = it.attempts + 1).also { i -> attempts = i.attempts } else it }
+            old.map { item ->
+                if (item.id != id) item
+                else item.copy(attempts = if (downloadedMore) 0 else item.attempts + 1).also { attempts = it.attempts }
+            }
         }
         return attempts
     }

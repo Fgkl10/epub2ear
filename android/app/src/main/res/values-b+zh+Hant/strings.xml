@@ -288,7 +288,7 @@
         <item quantity="other">已加入 %1$d 章 · %2$s</item>
     </plurals>
     <plurals name="dl_left">
-        <item quantity="other">%1$s · 還剩 %2$d 章</item>
+        <item quantity="other">還剩 %1$d 章 · %2$s</item>
     </plurals>
     <string name="dl_gone">電腦上已沒有這一章。</string>
     <string name="dl_channel">下載</string>

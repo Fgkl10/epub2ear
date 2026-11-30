@@ -161,7 +161,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val notification = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(ctx.getString(R.string.dl_title))
-            .setContentText(ctx.resources.getQuantityString(R.plurals.dl_left, left, active.item.title, left))
+            // the number first: a long title is cut off at the end
+            .setContentText(ctx.resources.getQuantityString(R.plurals.dl_left, left, left, active.item.title))
             .setProgress(100, percent, total == 0L)
             .setOngoing(true)
             .setSilent(true)

@@ -52,6 +52,9 @@ class DownloadQueueTest {
         queue.add(a, listOf(chapter(1), chapter(2)))
         val first = queue.next()!!
         assertEquals(1, queue.countAttempt(first.id))
+        assertEquals(2, queue.countAttempt(first.id))
+        assertEquals(0, queue.countAttempt(first.id, downloadedMore = true))
+        assertEquals(1, queue.countAttempt(first.id))
         queue.fail(Failure.SERVER, "broken") { it.id == first.id }
         assertEquals(2, queue.next()!!.number)
         assertEquals(listOf(1), queue.items.value.addable("book-a", listOf(chapter(1), chapter(2))).map { it.number })
@@ -86,7 +89,7 @@ class DownloadQueueTest {
         queue.add(a, listOf(chapter(1)))
         val old = queue.next()!!
         assertEquals(listOf(old), queue.remove { it.bookId == "book-a" })
-        assertEquals(0, queue.countAttempt(old.id))
+        assertNull(queue.countAttempt(old.id))
         queue.add(a, listOf(chapter(1)))
         assertNotEquals(old.id, queue.next()!!.id)
         queue.done(old) // late: not the new item

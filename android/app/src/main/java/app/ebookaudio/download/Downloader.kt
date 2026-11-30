@@ -30,6 +30,9 @@ class Downloader(private val api: ApiClient, private val library: LocalLibrary) 
         private fun part(dest: File) = File(dest.path + ".part")
         private fun partVersion(dest: File) = File(dest.path + ".part-version")
 
+        /** How much of [dest] is downloaded so far, 0 when nothing is. */
+        fun partSize(dest: File): Long = part(dest).length()
+
         /** Deletes the unfinished download of [dest]; a finished file stays. */
         fun discardPart(dest: File) {
             part(dest).delete()

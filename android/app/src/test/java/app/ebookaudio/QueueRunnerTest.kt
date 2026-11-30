@@ -50,6 +50,7 @@ class QueueRunnerTest {
     @Volatile private var stalled: String? = null // "book/file" or "book/": sent slowly, for over a minute
     @Volatile private var cutOff: String? = null
     @Volatile private var missing: String? = null
+    @Volatile private var refuse = false // breaks off every request with no answer
     private lateinit var library: LocalLibrary
     private lateinit var queue: DownloadQueue
     private lateinit var runner: QueueRunner
@@ -84,6 +85,7 @@ class QueueRunnerTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
+                if (refuse) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
                 if (request.getHeader("Authorization") != "Bearer $token") return MockResponse().setResponseCode(401)
                 val path = request.path!!.removePrefix("/api/v1/books/")
                 val id = path.substringBefore('/')
@@ -181,6 +183,42 @@ class QueueRunnerTest {
         repeat(4) { assertEquals(Result.RETRY, runner.run(api)) }
         assertEquals(Result.DONE, runner.run(api))
         assertEquals(listOf(Failure.UNREACHABLE, Failure.UNREACHABLE), queue.items.value.map { it.failure })
+    }
+
+    @Test
+    fun cutOffsThatDownloadMoreEachTimeNeverFailTheChapter() = runBlocking {
+        cutOff = "book-a/ch000.m4a"
+        add("book-a", 1, 2)
+        var size = 0L
+        repeat(QueueRunner.MAX_ATTEMPTS + 1) {
+            assertEquals(Result.RETRY, runner.run(api))
+            assertTrue(part("book-a", 1).length() > size)
+            size = part("book-a", 1).length()
+            assertEquals(0, queue.next()!!.attempts)
+        }
+        cutOff = null
+        assertEquals(Result.DONE, runner.run(api))
+        assertArrayEquals(audio(1, 1), file("book-a", name(1)).readBytes())
+        assertTrue(queue.items.value.isEmpty())
+    }
+
+    @Test
+    fun onlyFailuresInARowWithNothingNewStopTheList() = runBlocking {
+        add("book-a", 1, 2)
+        refuse = true
+        repeat(4) { assertEquals(Result.RETRY, runner.run(api)) }
+        assertEquals(4, queue.next()!!.attempts)
+
+        refuse = false
+        cutOff = "book-a/ch000.m4a"
+        assertEquals(Result.RETRY, runner.run(api)) // would be the fifth, but it downloaded something
+        assertEquals(0, queue.next()!!.attempts)
+
+        refuse = true
+        repeat(4) { assertEquals(Result.RETRY, runner.run(api)) }
+        assertEquals(Result.DONE, runner.run(api))
+        assertTrue(queue.items.value.all { it.failure == Failure.UNREACHABLE })
+        assertTrue(part("book-a", 1).length() > 0) // kept for Retry
     }
 
     @Test

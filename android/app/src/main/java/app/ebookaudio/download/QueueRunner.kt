@@ -56,6 +56,7 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
                     queue.fail(Failure.NOT_PAIRED)
                     return@withContext Result.DONE
                 }
+                val before = partSize(item)
                 try {
                     download(item, Downloader(api, library), manifest, { manifest = it }, onProgress)
                 } catch (_: CancellationException) {
@@ -70,10 +71,13 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
                     manifest = null
                 } catch (e: IOException) {
                     ensureActive()
-                    val attempts = queue.countAttempt(item.id)
-                    if (attempts in 1 until MAX_ATTEMPTS) return@withContext Result.RETRY
-                    // The PC can't be reached: don't try it 5 times for every other chapter too
-                    if (attempts >= MAX_ATTEMPTS) queue.fail(Failure.UNREACHABLE, e.message)
+                    // A cut-off that downloaded more isn't a reason to give up: a long chapter may have many
+                    val attempts = queue.countAttempt(item.id, downloadedMore = partSize(item) > before)
+                    if (attempts != null) { // else it was removed meanwhile: go on with the next
+                        if (attempts < MAX_ATTEMPTS) return@withContext Result.RETRY
+                        // The PC can't be reached: don't try it 5 times for every other chapter too
+                        queue.fail(Failure.UNREACHABLE, e.message)
+                    }
                 } catch (_: IllegalArgumentException) { // includes SerializationException
                     queue.fail(Failure.BAD_DATA) { it.id == item.id }
                     manifest = null
@@ -142,6 +146,9 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
     }
 
     private fun isQueued(item: QueueItem) = queue.items.value.any { it.isFor(item.bookId, item.number) }
+
+    private fun partSize(item: QueueItem): Long =
+        runCatching { Downloader.partSize(library.file(item.bookId, item.audio)) }.getOrDefault(0L)
 
     private fun discardPart(item: QueueItem) {
         // a bad name from the PC was never written

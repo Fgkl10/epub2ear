@@ -302,8 +302,8 @@
         <item quantity="other">Added %1$d chapters · %2$s</item>
     </plurals>
     <plurals name="dl_left">
-        <item quantity="one">%1$s · %2$d chapter left</item>
-        <item quantity="other">%1$s · %2$d chapters left</item>
+        <item quantity="one">%1$d left · %2$s</item>
+        <item quantity="other">%1$d left · %2$s</item>
     </plurals>
     <string name="dl_gone">This chapter is no longer on the PC.</string>
     <string name="dl_channel">Downloads</string>
