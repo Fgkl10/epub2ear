@@ -21,7 +21,6 @@ import app.ebookaudio.R
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookChapter
-import app.ebookaudio.api.NotPaired
 import app.ebookaudio.graph
 import app.ebookaudio.library.Versions
 import kotlinx.coroutines.async
@@ -32,7 +31,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -138,15 +136,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private suspend fun moveToQueue(bookId: String): Result {
         val api = applicationContext.graph.api() ?: return Result.failure()
         val wanted = inputData.getIntArray(OLD_CHAPTERS)?.toSet()?.takeIf { it.isNotEmpty() }
-        return try {
-            Downloads.addAll(applicationContext, api, bookId, wanted)
-            Result.success()
-        } catch (_: NotPaired) {
-            Result.failure()
-        } catch (_: IOException) {
-            if (runAttemptCount < 5) Result.retry() else Result.failure()
-        } catch (_: IllegalArgumentException) {
-            Result.failure()
+        return when (OldDownloads.move { Downloads.addAll(applicationContext, api, bookId, wanted) }) {
+            OldDownloads.Result.MOVED -> Result.success()
+            OldDownloads.Result.RETRY -> Result.retry()
+            OldDownloads.Result.GIVE_UP -> Result.failure()
         }
     }
 
