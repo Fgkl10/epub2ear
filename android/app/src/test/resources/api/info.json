@@ -310,5 +310,8 @@
   "ocr_langs": [
     "en",
     "zh"
-  ]
+  ],
+  "ocr_assets": {
+    "zh": "ocr-zh"
+  }
 }

@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from desktop.core.language import SUPPORTED_LANGUAGES
-from desktop.server import service
+from desktop.paths import DataPaths
+from desktop.server.context import AppContext
 from desktop.tts import backend, build, voice_traits
 from desktop.tts.kokoro import KokoroBackend
 from tests.test_api import _approve
@@ -14,17 +15,17 @@ from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api
 
 def test_tts10_kokoro_cache_key_unchanged(tmp_path):
     """Sentences cached before D-045 must still hit: Kokoro's key is exactly the old "voice|speed|text"."""
-    k = KokoroBackend()
+    k = KokoroBackend(DataPaths.from_env())
     assert k.cache_key("af_heart", 1.0, "It was a dark night.") == "af_heart|1.0|It was a dark night."
     path = build.CachedSynth(k, "af_heart", 1.0, tmp_path).path("It was a dark night.")
     assert path.name == hashlib.sha1(b"af_heart|1.0|It was a dark night.").hexdigest() + ".npy"
     assert backend.Backend.cache_key(k, "af_heart", 1.0, "x") == "kokoro|af_heart|1.0|x"  # other engines: prefixed
 
 
-def test_tts11_every_backend_speaks_only_known_languages(monkeypatch):
+def test_tts11_every_backend_speaks_only_known_languages(monkeypatch, tmp_path):
     monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)  # never the real Azure here: it has its own fake (TTS-23)
     for name in backend.engines():
-        b = backend.create(name)
+        b = backend.create(name, DataPaths(tmp_path))
         if backend.unavailable(name):
             assert set(b.languages()) <= SUPPORTED_LANGUAGES, name
             continue
@@ -36,7 +37,7 @@ def test_tts11_every_backend_speaks_only_known_languages(monkeypatch):
 
 
 def test_tts12_kokoro_voices_from_their_ids(monkeypatch):
-    k = KokoroBackend()
+    k = KokoroBackend(DataPaths.from_env())
     heart, george, xiao = k.voice("af_heart"), k.voice("bm_george"), k.voice("zf_xiaoxiao")
     assert (heart.language, heart.gender, heart.accent, heart.name) == ("en", "female", "us", "Heart")
     assert (george.language, george.gender, george.accent, george.name) == ("en", "male", "gb", "George")
@@ -51,7 +52,7 @@ def test_tts12_kokoro_voices_from_their_ids(monkeypatch):
 
 def test_tts13_unknown_backend_refused(tmp_path):
     with pytest.raises(ValueError, match="choose one of kokoro"):
-        backend.create("nope")
+        backend.create("nope", DataPaths(tmp_path))
 
 
 # ---------------------------------------------------------------- voice names (D-046)
@@ -86,7 +87,7 @@ def test_tts19_every_kokoro_voice_is_measured(monkeypatch):
     data = voice_traits.load()
     for v in [*kokoro.V10_VOICES["en"], *kokoro.V10_VOICES["zh"], *models.ZH_VOICES]:
         assert v in data and set(data[v]) <= {"low", "high", "slow", "fast"}, v
-    assert KokoroBackend().voice("af_nicole").traits == ("low", "slow")
+    assert KokoroBackend(DataPaths.from_env()).voice("af_nicole").traits == ("low", "slow")
 
 
 def test_tts20_info_names_every_voice(api):  # noqa: F811
@@ -104,7 +105,8 @@ class OtherTTS(backend.Backend):
 
     id, name, sample_rate = "other", "Other TTS", 16000
 
-    def __init__(self):
+    def __init__(self, paths):
+        super().__init__(paths)
         self.unloaded = False
 
     def languages(self):
@@ -150,7 +152,7 @@ def test_tts14_which_backend(tmp_path, monkeypatch, other):
 
 
 def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F811
-    old, freed = service.jobs.tts, []
+    old, freed = api.ctx.speech.tts, []
     monkeypatch.setattr(old, "unload", lambda repo=None: freed.append(repo), raising=False)
     s = api.get(f"{V1}/settings/tts").json()
     assert s["backend"] == "kokoro" and s["fixed_by"] is None
@@ -162,15 +164,15 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
     draft_id = _upload(api, "story.txt", STORY.encode())  # af_heart, picked with Kokoro
     _wait(api, draft_id, "review")
 
-    service.jobs.jobs["x"] = {"status": "running", "voice": "af_heart"}
+    api.ctx.jobs.jobs["x"] = {"status": "running", "voice": "af_heart"}
     r = api.put(f"{V1}/settings/tts", json={"backend": "other"})
     assert r.status_code == 409 and "queued or running" in r.json()["detail"]
-    del service.jobs.jobs["x"]
+    del api.ctx.jobs.jobs["x"]
     assert api.put(f"{V1}/settings/tts", json={"backend": "nope"}).status_code == 400
 
     r = api.put(f"{V1}/settings/tts", json={"backend": "other"})
     assert r.status_code == 200 and r.json()["backend"] == "other"
-    assert backend.read_settings(build.ROOT) == {"tts": "other"}  # kept for the next start
+    assert backend.read_settings(api.ctx.paths.root) == {"tts": "other"}  # kept for the next start
     info = api.get(f"{V1}/info").json()
     assert info["voices"] == ["ox_one"] and [lang["code"] for lang in info["languages"]] == ["en"]
     assert api.get(f"{V1}/voices/af_heart/sample").status_code == 404
@@ -181,10 +183,10 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
 
 
 def test_tts16_backend_fixed_at_start(api, other, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(service, "CLI_TTS", "kokoro")
-    service.jobs.tts = None  # made again from the setting, as at server start
+    api.ctx.speech.cli = "kokoro"
+    api.ctx.speech.tts = None  # made again from the setting, as at server start
     assert api.get(f"{V1}/settings/tts").json()["fixed_by"] == "--tts"
     r = api.put(f"{V1}/settings/tts", json={"backend": "other"})
     assert r.status_code == 409 and "--tts" in r.json()["detail"]
     with pytest.raises(ValueError, match="Unknown TTS backend"):
-        service.configure_tts("nope")
+        AppContext(api.ctx.paths, tts="nope").speech.check_choice()

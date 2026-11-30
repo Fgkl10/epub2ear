@@ -129,10 +129,11 @@ def load() -> dict[str, list[str]]:
 
 
 def main() -> None:
+    from ..paths import DataPaths
     from .kokoro import V10_VOICES, KokoroBackend
     from .models import ZH_VOICES, zh_installed
 
-    k = KokoroBackend()
+    k = KokoroBackend(DataPaths.from_env())
     sets = [("v1.0", lang, vs) for lang, vs in V10_VOICES.items()]
     if zh_installed():
         sets.append(("v1.1-zh", "zh", ZH_VOICES))

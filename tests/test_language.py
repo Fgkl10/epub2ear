@@ -3,6 +3,7 @@ import pytest
 
 from desktop.core.language import MIN_WORDS, check_language, english_score
 from desktop.core.parse import Book, Chapter, load_book
+from desktop.paths import DataPaths
 from desktop.tts import build
 from desktop.tts.kokoro import KokoroBackend
 from tests.epub_factory import build_epub, novel_spec
@@ -55,20 +56,20 @@ class ExplodingTTS(KokoroBackend):
         raise AssertionError("TTS must not run for a refused book")
 
 
-def test_lang05_build_refuses_before_tts(tmp_path, monkeypatch):
-    monkeypatch.setattr(build, "ROOT", tmp_path)
+def test_lang05_build_refuses_before_tts(tmp_path):
+    paths = DataPaths(tmp_path)
     src = tmp_path / "hu.txt"
     src.write_text("\n\n".join([HU] * 8), encoding="utf-8")
     with pytest.raises(ValueError, match="doesn't look like English"):
-        build.build_book(src, tmp_path / "lib", backend=ExplodingTTS())
+        build.build_book(src, tmp_path / "lib", backend=ExplodingTTS(paths), paths=paths)
     assert not (tmp_path / "lib").exists()  # nothing written
 
 
-def test_lang07_ignore_language_overrides(tmp_path, monkeypatch):
+def test_lang07_ignore_language_overrides(tmp_path):
     from tests.test_desktop import FakeTTS
 
-    monkeypatch.setattr(build, "ROOT", tmp_path)
     src = tmp_path / "hu.txt"
     src.write_text("\n\n".join([HU] * 8), encoding="utf-8")
-    out = build.build_book(src, tmp_path / "lib", backend=FakeTTS(), ignore_language=True)
+    out = build.build_book(src, tmp_path / "lib", backend=FakeTTS(), ignore_language=True,
+                           paths=DataPaths(tmp_path))
     assert (out / "book.json").exists()

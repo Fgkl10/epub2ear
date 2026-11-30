@@ -18,7 +18,9 @@ from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 
-from .backend import Backend, EngineInfo, Voice
+from ..core.assets import Voice
+from ..paths import DataPaths
+from .backend import Backend, EngineInfo
 
 KEY_ENV = "AZURE_SPEECH_KEY"
 REGION_ENV = "AZURE_SPEECH_REGION"
@@ -92,8 +94,8 @@ class AzureBackend(Backend):
     name = "Azure AI Speech"
     sample_rate = SAMPLE_RATE
 
-    def __init__(self, cache_dir: Path | None = None):
-        self._cache_dir = cache_dir
+    def __init__(self, paths: DataPaths):
+        super().__init__(paths)
         self._voices: list[Voice] | None = None
         self._lock = threading.Lock()
 
@@ -106,11 +108,7 @@ class AzureBackend(Backend):
         return kr
 
     def _cache_file(self, region: str) -> Path:
-        if self._cache_dir is None:
-            from . import build  # at call time: the data folder can be set after import (tests, EPUB2EAR_DATA)
-
-            return build.ROOT / "cache" / f"azure-voices-{region}.json"
-        return self._cache_dir / f"azure-voices-{region}.json"
+        return self.paths.cache / f"azure-voices-{region}.json"
 
     # ---- HTTP
 

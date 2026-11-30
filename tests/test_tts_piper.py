@@ -9,7 +9,8 @@ import types
 import numpy as np
 import pytest
 
-from desktop.server import service
+from desktop.core.background import BackgroundInstall
+from desktop.paths import DataPaths
 from desktop.tts import backend, piper, piper_voices
 from tests.test_api import _approve
 from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
@@ -86,7 +87,7 @@ def hub(monkeypatch, tmp_path):
     monkeypatch.setattr(piper_voices, "_hub_download", h.download)
     monkeypatch.delenv(backend.ENV, raising=False)
     FakeVoice.loads, FakeVoice.said = [], []
-    piper.voices.installing, piper.voices.errors = None, {}
+    monkeypatch.setattr(piper.voices, "job", BackgroundInstall())
     return h
 
 
@@ -106,7 +107,7 @@ def _row(api, voice):  # noqa: F811
 
 def _wait_download():
     for _ in range(100):
-        if piper.voices.installing is None:
+        if piper.voices.job.item is None:
             break
         time.sleep(0.05)
 
@@ -159,7 +160,7 @@ def test_tts35_own_voices():
 def test_tts36_synth(hub):
     hub.install(AMY)
     _own("lowvoice", code="en_US", rate=16000)
-    b = piper.PiperBackend()
+    b = piper.PiperBackend(DataPaths.from_env())
     assert b.voice_ids() == [AMY, "lowvoice"] and b.languages() == ["en"]
     assert b.default_voice("en") == AMY  # the preferred hifi_tts_92 isn't downloaded
     assert b.voice(AMY).public() == {"id": AMY, "gender": "female", "accent": "us", "name": "Amy", "number": None,
@@ -184,7 +185,7 @@ def test_tts36_synth(hub):
 def test_tts37_chinese_reads_simplified(hub):
     pytest.importorskip("opencc")
     hub.install(CHAOWEN)
-    b = piper.PiperBackend()
+    b = piper.PiperBackend(DataPaths.from_env())
     b.synth("這個問題。", CHAOWEN)
     assert FakeVoice.said[-1][0] == "这个问题。"
 
@@ -218,9 +219,9 @@ def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
     assert mine["voice"] is None and mine["label_key"] == "engine.piper.own" and not mine["deletable"]
     r = api.delete(f"{ASSETS}/mine")
     assert r.status_code == 400 and "models/piper" in r.json()["detail"]
-    service.jobs.jobs["x"] = {"status": "running", "voice": AMY}
+    api.ctx.jobs.jobs["x"] = {"status": "running", "voice": AMY}
     assert api.delete(f"{ASSETS}/{AMY}").status_code == 409
-    del service.jobs.jobs["x"]
+    del api.ctx.jobs.jobs["x"]
     r = api.delete(f"{ASSETS}/{AMY}")
     assert r.status_code == 200 and not next(v for v in _rows(r.json()) if v["id"] == AMY)["installed"]
     assert not (hub.root / piper_voices.BY_ID[AMY].files[0]).exists()
@@ -248,13 +249,13 @@ def test_tts40_convert_with_piper(api, hub):  # noqa: F811
     en = info["languages"][0]
     assert en["voices"] == [HIFI, "mine"] and [d["id"] for d in en["voice_details"]] == [HIFI]  # own: no details
     assert api.get(f"{V1}/voices/mine/sample").status_code == 200
-    assert list(service.SAMPLES.glob("piper-mine-*.m4a"))
+    assert list(api.ctx.paths.samples.glob("piper-mine-*.m4a"))
     draft_id = _upload(api, "story.txt", STORY.encode())
     _wait(api, draft_id, "review")
     d = _approve(api, draft_id, voice="mine")
     book = api.get(f"{V1}/books/{d['book_id']}").json()
     assert book["voice"] == "mine" and book["chapters"][0]["duration_ms"] > 0
-    assert service.jobs.tts.sample_rate == 22050
+    assert api.ctx.speech.tts.sample_rate == 22050
 
 
 def test_tts42_missing_language_and_no_voice(api, hub):  # noqa: F811

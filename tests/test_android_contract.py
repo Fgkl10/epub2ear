@@ -66,7 +66,7 @@ def _same_shape(fixture, live, path="$"):
 
 def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F811
     from desktop.server import api as api_module
-    from desktop.server import auth, network
+    from desktop.server import network
 
     # made-up PC: no real host name or addresses in a committed file (documentation-range IPs)
     monkeypatch.setattr(api_module.socket, "gethostname", lambda: "my-pc")
@@ -89,7 +89,7 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F81
         "settings_tts.json": api.get(f"{V1}/settings/tts").json(),
         "voice_samples.json": api.get(f"{V1}/voices/samples").json(),
     }
-    live = {name: _scrub(body, auth.token()) for name, body in live.items()}
+    live = {name: _scrub(body, api.ctx.tokens.token()) for name, body in live.items()}
     if os.environ.get("UPDATE_ANDROID_FIXTURES") == "1":
         FIXTURES.mkdir(parents=True, exist_ok=True)
         for name, body in live.items():
@@ -98,7 +98,7 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F81
         fixture = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
         diffs = _same_shape(fixture, body)
         assert not diffs, f"{name} changed shape (update the app's models, then the fixtures): {diffs}"
-    assert TOKEN not in json.dumps(live) or auth.token() != TOKEN  # the scrub ran
+    assert TOKEN not in json.dumps(live) or api.ctx.tokens.token() != TOKEN  # the scrub ran
 
 
 def _num(pattern, text):

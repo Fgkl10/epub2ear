@@ -16,10 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 
 from .. import MODELS, PROJECT, env
+from ..core.background import BackgroundInstall, InstallBusy
 
 VENV = PROJECT / ".venv-ocr-zh"
 MODELS_DIR = MODELS / "paddlex"
@@ -65,19 +65,24 @@ def gpu_found() -> bool:
         return False
 
 
+ITEM = "ocr-zh"  # the one thing ZhOcr's BackgroundInstall installs
+
+
 class ZhOcr:
-    """The install state of the Chinese OCR. One install at a time, in a background thread."""
+    """The install state of the Chinese OCR. One install at a time, in the background."""
 
     def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.installing = False
+        self.job = BackgroundInstall()
         self.removing = False  # a delete takes a minute or two (about 25 000 files)
         self.step: str | None = None
-        self.error: str | None = None
         self.build: str | None = None  # the build being installed
         self._gpu: bool | None = None  # nvidia-smi checked once
 
     # ------------------------------------------------------------ state
+
+    @property
+    def installing(self) -> bool:
+        return self.job.item is not None
 
     @staticmethod
     def managed() -> bool:
@@ -114,33 +119,33 @@ class ZhOcr:
         return "gpu" if self._gpu else "cpu"
 
     def status(self) -> dict:
-        installed = None if self.installing or self.removing else self.installed_build()
-        build = self.build if self.installing else installed or self.wanted_build()
+        installing = self.installing  # read once: the install thread can end while this runs
+        installed = None if installing or self.removing else self.installed_build()
+        build = (self.build if installing else installed) or self.wanted_build()
         total = TOTAL_BYTES[build]
         # pip downloads into the cache first, then unpacks into the venv: the larger of the two, so nothing counts twice.
-        done = (max(_folder_bytes(VENV), _folder_bytes(PIP_CACHE)) + _folder_bytes(MODELS_DIR)
-                if self.installing else 0)
-        return {"installed": installed is not None, "installing": self.installing, "removing": self.removing,
+        done = max(_folder_bytes(VENV), _folder_bytes(PIP_CACHE)) + _folder_bytes(MODELS_DIR) if installing else 0
+        return {"installed": installed is not None, "installing": installing, "removing": self.removing,
                 "step": self.step,
                 "steps": len(STEPS), "build": build, "done_bytes": min(done, total), "total_bytes": total,
-                "error": self.error, "managed": self.managed(), "in_use": in_use()}
+                "error": self.job.errors.get(ITEM), "managed": self.managed(), "in_use": in_use()}
 
     # ------------------------------------------------------------ install
 
-    def install(self) -> None:
-        """Start the install. Raises PermissionError for a venv set by EPUB2EAR_OCR_ZH_PYTHON, RuntimeError while an
-        install or a delete runs, FileExistsError when it is installed already."""
+    def install(self) -> bool:
+        """Start the install. False when it is installed already. Raises PermissionError for a venv set by
+        EPUB2EAR_OCR_ZH_PYTHON, InstallBusy while an install or a delete runs."""
         if not self.managed():
             raise PermissionError("The Chinese OCR is set by EPUB2EAR_OCR_ZH_PYTHON; install it there by hand")
-        with self.lock:
-            if self.installing:
-                raise RuntimeError("The Chinese OCR is being installed")
-            if self.removing:
-                raise RuntimeError("The Chinese OCR is being deleted: wait for it to finish")
-            if self.installed_build():
-                raise FileExistsError("The Chinese OCR is installed already")
-            self.installing, self.error, self.step, self.build = True, None, STEPS[0], self.wanted_build()
-        threading.Thread(target=self._install, daemon=True).start()
+        return self.job.start(ITEM, self._install, self._prepare, "The Chinese OCR is being installed")
+
+    def _prepare(self) -> bool:
+        if self.removing:
+            raise InstallBusy("The Chinese OCR is being deleted: wait for it to finish")
+        if self.installed_build():
+            return False
+        self.step, self.build = STEPS[0], self.wanted_build()
+        return True
 
     def _install(self) -> None:
         log = tempfile.NamedTemporaryFile("w+", prefix="epub2ear-ocr-zh-", suffix=".log", delete=False,
@@ -149,16 +154,17 @@ class ZhOcr:
             for step in STEPS:
                 self.step = step
                 getattr(self, f"_step_{step}")(log)
-        except Exception as e:  # noqa: BLE001 - shown in Settings
+        except Exception as e:
             log.flush()
             log.seek(0)
             tail = log.read()[-1500:].strip()
-            self.error = f"Installing the Chinese OCR failed at step '{self.step}': {e}" + (f"\n{tail}" if tail else "")
             shutil.rmtree(VENV, ignore_errors=True)  # a half-made venv would look installed to a later check
+            raise RuntimeError(f"Installing the Chinese OCR failed at step '{self.step}': {e}"
+                               + (f"\n{tail}" if tail else "")) from e
         finally:
             log.close()
             Path(log.name).unlink(missing_ok=True)
-            self.installing, self.step = False, None
+            self.step = None
 
     @staticmethod
     def _run(cmd: list[str], log, env: dict | None = None) -> None:
@@ -209,18 +215,17 @@ class ZhOcr:
 
     def remove(self) -> None:
         """Delete the venv and the models. Raises PermissionError for a venv set by EPUB2EAR_OCR_ZH_PYTHON,
-        RuntimeError while installing, deleting or reading a scan. The folders go outside the lock, with `removing`
-        set: meanwhile status() says so, install() and a new Chinese OCR worker (engine.ChineseEngine) are refused."""
+        InstallBusy while installing, deleting or reading a scan, RuntimeError when files are left. The folders go
+        outside the lock, with `removing` set: meanwhile status() says so, install() and a new Chinese OCR worker
+        (engine.ChineseEngine) are refused."""
         if not self.managed():
             raise PermissionError("The Chinese OCR is set by EPUB2EAR_OCR_ZH_PYTHON; remove it there by hand")
-        with self.lock:
-            if self.installing:
-                raise RuntimeError("The Chinese OCR is being installed")
+        with self.job.deleting(ITEM, "The Chinese OCR is being installed"):
             if self.removing:
-                raise RuntimeError("The Chinese OCR is being deleted already")
+                raise InstallBusy("The Chinese OCR is being deleted already")
             if in_use():
-                raise RuntimeError("The Chinese OCR is reading a scan: wait for it to finish")
-            self.removing, self.error = True, None
+                raise InstallBusy("The Chinese OCR is reading a scan: wait for it to finish")
+            self.removing = True
         try:
             shutil.rmtree(VENV, ignore_errors=True)
             shutil.rmtree(MODELS_DIR, ignore_errors=True)

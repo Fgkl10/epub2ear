@@ -11,9 +11,11 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from desktop.server import app as server
-from desktop.server import service
-from desktop.tts import build
+from desktop.paths import DataPaths
+from desktop.server import drafts as drafts_module
+from desktop.server.app import create_app
+from desktop.server.context import AppContext
+from desktop.server.samples import SAMPLE_TEXTS
 from tests.epub_factory import build_epub, novel_spec
 from tests.test_desktop import FakeTTS
 from tests.test_language import EN, HU
@@ -26,8 +28,8 @@ STORY = ("Chapter 1\n\nIt was a dark night. The wind howled loudly over the hill
 class RecordingTTS(FakeTTS):
     """The shared backend, with every (voice, text) it was asked for recorded."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, paths):
+        super().__init__(paths)
         self.calls = []
 
     def synth(self, text, voice="af_heart", speed=1.0):
@@ -35,33 +37,21 @@ class RecordingTTS(FakeTTS):
         return super().synth(text, voice, speed)
 
 
+class Client(TestClient):
+    """A client of a server of its own. `with` starts the server's workers (without it, the app doesn't start)."""
+
+    def __init__(self, ctx: AppContext, **kw):
+        super().__init__(create_app(ctx), **kw)
+        self.ctx = ctx
+
+
 @pytest.fixture
-def api(tmp_path, monkeypatch):
-    monkeypatch.setattr(build, "ROOT", tmp_path)
-    monkeypatch.setattr(service, "LIBRARY", tmp_path / "library")
-    monkeypatch.setattr(service, "SAMPLES", tmp_path / "samples")
-    jobs = service.Jobs()
-    jobs.tts = RecordingTTS()  # model() returns it; the real Kokoro is never loaded
-    monkeypatch.setattr(service, "jobs", jobs)
-    monkeypatch.setattr(service, "drafts", service.Drafts(tmp_path / "drafts"))
-    yield TestClient(server.app)
-    # Stop this test's conversions before the next test starts. Its worker thread lives on and reads the patched
-    # build.ROOT when a job starts, so a leftover job would convert into the next test's folders. With the same book
-    # it would delete the shared cache folder when it completes (D-035), under the next test's own conversion.
-    _stop_jobs(jobs)
-
-
-def _stop_jobs(jobs, timeout=10):
-    for job_id, job in list(jobs.jobs.items()):
-        if job["status"] in ("queued", "running"):
-            try:
-                jobs.cancel(job_id)
-            except service.ServiceError:  # it ended in the meantime
-                pass
-    end = time.time() + timeout
-    while any(j["status"] == "running" for j in jobs.jobs.values()):
-        assert time.time() < end, "a conversion didn't stop at test teardown"
-        time.sleep(0.02)
+def api(tmp_path):
+    ctx = AppContext(DataPaths(tmp_path))
+    ctx.speech.tts = RecordingTTS(ctx.paths)  # backend() returns it; the real Kokoro is never loaded
+    with Client(ctx) as client:
+        yield client
+    assert ctx.close(), "a worker didn't stop at test teardown"  # nothing of this test runs on into the next one
 
 
 def _upload(api, name, data, **form):
@@ -165,7 +155,7 @@ def test_srv24_bad_ids_and_inputs(api):
     assert api.post(f"{V1}/drafts", files={"file": ("x.docx", b"x")}).status_code == 400
     long_name = "A Very Long Download Name, With (Commas) -- " * 6 + ".TXT"
     draft_id = _upload(api, long_name, STORY.encode())
-    saved = service.drafts.get(draft_id)["source"]
+    saved = api.ctx.drafts.get(draft_id)["source"]
     assert saved.endswith(".txt") and len(saved) <= 84 and "," not in saved and "(" not in saved
     assert _wait(api, draft_id, "review", "error")["status"] == "review"
     assert api.post(f"{V1}/drafts", files={"file": ("x.txt", b"x")}, data={"speed": "2.5"}).status_code == 400
@@ -174,8 +164,8 @@ def test_srv24_bad_ids_and_inputs(api):
 
 def test_srv28_ocr_mode_reaches_normalize(api, monkeypatch):
     seen = []
-    real = service.normalize
-    monkeypatch.setattr(service, "normalize", lambda *a, **k: seen.append(k["ocr"]) or real(*a, **k))
+    real = drafts_module.normalize
+    monkeypatch.setattr(drafts_module, "normalize",lambda *a, **k: seen.append(k["ocr"]) or real(*a, **k))
     draft_id = _upload(api, "story.txt", STORY.encode(), ocr="always")
     assert _wait(api, draft_id, "review")["ocr"] == "always" and seen == ["always"]
     r = api.post(f"{V1}/drafts", files={"file": ("x.pdf", b"x")}, data={"ocr": "sometimes"})
@@ -184,8 +174,8 @@ def test_srv28_ocr_mode_reaches_normalize(api, monkeypatch):
 
 def test_srv28_ocr_language_reaches_normalize(api, monkeypatch):
     seen = []
-    real = service.normalize
-    monkeypatch.setattr(service, "normalize", lambda *a, **k: seen.append(k["ocr_lang"]) or real(*a, **k))
+    real = drafts_module.normalize
+    monkeypatch.setattr(drafts_module, "normalize",lambda *a, **k: seen.append(k["ocr_lang"]) or real(*a, **k))
     first = _upload(api, "story.txt", STORY.encode())
     assert _wait(api, first, "review")["ocr_lang"] == "en"  # the default
     draft_id = _upload(api, "story2.txt", STORY.encode(), ocr_lang="zh")
@@ -212,25 +202,25 @@ def test_srv29_upload_cleaned_book_converts_directly(api, tmp_path):
 
 
 def test_srv30_voice_sample_made_once_and_cached(api):
-    tts = service.jobs.tts
+    tts = api.ctx.speech.tts
     r = api.get(f"{V1}/voices/bm_george/sample")
     assert r.status_code == 200 and r.headers["content-type"] == "audio/mp4" and len(r.content) > 1000
-    assert tts.calls == [("bm_george", service.SAMPLE_TEXTS["en"])]
+    assert tts.calls == [("bm_george", SAMPLE_TEXTS["en"])]
     assert api.get(f"{V1}/voices/bm_george/sample").content == r.content
     assert len(tts.calls) == 1  # the second click is served from the file
     assert api.get(f"{V1}/voices/zz_nobody/sample").status_code == 404
 
 
 def test_srv31_sample_does_not_change_a_conversions_voice(api):
-    tts = service.jobs.tts
+    tts = api.ctx.speech.tts
     draft_id = _upload(api, "story.txt", STORY.encode())
     _wait(api, draft_id, "review")
     api.post(f"{V1}/drafts/{draft_id}/approve", json={"voice": "af_heart"})
     api.get(f"{V1}/voices/bm_george/sample")  # while (or just before) the book converts
     d = _wait(api, draft_id, "done")
     assert api.get(f"{V1}/books/{d['book_id']}").json()["voice"] == "af_heart"
-    assert {v for v, text in tts.calls if text != service.SAMPLE_TEXTS["en"]} == {"af_heart"}
-    assert ("bm_george", service.SAMPLE_TEXTS["en"]) in tts.calls  # the sample asked for its own voice
+    assert {v for v, text in tts.calls if text != SAMPLE_TEXTS["en"]} == {"af_heart"}
+    assert ("bm_george", SAMPLE_TEXTS["en"]) in tts.calls  # the sample asked for its own voice
 
 
 def test_srv35_saved_samples_can_be_deleted(api):
@@ -240,7 +230,7 @@ def test_srv35_saved_samples_can_be_deleted(api):
     kept = api.get(f"{V1}/voices/samples").json()
     assert kept["count"] == 2 and kept["bytes"] > 0
     assert api.delete(f"{V1}/voices/samples").json() == {"count": 0, "bytes": 0}
-    assert not list(service.SAMPLES.glob("*.m4a"))
+    assert not list(api.ctx.paths.samples.glob("*.m4a"))
     assert api.get(f"{V1}/voices/af_heart/sample").status_code == 200  # made again
     assert api.get(f"{V1}/voices/samples").json()["count"] == 1
 
@@ -259,7 +249,11 @@ def test_srv25_restart_marks_interrupted_drafts(tmp_path):
         (root / draft_id).mkdir(parents=True)
         (root / draft_id / "draft.json").write_text(json.dumps(
             {"id": draft_id, "status": status, "created": 0, "error": None, "message": ""}), encoding="utf-8")
-    drafts = service.Drafts(root)
+    ctx = AppContext(DataPaths(tmp_path))
+    drafts = ctx.drafts
+    assert drafts.drafts == {}  # nothing is read before the server starts
+    ctx.start()
+    assert ctx.close()
     assert drafts.drafts["aaa"]["status"] == "error" and "restart" in drafts.drafts["aaa"]["error"]
     assert drafts.drafts["bbb"]["status"] == "review" and "approve again" in drafts.drafts["bbb"]["message"]
     assert drafts.drafts["ccc"]["status"] == "review"

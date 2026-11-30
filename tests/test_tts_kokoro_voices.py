@@ -1,23 +1,23 @@
 """Which Kokoro voices the voice lists offer, picked in Settings (D-051)."""
-from desktop.server import service
-from desktop.tts import build, kokoro, models
+from desktop.paths import DataPaths
+from desktop.tts import kokoro, models
 from desktop.tts.kokoro import SHOWN_BY_DEFAULT, V10_VOICES, KokoroBackend
 from tests.test_server import V1, STORY, _upload, _wait, api  # noqa: F401
 
 
-def test_tts43_catalog_and_defaults(tmp_path, monkeypatch):
-    monkeypatch.setattr(build, "ROOT", tmp_path)
+def test_tts43_catalog_and_defaults(tmp_path):
+    paths = DataPaths(tmp_path)
     assert len(V10_VOICES["en"]) == 28 and len(V10_VOICES["zh"]) == 8
     every = [v for ids in V10_VOICES.values() for v in ids]
     assert len(set(every)) == len(every)
     assert all(set(SHOWN_BY_DEFAULT[lang]) <= set(V10_VOICES[lang]) for lang in V10_VOICES)
-    k = KokoroBackend()
+    k = KokoroBackend(paths)
     # nothing saved: the 14 English and 8 Chinese voices offered before D-051
     assert k.voice_ids("en") == SHOWN_BY_DEFAULT["en"] and k.voice_ids("zh") == V10_VOICES["zh"]
     assert "am_echo" not in k.voice_ids() and "am_echo" in k.all_voice_ids()
     assert k.voice("am_echo") is None and k.voice_language("am_echo") == "en"
     # a saved choice; a language left empty by hand gets its defaults back
-    kokoro.save_shown_v10({"am_echo", "bf_lily"})
+    kokoro.save_shown_v10(paths, {"am_echo", "bf_lily"})
     assert k.voice_ids("en") == ["am_echo", "bf_lily"] and k.voice_ids("zh") == V10_VOICES["zh"]
     assert k.default_voice("en") == "am_echo"  # af_heart isn't offered: the first one that is
 
@@ -57,10 +57,10 @@ def test_tts45_last_voice_and_voice_in_use(api):  # noqa: F811
         assert api.delete(f"{ASSETS}/{v}").status_code == 200
     r = api.delete(f"{ASSETS}/{V10_VOICES['zh'][0]}")
     assert r.status_code == 400 and "at least one" in r.json()["detail"]
-    service.jobs.jobs["x"] = {"status": "running", "voice": "bm_george"}
+    api.ctx.jobs.jobs["x"] = {"status": "running", "voice": "bm_george"}
     r = api.delete(f"{ASSETS}/bm_george")
     assert r.status_code == 409
-    del service.jobs.jobs["x"]
+    del api.ctx.jobs.jobs["x"]
     assert api.delete(f"{ASSETS}/bm_george").status_code == 200
     # a voice no longer offered can't be picked for a book
     draft_id = _upload(api, "story.txt", STORY.encode())
@@ -76,7 +76,7 @@ def test_tts46_v11_zh_lists_english_only(api, monkeypatch):  # noqa: F811
     assert group["status_key"] == "engine.kokoro.voices.v11_zh"
     assert {v["language"] for v in group["assets"]} == {"en"}
     # a hidden Chinese v1.0 voice can still be unticked, but not while a conversion reads with it
-    service.jobs.jobs["x"] = {"status": "running", "voice": "zf_xiaoxiao"}
+    api.ctx.jobs.jobs["x"] = {"status": "running", "voice": "zf_xiaoxiao"}
     assert api.delete(f"{ASSETS}/zf_xiaoxiao").status_code == 409
-    del service.jobs.jobs["x"]
+    del api.ctx.jobs.jobs["x"]
     assert api.delete(f"{ASSETS}/zf_xiaoxiao").status_code == 200

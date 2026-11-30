@@ -1,4 +1,4 @@
-"""The Chinese OCR installed and removed from Settings (desktop/ocr/zh_install.py, /ocr/zh, D-055).
+"""The Chinese OCR installed and removed from Settings (desktop/ocr/zh_install.py and assets.py, D-055, D-056).
 IDs: OCRZH-xx in desktop/docs/test-cases.md. No real venv or pip: the folders live in tmp_path and the steps are fakes."""
 import sys
 import threading
@@ -7,7 +7,7 @@ import time
 import pytest
 
 from desktop.ocr import engine, zh_install
-from desktop.server import service
+from desktop.ocr.assets import ZH_ASSET, ZhOcrAssets
 from tests.test_server import V1, api  # noqa: F401 - api is a fixture
 
 
@@ -88,8 +88,7 @@ def test_ocrzh02_install_runs_three_steps_then_reports_installed(ocr):
     s = ocr.status()
     assert ocr.ran == ["venv", ("packages", "gpu"), "models"]
     assert (s["installed"], s["build"], s["error"], s["step"]) == (True, "gpu", None, None)
-    with pytest.raises(FileExistsError):
-        ocr.install()
+    assert ocr.install() is False and len(ocr.ran) == 3  # installed already: nothing happens
 
 
 def test_ocrzh02_cpu_build_without_nvidia(ocr, monkeypatch):
@@ -201,26 +200,73 @@ def test_ocrzh05_a_venv_set_by_the_variable_is_left_alone(ocr, monkeypatch, tmp_
 
 
 def test_ocrzh06_api(api, ocr, monkeypatch, tmp_path):  # noqa: F811
-    r = api.get(f"{V1}/ocr/zh")
-    assert r.status_code == 200 and r.json()["installed"] is False
+    """On the same routes as every engine's assets; /info says which id reads Chinese scans (D-056)."""
+    owner = api.get(f"{V1}/info").json()["ocr_assets"]["zh"]
+    url = f"{V1}/engines/{owner}/assets"
+    item = f"{url}/{ZH_ASSET}"
+
+    def row(r):
+        assert r.status_code == 200, r.text
+        (group,) = r.json()["groups"]
+        (asset,) = group["assets"]
+        return asset
+
+    asset = row(api.get(url))
+    assert not asset["installed"] and asset["installable"] and asset["scan_languages"] == ["zh"]
     ocr.gate.clear()
-    assert api.post(f"{V1}/ocr/zh").json()["installing"] is True
-    assert api.post(f"{V1}/ocr/zh").status_code == 409  # installing
-    assert api.delete(f"{V1}/ocr/zh").status_code == 409
+    assert row(api.post(item))["installing"] is True
+    assert api.post(item).status_code == 409  # installing
+    assert api.delete(item).status_code == 409
     ocr.gate.set()
     _until(lambda: not ocr.installing)
-    assert api.get(f"{V1}/ocr/zh").json()["installed"] is True
-    assert api.post(f"{V1}/ocr/zh").status_code == 409  # installed already
-    # a Chinese scan being cleaned keeps it
-    with service.drafts.lock:
-        service.drafts.drafts["x"] = {"id": "x", "status": "cleaning", "ocr_lang": "zh"}
-    r = api.delete(f"{V1}/ocr/zh")
+    assert row(api.get(url))["installed"] is True
+    assert row(api.post(item))["installed"] is True and len(ocr.ran) == 3  # installed already: nothing happens
+    # a Chinese scan being cleaned keeps it; an English one doesn't
+    drafts = api.ctx.drafts
+    with drafts.lock:
+        drafts.drafts["x"] = {"id": "x", "status": "cleaning", "ocr_lang": "zh"}
+    r = api.delete(item)
     assert r.status_code == 409 and "being cleaned" in r.json()["detail"]
-    with service.drafts.lock:
-        del service.drafts.drafts["x"]
-    assert api.delete(f"{V1}/ocr/zh").json()["installed"] is False
+    with drafts.lock:
+        drafts.drafts["x"]["ocr_lang"] = "en"
+    assert row(api.delete(item))["installed"] is False
+    with drafts.lock:
+        del drafts.drafts["x"]
+    assert api.post(f"{url}/nope").status_code == 404 and api.delete(f"{url}/nope").status_code == 404
     monkeypatch.setenv("EPUB2EAR_OCR_ZH_PYTHON", str(tmp_path / "elsewhere" / "python.exe"))
-    assert api.post(f"{V1}/ocr/zh").status_code == 400
+    assert api.post(item).status_code == 400 and api.delete(item).status_code == 400
+    assert owner not in [b["id"] for b in api.get(f"{V1}/settings/tts").json()["backends"]]  # not a speech engine
+    assert api.get(f"{V1}/ocr/zh").status_code == 404  # the routes before D-056
+
+
+def test_ocrzh08_the_row_shows_every_state(ocr, monkeypatch, tmp_path):
+    def state():
+        (group,) = ZhOcrAssets().asset_groups()
+        (asset,) = group.assets
+        return group, asset
+
+    group, asset = state()
+    assert (group.status_key, group.status_params) == ("assets.ocr_zh.not_installed_gpu", {"mb": 4200})
+    ocr.gate.clear()
+    ocr.install()
+    _until(lambda: ocr.step == "packages")
+    group, asset = state()
+    assert asset.installing and group.status_key is None and asset.done_bytes > 0
+    assert (asset.status_key, asset.status_params) == ("assets.ocr_zh.step_packages", {"n": 2, "steps": 3})
+    ocr.gate.set()
+    _until(lambda: not ocr.installing)
+    group, asset = state()
+    assert asset.installed and group.status_key == "assets.ocr_zh.installed_gpu" and asset.status_key is None
+    monkeypatch.setattr(zh_install, "in_use", lambda: True)
+    assert state()[1].in_use
+    monkeypatch.setattr(zh_install, "in_use", lambda: False)
+    ocr.removing = True
+    group, asset = state()
+    assert asset.removing and asset.status_key == "assets.ocr_zh.deleting" and group.status_key is None
+    ocr.removing = False
+    monkeypatch.setenv("EPUB2EAR_OCR_ZH_PYTHON", str(tmp_path / "elsewhere" / "python.exe"))
+    group, asset = state()
+    assert group.status_key == "assets.ocr_zh.elsewhere" and not asset.installable and not asset.deletable
 
 
 def test_ocrzh07_missing_ocr_points_to_settings():

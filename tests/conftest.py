@@ -1,7 +1,7 @@
-"""Point the data folder away from the project before anything imports desktop.tts.build (D-032).
+"""Point the data folder away from the project (D-032).
 
-desktop/server/service.py loads drafts/ when it is imported. Without this, a test run would read the real drafts/ folder and
-rewrite drafts that a running server is converting.
+Tests give every server and conversion a folder of their own in tmp_path. This is the safety net for code that reads
+EPUB2EAR_DATA itself (a main(), DataPaths.from_env()): without it, a test could change the real drafts/ and library/.
 """
 import os
 import tempfile

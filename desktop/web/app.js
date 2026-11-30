@@ -75,6 +75,8 @@ async function loadInfo() {
   const info = await r.json();
   addrs = info.urls;
   setVoiceLanguages(info.languages);
+  OCR_ASSETS = info.ocr_assets || {};
+  showAssets('#ocrassets', ocrOwners());
   // The QR code starts on the default (local) address, or on the one picked last time in this browser.
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('ebookAudioAddress') || '{}'); } catch (e) { /* none */ }
@@ -163,36 +165,75 @@ async function ttsBackend(choice) {
   const notes = s.backends.filter(b => b.note_key && (b.id === s.backend || b.available === false));
   $('#ttsnote').hidden = !notes.length;
   $('#ttsnote').textContent = notes.map(b => t(b.note_key)).join(' ');
-  engineAssets();
+  showAssets('#assets', [s.backend]);
   if (choice && ok) loadInfo();
 }
 $('#ttsbackend').onchange = () => ttsBackend($('#ttsbackend').value);
 
-// What the engine in use lets the user manage (D-052): one box per asset group from /engines/{id}/assets, the same
-// code for every engine. A "download" group has Download / Delete and progress per row; a "toggle" group a tick per
-// row, with ▶ to hear the voice first. Texts are i18n keys the engine names. While a download runs the boxes
-// refresh; when what is installed or ticked changes, the voice lists follow.
-let assetsTimer = null;
-async function engineAssets(method = 'GET', id = '') {
-  const engine = ttsBackend.current;
-  if (!engine) return;
-  const base = `${API}/engines/${encodeURIComponent(engine)}/assets`;
-  const r = await fetch(id ? `${base}/${encodeURIComponent(id)}` : base, { method });
-  const err = r.ok ? '' : await errText(r);
-  const s = r.ok ? await r.json() : await (await fetch(base)).json();
-  if (engine !== ttsBackend.current) return;  // another engine was picked meanwhile
-  const busy = s.groups.some(g => g.assets.some(a => a.installing));
+// What the OCR engines and the speech engine in use let the user manage (D-052, D-056): one box per asset group from
+// /engines/{id}/assets, the same code for every owner. A "download" group has Download / Delete and progress per row;
+// a "toggle" group a tick per row, with ▶ to hear the voice first. Texts are i18n keys the owner names. Each owner has
+// its own boxes, refresh timer and error, so a slow delete in one never holds up or redraws another.
+const OWNERS = {};  // id -> {id, url, box, groups, have, err, errId, asked, timer}
+let OCR_ASSETS = {};  // scan language -> the owner of its OCR engine, from /info
+const ocrOwners = () => [...new Set(Object.values(OCR_ASSETS))];
+// Show exactly these owners in the element `sel`, and refresh them.
+function showAssets(sel, ids) {
+  const parent = $(sel);
+  Object.values(OWNERS).filter(o => o.box.parentElement === parent && !ids.includes(o.id)).forEach(o => {
+    clearTimeout(o.timer);
+    o.box.remove();
+    delete OWNERS[o.id];
+  });
+  ids.forEach(id => {
+    OWNERS[id] ||= { id, url: `${API}/engines/${encodeURIComponent(id)}/assets`, groups: [], err: '', errId: '', asked: 0,
+                     box: parent.appendChild(document.createElement('div')) };
+    refreshAssets(OWNERS[id]);
+  });
+}
+async function refreshAssets(o) {
+  clearTimeout(o.timer);
+  const asked = ++o.asked;
+  const r = await fetch(o.url);
+  if (!r.ok) return;
+  const s = await r.json();
+  if (asked !== o.asked || OWNERS[o.id] !== o) return;  // asked again since, or another engine was picked
+  o.groups = s.groups;
+  drawAssets(o);
+  if (o.groups.some(g => g.assets.some(a => a.installing || a.removing))) o.timer = setTimeout(() => refreshAssets(o), 1500);
+  const have = o.groups.flatMap(g => g.assets.filter(a => a.installed).map(a => a.id)).join(',');
+  const changed = o.have !== undefined && o.have !== have;
+  o.have = have;
+  if (changed && o.id === ttsBackend.current) loadInfo();  // the voice lists follow what is installed or ticked
+  ocrHint();
+}
+async function changeAsset(o, method, id) {
+  o.err = '';
+  o.asked++;  // an answer from before the click must not redraw the row
+  clearTimeout(o.timer);
+  o.timer = setTimeout(() => refreshAssets(o), 1500);  // a delete can take minutes: show its state meanwhile
+  const r = await fetch(`${o.url}/${encodeURIComponent(id)}`, { method });
+  if (!r.ok) { o.err = await errText(r); o.errId = id; }
+  if (OWNERS[o.id] === o) refreshAssets(o);
+}
+function drawAssets(o) {
+  const { groups, err, box } = o;
+  const busy = groups.some(g => g.assets.some(a => a.installing));
   const mb = (n) => Math.round(n / 1e6);
   const label = (a) => a.voice ? voiceLabel(a.voice) : t(a.label_key, a.label_params);
   const downloadRow = (a) => {
     const facts = a.facts.map(f => esc(f.key ? t(f.key, f.params) : f.text)).filter(Boolean);
     if (a.link) facts.push(`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(t(a.link_key))}</a>`);
     // Hugging Face's xet transfer writes the file only at the end, so a count is shown only when there is one.
+    const doing = a.status_key ? t(a.status_key, a.status_params) : '';
     const act = a.installing
-      ? `<span class="muted">${esc(a.done_bytes ? t('assets.downloading', { done: mb(a.done_bytes), total: mb(a.total_bytes) })
+      ? `<span class="muted">${esc(doing)} ${esc(a.done_bytes ? t('assets.downloading', { done: mb(a.done_bytes), total: mb(a.total_bytes) })
         : t('assets.downloading_start'))}</span>`
-      : a.installed ? (a.deletable ? `<button type="button" data-del="${esc(a.id)}">${esc(t('assets.delete'))}</button>` : '')
-      : `<button type="button" data-get="${esc(a.id)}"${busy ? ' disabled' : ''}>${esc(t('assets.download'))}</button>`;
+      : a.removing ? `<span class="muted">${esc(doing || t('assets.deleting'))}</span>`
+      : a.installed ? (a.deletable ? `<button type="button" data-del="${esc(a.id)}"${a.in_use ? ' disabled' : ''}>${
+        esc(t('assets.delete'))}</button>` : '')
+      : a.installable ? `<button type="button" data-get="${esc(a.id)}"${busy ? ' disabled' : ''}>${
+        esc(t('assets.download'))}</button>` : '';
     const sub = facts.length ? `<br><span class="muted">${facts.join(' · ')}</span>` : '';
     const e = a.error ? `<div class="err">${esc(a.error)}</div>` : '';
     return `<div class="row"><span class="pvname">${esc(label(a))}${sub}${e}</span>${act}</div>`;
@@ -206,81 +247,37 @@ async function engineAssets(method = 'GET', id = '') {
     return (lang ? `<h3>${esc(langName[lang] || lang)}</h3>` : '') + of;
   }).join('');
   // A refusal shows in the box of the row it was about.
-  const errIn = err && (s.groups.find(g => g.assets.some(a => a.id === id)) || s.groups[0])?.id;
-  if (err && !errIn) alert(err);
-  const box = $('#assets');
-  box.innerHTML = s.groups.map(g => `<h2>${esc(t(g.title_key))}</h2><div class="card settings">
+  const errIn = err && (groups.find(g => g.assets.some(a => a.id === o.errId)) || groups[0])?.id;
+  if (err && !errIn) { o.err = ''; alert(err); }
+  box.innerHTML = groups.map(g => `<h2>${esc(t(g.title_key))}</h2><div class="card settings">
     <div class="muted">${esc(t(g.about_key))}</div>
     ${g.id === errIn ? `<div class="err">${esc(err)}</div>`
       : g.status_key ? `<div class="muted">${esc(t(g.status_key, g.status_params))}</div>` : ''}
     <div class="assetrows">${rows(g)}</div></div>`).join('');
-  box.querySelectorAll('[data-get]').forEach(b => b.onclick = () => engineAssets('POST', b.dataset.get));
+  box.querySelectorAll('[data-get]').forEach(b => b.onclick = () => changeAsset(o, 'POST', b.dataset.get));
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    const g = s.groups.find(x => x.assets.some(a => a.id === b.dataset.del));
-    if (!g.confirm_delete_key || confirm(t(g.confirm_delete_key, { id: b.dataset.del }))) engineAssets('DELETE', b.dataset.del);
+    const g = groups.find(x => x.assets.some(a => a.id === b.dataset.del));
+    if (g.confirm_delete_key && !confirm(t(g.confirm_delete_key, { id: b.dataset.del }))) return;
+    b.disabled = true;
+    b.textContent = t('assets.deleting');
+    changeAsset(o, 'DELETE', b.dataset.del);
   });
-  box.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => engineAssets(c.checked ? 'POST' : 'DELETE', c.dataset.tick));
+  box.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => changeAsset(o, c.checked ? 'POST' : 'DELETE', c.dataset.tick));
   box.querySelectorAll('.hear').forEach(b => b.onclick = () => hear(b));
-  clearTimeout(assetsTimer);
-  if (busy) assetsTimer = setTimeout(() => engineAssets(), 1500);
-  const have = s.groups.flatMap(g => g.assets.filter(a => a.installed).map(a => a.id)).join(',');
-  if (engineAssets.last?.engine === engine && engineAssets.last.have !== have) loadInfo();
-  engineAssets.last = { engine, have };
 }
 
-// ---------------- Chinese OCR (D-055): Download / Delete in Settings, from /ocr/zh. While it installs the box
-// refreshes; the Clean page says when a Chinese scan would need it.
-let ocrZhTimer = null;
-async function ocrZh(method = 'GET') {
-  const r = await fetch(`${API}/ocr/zh`, { method });
-  const err = r.ok ? '' : await errText(r);
-  const s = r.ok ? await r.json() : await (await fetch(`${API}/ocr/zh`)).json();
-  ocrZh.state = s;
-  const mb = (n) => Math.round(n / 1e6);
-  const build = s.build === 'gpu' ? t('ocr_zh.build_gpu') : t('ocr_zh.build_cpu');
-  let state, act = '';
-  if (s.installing) {
-    const steps = { venv: t('ocr_zh.step_venv'), packages: t('ocr_zh.step_packages'), models: t('ocr_zh.step_models') };
-    const n = Object.keys(steps).indexOf(s.step) + 1;
-    state = t('ocr_zh.step', { n, steps: s.steps, step: steps[s.step] || '' }) + ' ' +
-      (s.done_bytes ? t('assets.downloading', { done: mb(s.done_bytes), total: mb(s.total_bytes) }) : t('assets.downloading_start'));
-  } else if (s.removing) {  // a delete from another tab or before a reload: no button until it is done
-    state = t('ocr_zh.deleting');
-  } else if (!s.managed) {
-    state = t('ocr_zh.elsewhere');
-  } else if (s.installed) {
-    state = t('ocr_zh.installed', { build });
-    act = `<button type="button" id="ocrzhdel"${s.in_use ? ' disabled' : ''}>${esc(t('assets.delete'))}</button>`;
-  } else {
-    state = t('ocr_zh.not_installed', { build, mb: mb(s.total_bytes) });
-    act = `<button type="button" id="ocrzhget">${esc(t('assets.download'))}</button>`;
-  }
-  $('#ocrzhstate').textContent = state;
-  $('#ocrzhact').innerHTML = act;
-  const shownErr = err || s.error || '';
-  $('#ocrzherr').textContent = shownErr;
-  $('#ocrzherr').hidden = !shownErr;
-  $('#ocrzhget')?.addEventListener('click', () => ocrZh('POST'));
-  $('#ocrzhdel')?.addEventListener('click', (e) => {
-    if (!confirm(t('ocr_zh.confirm_delete'))) return;
-    e.target.disabled = true;  // about 25 000 files: it takes a minute or two
-    e.target.textContent = t('ocr_zh.deleting');
-    ocrZh('DELETE');
-  });
-  clearTimeout(ocrZhTimer);
-  if (s.installing || s.removing) ocrZhTimer = setTimeout(() => ocrZh(), 1500);
-  ocrZhHint();
+// Under the Clean form: a PDF in a scan language whose OCR engine is missing (or still installing), from the rows
+// Settings shows (D-055). A language without an owner in /info (English) has nothing to install there.
+function ocrHint() {
+  const pdf = /\.pdf$/i.test($('#file').files[0]?.name || ''), lang = $('#ocrlang').value;
+  const row = OWNERS[OCR_ASSETS[lang]]?.groups.flatMap(g => g.assets).find(a => a.scan_languages.includes(lang));
+  const language = { en: t('voice_lang.en'), zh: t('voice_lang.zh') }[lang] || lang;
+  const text = !row || !pdf || $('#ocr').value === 'never' || row.installed ? ''
+    : row.installing ? t('ocr.installing', { language }) : t('ocr.missing', { language });
+  $('#ocrassethinttext').textContent = text;
+  $('#ocrassethint').hidden = !text;
 }
-// Under the Clean form: a PDF read as Chinese while the Chinese OCR is missing (or still installing).
-function ocrZhHint() {
-  const s = ocrZh.state;
-  const pdf = /\.pdf$/i.test($('#file').files[0]?.name || '');
-  const zh = pdf && $('#ocr').value !== 'never' && $('#ocrlang').value === 'zh';
-  const text = !s || !zh || s.installed ? '' : s.installing ? t('ocr_zh.hint_installing') : t('ocr_zh.hint_missing');
-  $('#ocrzhhinttext').textContent = text;
-  $('#ocrzhhint').hidden = !text;
-}
-$('#ocrzhopen').onclick = () => openSettings();
+$('#ocrassetopen').onclick = () => openSettings();
 
 // ---------------- the phone's address: the QR code can show any of the PC's addresses, or one typed by hand
 let addrs = [];  // [{address, adapter, url, pair_url, qr_svg}], the default first
@@ -330,7 +327,7 @@ const settingsDlg = $('#settings');
 let settingsPushed = false;  // opened with the button in this visit: closing goes back one step
 function syncSettings() {
   const want = location.hash === '#settings';
-  if (want && !settingsDlg.open) { settingsDlg.showModal(); ocrZh(); }
+  if (want && !settingsDlg.open) { settingsDlg.showModal(); showAssets('#ocrassets', ocrOwners()); }
   if (!want && settingsDlg.open) { settingsDlg.close(); settingsPushed = false; }
 }
 function openSettings() {
@@ -554,11 +551,11 @@ function ocrForFile() {
   $('#ocr').disabled = !pdf;
   $('#ocrlang').disabled = !pdf || $('#ocr').value === 'never';
   $('#ocrhint').textContent = pdf ? '' : t('ocr.hint');
-  ocrZhHint();
+  ocrHint();
 }
 $('#file').onchange = () => { ocrForFile(); formMsg('#cleanmsg', ''); };
 $('#ocr').onchange = ocrForFile;
-$('#ocrlang').onchange = ocrZhHint;
+$('#ocrlang').onchange = ocrHint;
 
 $('#stdform').onsubmit = async (e) => {
   e.preventDefault();
@@ -789,5 +786,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  $('#ocrlang').value = ocrLangDefault(); ocrForFile(); ocrZh(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
+  $('#ocrlang').value = ocrLangDefault(); ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });

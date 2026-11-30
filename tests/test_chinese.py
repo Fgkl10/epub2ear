@@ -6,7 +6,8 @@ from desktop.core.language import check_language, detect_language
 from desktop.core.normalize import _is_title_page, _key, _plausible_title, _unlabel, normalize
 from desktop.core.parse import Book, Chapter, load_book, unwrap
 from desktop.core.segment import MAX_CHARS_ZH, split_paragraph, split_text
-from desktop.server import service
+from desktop.paths import DataPaths
+from desktop.server.samples import SAMPLE_TEXTS
 from desktop.tts import kokoro, models
 from tests.epub_factory import Page, Spec, build_epub
 from tests.test_language import EN, book
@@ -140,8 +141,8 @@ def test_zh06_english_splitting_unchanged():
 
 # ---------------------------------------------------------------- voices
 
-def test_zh07_voices_by_language(monkeypatch):
-    k = kokoro.KokoroBackend()
+def test_zh07_voices_by_language(monkeypatch, tmp_path):
+    k = kokoro.KokoroBackend(DataPaths(tmp_path))
     assert k.voice_language("zf_xiaoxiao") == "zh" and k.voice_language("bm_george") == "en"
     assert k.voice_for("bm_george", "zh") == "zf_xiaoxiao"  # English voice, Chinese book
     assert k.voice_for("zm_yunxi", "zh") == "zm_yunxi"
@@ -179,7 +180,7 @@ def test_zh09_english_voice_gives_way_for_a_chinese_book(api):  # noqa: F811
 
 def test_zh10_chinese_voice_sample_reads_chinese(api):  # noqa: F811
     assert api.get(f"{V1}/voices/zf_xiaoxiao/sample").status_code == 200
-    assert service.jobs.tts.calls[-1] == ("zf_xiaoxiao", service.SAMPLE_TEXTS["zh"])
+    assert api.ctx.speech.tts.calls[-1] == ("zf_xiaoxiao", SAMPLE_TEXTS["zh"])
     assert api.get(f"{V1}/voices/zf_001/sample").status_code == 404  # v1.1-zh is not installed
 
 
@@ -201,7 +202,7 @@ class FakeZhModel:
 def test_zh11_install_and_remove_the_zh_model(api, monkeypatch):  # noqa: F811
     fake, unloaded = FakeZhModel(), []
     monkeypatch.setattr(kokoro, "zh_model", fake)
-    monkeypatch.setattr(service.jobs.tts, "unload", unloaded.append, raising=False)
+    monkeypatch.setattr(api.ctx.speech.tts, "unload", unloaded.append, raising=False)
     url = f"{V1}/engines/kokoro/assets/{kokoro.ZH_ASSET}"
 
     def model(body):
@@ -213,9 +214,9 @@ def test_zh11_install_and_remove_the_zh_model(api, monkeypatch):  # noqa: F811
     assert row["installed"] is False and row["total_bytes"] == models.ZH_SIZE and len(row["voices"]) > 90
     assert model(api.post(url).json())["installed"] is True
     # refused while a conversion uses one of its voices
-    service.jobs.jobs["x"] = {"status": "running", "voice": "zf_001"}
+    api.ctx.jobs.jobs["x"] = {"status": "running", "voice": "zf_001"}
     r = api.delete(url)
     assert r.status_code == 409 and "cancel it first" in r.json()["detail"]
-    service.jobs.jobs["x"]["status"] = "done"
+    api.ctx.jobs.jobs["x"]["status"] = "done"
     assert model(api.delete(url).json())["installed"] is False
     assert unloaded == [models.ZH_REPO]  # the loaded copy leaves the GPU

@@ -14,126 +14,32 @@ import json
 import os
 import pkgutil
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Callable
 
 import numpy as np
 
 from .. import ENV_PREFIX, env
+from ..core.assets import AssetGroup, AssetNotFound, Voice
+from ..paths import DataPaths
 
 DEFAULT_BACKEND = "kokoro"
 SETTINGS_FILE = "settings.json"  # in the data folder, next to library/ (written by the server's page)
 ENV = ENV_PREFIX + "TTS"  # the old EBOOK_AUDIO_TTS is read too (desktop.env)
 
 
-@dataclass(frozen=True)
-class Voice:
-    """One voice. `language` uses core/language.py's codes ("en", "zh"). `name` is the voice's own name ("Heart"),
-    None for a numbered voice. `traits` are measured words ("low"/"high" pitch, "slow"/"fast" pace) that tell voices
-    of the same language and gender apart (D-046)."""
-
-    id: str
-    language: str
-    gender: str  # "female" | "male"
-    accent: str | None = None  # "us" | "gb", for English
-    name: str | None = None
-    number: int | None = None
-    traits: tuple[str, ...] = field(default=())
-
-    def public(self) -> dict:
-        return {"id": self.id, "gender": self.gender, "accent": self.accent, "name": self.name,
-                "number": self.number, "traits": list(self.traits)}
-
-
-# ---------------------------------------------------------------- assets (D-052)
-
-class AssetNotFound(KeyError):
-    """No such asset (HTTP 404)."""
-
-
-class AssetRefused(ValueError):
-    """The user can't do that to this asset (HTTP 400): the message says why."""
-
-
-class AssetBusy(RuntimeError):
-    """Not now (HTTP 409): another download is running, or this one is."""
-
-
-@dataclass(frozen=True)
-class Fact:
-    """One short fact on an asset's row: an i18n key with its values, or plain text (a license name, "medium")."""
-
-    key: str | None = None
-    params: dict = field(default_factory=dict)
-    text: str = ""
-
-    def public(self) -> dict:
-        return {"key": self.key, "params": dict(self.params), "text": self.text}
-
-
-@dataclass(frozen=True)
-class Asset:
-    """Something an engine lets the user install and delete (a model, a downloadable voice), or tick and untick (a
-    voice offered in the lists). Labels are i18n keys in desktop/web/i18n/ (keys start "engine.<id>.") or a voice,
-    which the page names like the voice lists do. `voices`: the voices this asset provides, so the server refuses
-    deleting it while a conversion reads with one of them."""
-
-    id: str
-    language: str | None = None  # rows are grouped by language on the page; None: no heading
-    voice: Voice | None = None
-    label_key: str | None = None
-    label_params: dict = field(default_factory=dict)
-    facts: tuple[Fact, ...] = ()
-    size_bytes: int | None = None
-    link: str | None = None
-    link_key: str | None = None
-    installed: bool = False  # a toggle: ticked
-    installing: bool = False
-    done_bytes: int = 0
-    total_bytes: int = 0
-    error: str | None = None
-    deletable: bool = True
-    hearable: bool = False  # ▶ plays /voices/{id}/sample
-    voices: tuple[str, ...] = ()
-
-    def public(self) -> dict:
-        return {"id": self.id, "language": self.language, "voice": self.voice.public() if self.voice else None,
-                "label_key": self.label_key, "label_params": dict(self.label_params),
-                "facts": [f.public() for f in self.facts], "size_bytes": self.size_bytes, "link": self.link,
-                "link_key": self.link_key, "installed": self.installed, "installing": self.installing,
-                "done_bytes": self.done_bytes, "total_bytes": self.total_bytes, "error": self.error,
-                "deletable": self.deletable, "hearable": self.hearable, "voices": list(self.voices)}
-
-
-@dataclass(frozen=True)
-class AssetGroup:
-    """One box in Settings. kind "download": a Download / Delete button and progress per row; "toggle": a tick per
-    row (install = tick, delete = untick)."""
-
-    id: str
-    kind: Literal["download", "toggle"]
-    title_key: str
-    about_key: str
-    assets: tuple[Asset, ...] = ()
-    status_key: str | None = None
-    status_params: dict = field(default_factory=dict)
-    confirm_delete_key: str | None = None  # given {id}
-
-    def public(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "title_key": self.title_key, "about_key": self.about_key,
-                "status_key": self.status_key, "status_params": dict(self.status_params),
-                "confirm_delete_key": self.confirm_delete_key, "assets": [a.public() for a in self.assets]}
-
-
 class Backend:
     """A speech engine. Subclasses set `id`, `name`, `sample_rate` and implement the four methods marked below.
     synth() is called from the conversion worker and from voice samples at the same time, so it must be safe to call
-    from two threads (Kokoro takes a lock)."""
+    from two threads (Kokoro takes a lock). `paths` is the data folder, for an engine's settings and caches."""
 
     id = ""
     name = ""
     sample_rate = 24000
+
+    def __init__(self, paths: DataPaths) -> None:
+        self.paths = paths
 
     def languages(self) -> list[str]:  # implement: the languages its voices speak (a subset of core's)
         raise NotImplementedError
@@ -213,7 +119,7 @@ class EngineInfo:
 
     id: str
     name: str  # shown in the page's dropdown
-    factory: Callable[[], Backend]
+    factory: Callable[[DataPaths], Backend]
     order: int = 100  # place in the dropdown
     unavailable: Callable[[], str | None] | None = None
     note_key: str | None = None
@@ -248,9 +154,9 @@ def check_name(name: str) -> None:
         raise ValueError(f"Unknown TTS backend {name!r}: choose one of {', '.join(engines())}")
 
 
-def create(name: str) -> Backend:
+def create(name: str, paths: DataPaths) -> Backend:
     check_name(name)
-    return engines()[name].factory()
+    return engines()[name].factory(paths)
 
 
 def chosen(root: Path, cli: str | None = None) -> tuple[str, str | None]:

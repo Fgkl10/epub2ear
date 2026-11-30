@@ -29,15 +29,12 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 
 | Method & path | Purpose |
 |---|---|
-| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes, ocr_langs}`. `ocr_langs` is `["en", "zh"]`, the OCR languages an upload may pick (D-054). `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, except a voice of unknown gender (a Piper own voice, D-050), which is left out so clients show its id. In it, `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
+| `GET /info` | `{api_version: 1, name, url, qr_svg, urls, voices, default_voice, languages, ocr_modes, ocr_langs, ocr_assets}`. `ocr_langs` is `["en", "zh"]`, the OCR languages an upload may pick (D-054). `ocr_assets` is `{"zh": "ocr-zh"}`: for each scan language whose OCR is installed from Settings, the id to use in `/engines/{id}/assets` (D-056). `urls` lists every address of the PC, the default first, each as `{address, adapter, url, pair_url, qr_svg}` with `pair_url` = `<url>/#token=<token>`. `url` and `qr_svg` are the first entry's. `languages` is `[{code: "en"\|"zh", voices, default_voice, voice_details}]` (D-043), the current backend's (D-045; Azure voice ids look like `en-US-AvaNeural`, with no traits, D-048); `voices` is all of them in one list and `default_voice` the English default, for apps before that. `voice_details` holds the same voices in the same order as `{id, gender: "female"\|"male", accent: "us"\|"gb"\|null, name, number, traits}`, except a voice of unknown gender (a Piper own voice, D-050), which is left out so clients show its id. In it, `name` is the voice's own name (null for a numbered voice), `number` a numbered voice's number, and `traits` measured words from `low`/`high` and `slow`/`fast` (D-046) |
 | `GET /settings/tts` | The speech engine (D-045): `{backend, backends: [{id, name, available, reason, note_key}], fixed_by}`; `note_key` is an i18n key of the web page shown while that engine is picked or not set up (Azure's privacy and cost note, D-052); `fixed_by` is `"--tts"` or `"EPUB2EAR_TTS"` (the old `"EBOOK_AUDIO_TTS"` when that variable set it, D-053) when the server's start fixed it, else null. `available` is false, with `reason`, for a backend that can't be used now: `azure` without `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (D-048), `piper` without the `piper-tts` package (D-050; with no voice downloaded it can still be picked, and converting is refused with 400 until one is) |
 | `PUT /settings/tts` | JSON `{backend}` → the same as GET; saved in `settings.json` for the next start. 400 for an unknown backend, one that isn't `available`, or Azure rejecting the key or region (its voice list is fetched here); 409 while a conversion is queued or running, or when `fixed_by` is set |
-| `GET /engines/{engine}/assets` | What an engine lets the user download, delete or tick in Settings (D-052): `EngineAssets` = `{engine, groups}`, explained below. Any engine, not only the one in use. 404 for an unknown engine |
-| `POST /engines/{engine}/assets/{asset}` | Install the asset (a download runs in the background: poll GET) or, in a toggle group, tick it → `EngineAssets`. Nothing happens when it is there already. 404 for an unknown asset, 400 when the engine refuses (Piper without the `piper-tts` package), 409 while another download runs |
-| `GET /ocr/zh` | The Chinese OCR for Settings (D-055): `{installed, installing, removing, step (venv\|packages\|models), steps, build (gpu\|cpu), done_bytes, total_bytes, error, managed, in_use}`. `build` is the installed build, or the one a Download picks (gpu when an NVIDIA driver is found). `managed` is false when `EPUB2EAR_OCR_ZH_PYTHON` points at another venv. Poll it while `installing` or `removing` |
-| `POST /ocr/zh` | Install it in the background (venv, pip packages, models) → the status. 409 while installing, while deleting or when installed, 400 when not `managed` |
-| `DELETE /ocr/zh` | Delete its venv, models and leftover pip cache → the status. 409 while installing or deleting, while a Chinese scan is being read, or while a draft with `ocr_lang` `zh` is cleaning; 400 when not `managed`. Takes a minute or two |
-| `DELETE /engines/{engine}/assets/{asset}` | Delete it or, in a toggle group, untick it → `EngineAssets`. 409 while a queued or running conversion uses one of its `voices`, or while it downloads; 400 when the engine refuses (a language's last offered Kokoro voice, a Piper voice file the user put in `models/piper/`); 404 for an unknown asset |
+| `GET /engines/{engine}/assets` | What an engine lets the user download, delete or tick in Settings (D-052): `EngineAssets` = `{engine, groups}`, explained below. Any speech engine, not only the one in use, or an OCR engine from `/info`'s `ocr_assets` (D-056). 404 for an unknown engine |
+| `POST /engines/{engine}/assets/{asset}` | Install the asset (a download runs in the background: poll GET) or, in a toggle group, tick it → `EngineAssets`. Nothing happens when it is there already. 404 for an unknown asset, 400 when the engine refuses (Piper without the `piper-tts` package, a Chinese OCR set with `EPUB2EAR_OCR_ZH_PYTHON`), 409 while another download runs. The Chinese OCR also answers 409 while it is being installed or deleted |
+| `DELETE /engines/{engine}/assets/{asset}` | Delete it or, in a toggle group, untick it → `EngineAssets`. 409 while a queued or running conversion uses one of its `voices`, while a scan in one of its `scan_languages` is being cleaned or read, or while it is being installed or deleted; 400 when the engine refuses (a language's last offered Kokoro voice, a Piper voice file the user put in `models/piper/`, a Chinese OCR set with `EPUB2EAR_OCR_ZH_PYTHON`); 404 for an unknown asset. Deleting the Chinese OCR takes a minute or two: GET says `removing` meanwhile |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
@@ -74,14 +71,20 @@ names reject `/`, `\`, and a leading `.` (path-traversal guard).
   params. `confirm_delete_key` is filled with `{id}`; null means no question.
 
 Each `AssetRow` is
-`{id, language, voice, label_key, label_params, facts, size_bytes, link, link_key, installed, installing, done_bytes,
-total_bytes, error, deletable, hearable, voices}`:
+`{id, language, voice, label_key, label_params, facts, size_bytes, link, link_key, installed, installing, removing,
+done_bytes, total_bytes, status_key, status_params, error, installable, deletable, in_use, hearable, voices,
+scan_languages}`:
 
 - `voice` is a `voice_details` entry (named like the voice lists) or null; then `label_key` names the row.
 - `facts` are `{key, params, text}`: an i18n key, or plain `text` when `key` is null.
 - `language` (`en`/`zh`/null) groups rows under a heading.
 - `hearable`: ▶ plays `GET /voices/{id}/sample`.
-- `voices`: what the server checks against running conversions before a DELETE.
+- `voices` and `scan_languages`: what the server checks against running conversions, and against scans being cleaned,
+  before a DELETE.
+- Since D-056: `status_key` (with `status_params`) is what the row is doing now ("Step 2 of 3: …"), shown before the
+  progress. `removing` means a slow delete is running, so there is no button. `installable` false means no Download
+  (it is set up outside the app). `in_use` means Delete is shown but disabled. Poll while a row is `installing` or
+  `removing`.
 
 What the engines offer today:
 
@@ -91,10 +94,14 @@ What the engines offer today:
 | `kokoro` | `voices` | toggle | Every v1.0 voice; `installed` = offered in the voice lists (D-051, saved in `settings.json`). Unticking deletes the voice's cached `.pt` (fetched again on its next use). The Chinese ones only while v1.1-zh isn't installed (then `status_key` says so) |
 | `piper` | `voices` | download | The catalog (60–120 MB each), then the own voices from `models/piper/` (`voice` null, `deletable` false) (D-050). No groups without the `piper-tts` package |
 | `azure` | (none) | | |
+| `ocr-zh` | `ocr` | download | `paddleocr`, the Chinese OCR (D-054, D-055), with `scan_languages` `["zh"]`. Not a speech engine, so it isn't in `/settings/tts`. The group's `status_key` gives the build (GPU or CPU; before installing, the one a Download picks, and its size) or says that it is installed elsewhere |
 
 Removed in D-052, with no client left that called them: `/models/zh` (GET, POST, DELETE),
 `/models/piper[/{voice}]` (GET, POST, DELETE) and `/settings/kokoro-voices[/{voice}]` (GET, PUT).
 `/engines/{engine}/assets` replaces them.
+
+Removed in D-056, also with no other client: `/ocr/zh` (GET, POST, DELETE). `/engines/ocr-zh/assets` replaces it.
+Installing the Chinese OCR when it is already installed is now 200 and does nothing, like every asset (it was 409).
 
 ## What the Android app calls
 
