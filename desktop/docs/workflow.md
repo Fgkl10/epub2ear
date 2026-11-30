@@ -97,17 +97,19 @@ sequenceDiagram
     Note over E,W: no venv: ValueError naming Settings and requirements-ocr-zh.txt. Worker died: the tail of its log
 ```
 
-### 0d. Installing and deleting the Chinese OCR in Settings (`ocr/zh_install.py`, `/ocr/zh`, D-055)
+### 0d. Installing and deleting the Chinese OCR in Settings (`ocr/zh_install.py`, `ocr/assets.py`, D-055, D-056)
+
+The calls are those of every asset (section 5). The owner id comes from `/info`'s `ocr_assets`.
 
 ```mermaid
 sequenceDiagram
     participant UI as Settings (web page)
-    participant S as server /ocr/zh
+    participant S as server /engines/ocr-zh/assets
     participant Z as zh_install.zh_ocr (thread)
     UI->>S: GET (Settings opens, page load)
-    S-->>UI: installed, build (gpu when nvidia-smi runs), managed, in_use
-    UI->>S: POST (Download)
-    S->>Z: install(): 409 while installing or installed, 400 for EPUB2EAR_OCR_ZH_PYTHON
+    S-->>UI: one row: installed, installable, in_use, and the build (gpu when nvidia-smi runs) as the group's status
+    UI->>S: POST /paddleocr (Download)
+    S->>Z: install(): nothing when installed, 409 while installing or deleting, 400 for EPUB2EAR_OCR_ZH_PYTHON
     loop every 1.5 s while installing
         UI->>S: GET → "Step n of 3" and MB so far
     end
@@ -115,7 +117,7 @@ sequenceDiagram
     Z->>Z: 2 packages: pip -r requirements-ocr-zh(-cpu).txt, cache and temp in models/pip-cache, up to 3 tries
     Z->>Z: 3 models: ChineseEngine reads a blank page (models → models/paddlex)
     Z->>Z: success: delete models/pip-cache. Failure: error with pip's last output, venv removed, cache kept
-    UI->>S: DELETE (confirmed)
+    UI->>S: DELETE /paddleocr (confirmed)
     S-->>UI: 409 while installing, a Chinese OCR worker runs, or a zh draft is cleaning
     S->>Z: remove(): removing set, then .venv-ocr-zh, models/paddlex, models/pip-cache deleted
     Note over UI,Z: while removing: every page shows Deleting…, install and new Chinese OCR workers refused
@@ -239,8 +241,8 @@ sequenceDiagram
     actor U as User (browser or Android app)
     participant UI as desktop/web/app.js (or the app)
     participant API as server/api.py (/api/v1)
-    participant C as service.Drafts: queue + clean worker
-    participant Q as service.Jobs: queue + convert worker
+    participant C as server/drafts.py Drafts: queue + clean worker
+    participant Q as server/jobs.py Jobs: queue + convert worker
     participant B as build_book
 
     U->>UI: Clean tab: pick file, OCR, scan language, (skip review? then also language ▸ voice, speed, D-049) → Clean
@@ -269,17 +271,20 @@ sequenceDiagram
     UI->>UI: chapter checkboxes: ticked = defaultChapters(draft) (✓ converted ones start unticked),<br/>language = report.language, voice/speed default to the library book's (warning if they differ)
     U->>UI: Approve & convert / Convert N chapters (voice, speed, ticked chapters)
     UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"} (all optional, all ticked → chapters null)
-    API->>Q: check chapters (400 if bad), book_id = make_book_id(std),<br/>voice = voice_for(voice, report.language) (D-043),<br/>submit(book.std.epub, draft_id, chapters, book_id) → draft status=queued, voice, book_id, last_chapters → {job_id}
-    Q->>Q: draft status=converting, one shared model (D-031)
-    Q->>B: build_book(std, LIBRARY, ..., progress, tts, chapters, merge=True, cancel=job event)
+    API->>C: approve(): check chapters (400 if bad), book_id = make_book_id(std),<br/>voice = voice_for(voice, report.language) (D-043)
+    C->>Q: make(book.std.epub, draft_id, chapters, book_id) → a job that isn't queued yet
+    C->>C: draft status=queued, voice, book_id, last_chapters, job_id
+    C->>Q: submit(job): only now can the worker take it or a cancel find it (D-056) → {job_id}
+    Q-->>C: listener (no lock held): job running → draft status=converting
+    Q->>B: build_book(std, ..., progress, the shared model (D-031), chapters, merge=True, cancel=job event, paths)
     B-->>Q: progress(done, total, msg) / out_dir
-    Q->>Q: job done, draft status=done + book_id (on error: draft back to review)
+    Q-->>C: listener: job done → draft status=done + book_id (on error: draft back to review)
     opt Cancel (draft or job card, D-038)
         U->>UI: Cancel → confirm
         UI->>API: POST /api/v1/drafts/{id}/cancel (or /jobs/{job_id}/cancel)
         API->>Q: Jobs.cancel(): queued → cancelled now, running → set the event (409 if ended)
         B-->>Q: raises Cancelled after the current sentence (finished chapters in book.json, sentences cached)
-        Q->>Q: job cancelled, draft back to review: "Cancelled: approve again to resume …"
+        Q-->>C: listener: job cancelled → draft back to review: "Cancelled: approve again to resume …"
     end
 ```
 
@@ -319,14 +324,17 @@ sequenceDiagram
     participant V as uvicorn
     participant P as Phone
 
-    Note over M: importing service loads drafts: cleaning → error, queued/converting → review (resume on approve)
+    Note over M: importing the server starts, reads and writes nothing (D-056)
+    M->>M: parse the arguments, AppContext(DataPaths.from_env(), …): nothing started or written yet
+    M->>M: check --tts and --advertise: a bad one exits here, with no data changed
     M->>M: create library/ if missing
-    M->>M: clean_leftovers(): delete *.tmp.m4a and *.npy.tmp under library/ and cache/ (D-036)
-    M->>M: auth.token(): read <data>/server-token, or make it (--new-token: make a new one) (D-037)
+    M->>M: clean_leftovers(): delete *.tmp.m4a and *.npy.tmp under library/ and cache/ (D-036).<br/>Before any worker starts: it could delete a file being written
+    M->>M: ctx.tokens.token(): read <data>/server-token, or make it (--new-token: make a new one) (D-037)
     M->>M: phone_addresses(--advertise): the default (local) address first, then the others, for mDNS. The console shows only the page URL, the addresses and their QR codes are on the page
     M->>Z: register _epub2ear._tcp.local. (every IPv4 address, port, path=/api/v1)
     Note over M,Z: on failure: print a hint and keep running without mDNS
-    M->>V: run on 0.0.0.0:port (timeout_graceful_shutdown = 1 s)
+    M->>V: run create_app(ctx) on 0.0.0.0:port (timeout_graceful_shutdown = 1 s)
+    V->>V: lifespan: ctx.start() loads the drafts (cleaning → error, queued/converting → review, resume on approve),<br/>then starts the two workers. It stops nothing at shutdown (D-036)
     P->>V: scan the QR code: http://<address>:<port>/#token=… (see 4b)
     P->>V: GET /api/v1/info (check api_version), GET /api/v1/books … with Authorization: Bearer <token>
     Note over P,Z: mDNS discovery (M4+) finds the address, the token still comes from the QR code
@@ -372,31 +380,34 @@ sequenceDiagram
 
 ## 5. An engine's assets in Settings (D-052)
 
-Every engine's models and voices go through the same calls. The page knows no engine: it draws one box per
-asset group from `/engines/{id}/assets`, for the engine in use.
+Every engine's models and voices go through the same calls, and so does the Chinese OCR (D-056). The page knows no
+engine: it draws one box per asset group from `/engines/{id}/assets`, first for the OCR owners in `/info`'s
+`ocr_assets`, then for the speech engine in use. Each owner has its own boxes, refresh timer and error, so a slow
+delete in one never holds up or redraws another. A DELETE also starts a refresh after 1.5 s, which shows `removing`
+while the request is still open; an answer older than the latest request is dropped.
 
 ```mermaid
 sequenceDiagram
     actor U as User (PC's page)
-    participant UI as app.js engineAssets()
+    participant UI as app.js refreshAssets() / changeAsset()
     participant API as /api/v1/engines/{id}/assets
-    participant S as service.py
-    participant E as the engine's Backend
+    participant S as server/assets.py
+    participant E as the AssetOwner (a Backend, or ocr/assets.py)
 
     UI->>API: GET
-    API->>S: engine_assets(id): the backend in use, else create(id)
+    API->>S: groups(id): an OCR owner, else the backend in use, else create(id, paths)
     S->>E: asset_groups()
     E-->>UI: groups: kind download or toggle, i18n keys, rows
     U->>UI: Download, or tick a toggle row
     UI->>API: POST /{asset}
     S->>E: install_asset(): a download runs in a background thread<br/>AssetRefused 400, AssetBusy 409, AssetNotFound 404
-    loop every 1.5 s while a row is installing
-        UI->>API: GET → installing, done_bytes
+    loop every 1.5 s while a row is installing or removing
+        UI->>API: GET → installing or removing, status_key, done_bytes
     end
-    UI->>UI: the installed or ticked set changed → loadInfo(): the voice lists follow
+    UI->>UI: the speech engine's installed or ticked set changed → loadInfo(): the voice lists follow
     U->>UI: Delete (confirm when the group asks), or untick
     UI->>API: DELETE /{asset}
-    S->>S: a queued or running job reads with one of the asset's voices → 409
+    S->>S: a queued or running job reads with one of the asset's voices,<br/>or a scan in one of its scan_languages is being cleaned → 409
     S->>E: delete_asset(): deletes the files and unloads what it had loaded
 ```
 
@@ -431,7 +442,7 @@ sequenceDiagram
     actor U as User (PC's page)
     participant UI as app.js: "Speech engine" box
     participant API as /api/v1/settings/tts
-    participant S as service.py
+    participant S as server/speech.py
     participant B as tts/backend.py
 
     Note over S,B: at start, chosen(): --tts, else EPUB2EAR_TTS,<br/>else settings.json "tts", else kokoro
@@ -441,12 +452,12 @@ sequenceDiagram
     else
         U->>UI: pick another engine
         UI->>API: PUT {backend}
-        API->>S: set_tts(): 400 unknown, 409 while a conversion is queued or running
+        API->>S: choose(): 400 unknown, 409 while a conversion is queued or running
         S->>B: unavailable(name): Azure without its key → 400 with the reason (D-048)
-        S->>B: create(name), voices(): Azure fetches its voice list, a rejected key → 400
+        S->>B: create(name, paths), voices(): Azure fetches its voice list, a rejected key → 400
         S->>B: the old backend's unload()
         S->>B: save_setting(settings.json)
-        UI->>UI: loadInfo() and engineAssets(): voices, labels, the note and the asset boxes follow the new engine
+        UI->>UI: loadInfo() and showAssets(): voices, labels, the note and the asset boxes follow the new engine
     end
 ```
 

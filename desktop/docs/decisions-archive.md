@@ -375,6 +375,9 @@ and one start command, and shorter commands than `python -m desktop.xxx`.
   - `server` may import all three;
   - nothing imports `server`, and `web` holds no Python.
 
+  *Since D-056, any package may also import `desktop/paths.py`. The modules at the `desktop` root import no package.
+  `service.py` is split, and `build.ROOT` (below) is gone.*
+
   `tests/test_layers.py` checks every import in the source, including imports inside functions.
 - Two existing imports crossed the new lines, and each was fixed without changing behavior:
   - `SUPPORTED_LANGUAGES` moved from the TTS module to `core/language.py`, its only user;

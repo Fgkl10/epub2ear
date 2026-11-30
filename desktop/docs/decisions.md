@@ -58,7 +58,7 @@ keyword, then read only that entry.
 | D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029; extended by D-054 | [archive](decisions-archive.md) |
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
-| D-033 | Subpackages and one-way imports | all | | [archive](decisions-archive.md) |
+| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`) | [archive](decisions-archive.md) |
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
@@ -77,10 +77,11 @@ keyword, then read only that entry.
 | D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
 | D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
-| D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
+| D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes; amended by D-056 | here |
 | D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
-| D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054 | here |
+| D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
+| D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh` | here |
 
 ---
 
@@ -1039,7 +1040,7 @@ checked on both samples, and they cut too few rather than too many.
   harmless warning (the GPU text equals the CPU text).
 
 ## D-055 Chinese OCR installed and removed from Settings
-Status: Accepted · Extends D-054
+Status: Accepted · Extends D-054 · "Own module and routes" and the 409 when already installed amended by D-056
 **Context:** The Chinese OCR (D-054) was installed by hand with two shell commands into `.venv-ocr-zh`. The user
 asked to download and delete it in Settings, like Kokoro v1.1-zh (D-044). It is 4.2 GB for the GPU build: a venv,
 pip packages (2.3 GB of CUDA libraries, 1.1 GB Paddle) and 0.14 GB of models. The user chose: the build is picked
@@ -1087,3 +1088,61 @@ connection gets as far as it can, and a retry starts from there.
   - The CPU build's size is an estimate, and its install has not been run on a PC without a GPU.
   - pip resumes whole wheels only: a wheel cut off partway is downloaded again from its start.
   - The phone app has no controls (A-026); its upload error names the PC's Settings.
+
+## D-056 One context made at start, `service.py` split; the Chinese OCR is an asset owner
+Status: Accepted · Amends D-032, D-033, D-052, D-055
+**Context:** A review (DRY, KISS, YAGNI, coupling, conventions) found:
+- `server/service.py` (832 lines) did five jobs. Importing it loaded the drafts, started the worker threads and read
+  the data folder from the environment. `Jobs` and `Drafts` reached into each other through module globals.
+- Engines imported `build.ROOT` inside functions to find the data folder.
+- `ZhModel`, `PiperVoices` and `ZhOcr` each had their own copy of the same background install.
+- The Chinese OCR had its own routes and page code next to the generic assets of D-052.
+
+The user asked for this refactor with no feature lost, and for `/ocr/zh` and `ocrZh()` to be removed.
+**Decision:**
+- **Nothing happens at import.** `desktop/paths.py` holds `DataPaths`. Only the entry points read it from the
+  environment; everything else is given one, including `build_book(..., paths=…)`, `create(name, paths)` and every
+  engine. `build.ROOT` is gone. `HF_HOME` and `DOCTR_CACHE_DIR` are still set in `desktop/__init__.py`, before the
+  libraries that read them load (D-028).
+- **`service.py` is split** into `errors`, `worker`, `speech`, `jobs`, `drafts`, `library`, `samples` and `assets`.
+  `AppContext` (`context.py`) is the only place that makes and connects them. Where one needs an answer from a module
+  that depends on it, it gets a function (`busy`, `busy_books`, `busy_voices`, `busy_scans`).
+- **`Jobs` knows nothing about drafts.** It tells its listeners, outside its lock, when a job's status changes, and
+  `Drafts` writes its own status and messages. A worker prints an item's exception and goes on, so a failed
+  `draft.json` write can't end it.
+- **`approve` marks the draft `queued` before the job is registered.** Before, a fast worker's `converting` could be
+  overwritten by `queued`.
+- **`create_app(ctx)`** replaces the global `app`, and routes get the context through `Depends`. The start order is
+  fixed: arguments, context, checks of `--tts` and `--advertise`, leftovers, token, then the lifespan loads the drafts
+  and starts the workers. Leftovers go first because the cleanup could delete a file a worker is writing. Nothing is
+  stopped at shutdown (D-036): cancelling jobs on Ctrl+C would replace the "server restarted" message and slow the
+  exit. `ctx.close()` is for tests.
+- **`BackgroundInstall`** (`core/background.py`) is used by composition. It holds the lock, the current item, the
+  errors per item and the thread, and it refuses a second install, or a delete of the item being installed. Progress,
+  "installed" checks, file deletion, and `ZhOcr`'s steps, retries and slow delete stay with their owners. Deleting a
+  Hugging Face file with its blob is now one function in `tts/hub.py`.
+- **The Chinese OCR uses `/engines/{id}/assets`.** The asset types moved to `core/assets.py` with an `AssetOwner`
+  protocol, which `Backend` and `ocr/assets.py` implement. The OCR isn't a fake `Backend`, so it never appears in
+  `/settings/tts`. The server takes the OCR owners from `desktop/ocr` and names none. `/info`'s `ocr_assets` gives the
+  page the id for each scan language.
+- **`AssetRow` gains** `status_key`, `status_params`, `removing`, `installable`, `in_use` and `scan_languages`, so
+  the box still shows everything it did. GPU and CPU have whole texts of their own instead of a word put into a
+  sentence. The delete check covers scans being cleaned as well as voices.
+- **Page:** every owner has its own boxes, refresh timer and error. The hint under the Clean form reads the same rows.
+**Why:** Each rule and each piece of state has one owner, and what a module needs shows in its constructor. Tests make
+a context in `tmp_path` instead of patching globals, and two contexts can run side by side. A dependency injection
+framework would add nothing to one file of wiring. Composition fits the installers better than a base class, because
+they share only the locking and the thread. A fake TTS engine for the OCR would have had to be filtered out of every
+place that lists engines.
+**Consequences:**
+- `/ocr/zh` (GET, POST, DELETE) is gone; only this page used it. This bends API v1's "never break" rule (D-032), as
+  D-052 did.
+- Installing the Chinese OCR when it is already installed answers 200 and does nothing, like every asset (it was 409).
+- The OCR box has one more line: its row is named "PaddleOCR". Its Delete button first reads "Deleting…", then, from
+  the server's status, "Deleting… (a minute or two)".
+- `uvicorn desktop.server.app:app` no longer works. Use `epub2ear-server` or `python -m desktop.server`.
+- `desktop/paths.py` is at the `desktop` root, where every package may import it. The root modules import no package
+  (LAY-02).
+- The old-format branches for `book.json` and drafts are unchanged.
+- **Known gap, older than this change:** on Windows, replacing `book.json` while a request reads it fails with
+  "Access is denied" (BLD-G01).
