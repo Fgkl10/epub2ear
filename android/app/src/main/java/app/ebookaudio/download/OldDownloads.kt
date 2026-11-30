@@ -1,0 +1,28 @@
+package app.ebookaudio.download
+
+import app.ebookaudio.api.ApiError
+import app.ebookaudio.api.NotPaired
+import java.io.IOException
+
+/** Moving a download queued before A-027 to the download list. */
+object OldDownloads {
+    enum class Result { MOVED, RETRY, GIVE_UP }
+
+    /**
+     * Runs [move], which asks the PC for the book and queues its chapters. Until then the chapters are only in the
+     * old job, so giving up loses them with nothing to see or retry. It doesn't look at the number of attempts, which
+     * includes the older app's: while the PC can't be reached, it always tries again.
+     */
+    suspend fun move(move: suspend () -> Unit): Result = try {
+        move()
+        Result.MOVED
+    } catch (_: NotPaired) {
+        Result.GIVE_UP
+    } catch (e: ApiError) {
+        if (e.code == 404) Result.GIVE_UP else Result.RETRY // 404: the book was deleted from the PC
+    } catch (_: IOException) {
+        Result.RETRY
+    } catch (_: IllegalArgumentException) { // bad data; includes SerializationException
+        Result.GIVE_UP
+    }
+}

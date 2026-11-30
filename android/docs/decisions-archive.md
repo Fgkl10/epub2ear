@@ -42,7 +42,8 @@ the API, and ZeroTier encrypts its own traffic.
 Consequences: On a plain Wi-Fi network the token and the audio travel unencrypted (desktop known gap AUTH-06).
 
 ## A-006 Downloads in WorkManager with Range resume
-Status: Accepted · Milestone: M4a
+Status: Accepted · Milestone: M4a · amended by A-027 (one job and a saved list instead of a job per book; linear
+backoff; in-memory progress; versioned partial files)
 Context: A book can be hundreds of MB over a slow VPN. Downloads must survive leaving the app and network drops,
 and must never leave a half file that looks complete.
 Decision: One unique WorkManager job per book (`download-<id>`, APPEND_OR_REPLACE, needs a network, exponential

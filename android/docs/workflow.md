@@ -21,24 +21,56 @@ flowchart TD
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant B as BookScreen
-  participant W as DownloadWorker (WorkManager)
+  participant B as BookScreen / LibraryScreen
+  participant Q as DownloadQueue (downloads.json)
+  participant W as DownloadWorker + QueueRunner
   participant D as Downloader
   participant PC as PC server
-  U->>B: open a book
+  U->>B: open a book, or tap ↓ on an On the PC row
   B->>PC: GET /books/{id}
-  B->>B: Versions.state per chapter (✓ / ↓ / update)
-  U->>B: Download N
-  B->>W: enqueue unique work "download-<id>"
-  W->>D: download(book, wanted)
-  D->>PC: GET /books/{id}, cover
-  loop each missing or changed chapter
-    D->>PC: GET files/chNNN.m4a (Range: bytes=n- if a .part exists)
-    D->>D: append to .part, check size, move into place
-    D->>D: write book.json (atomic)
-    D-->>W: progress (notification, UI)
+  B->>B: Versions: ✓ / ↓ / update per chapter
+  U->>B: download all converted, the picked chapters, or one
+  B->>Q: add (each chapter once), saved
+  B->>W: schedule the unique job "downloads"
+  loop until nothing is waiting, one chapter at a time
+    W->>Q: next waiting chapter
+    W->>D: GET /books/{id} (reused for the same book, unless the version differs)
+    D->>D: drop a .part of another version, note this one
+    D->>PC: GET files/chNNN.m4a (Range: bytes=n- if a .part is left)
+    D->>D: append to .part, check size, move into place, write book.json (atomic)
+    D-->>W: progress (notification, Downloads and book screens)
+    W->>Q: done: the chapter leaves the list
   end
-  W-->>B: finished (or retry on network loss, up to 5 attempts)
+```
+
+### A chapter that doesn't finish (A-027)
+
+```mermaid
+flowchart TD
+  A[Downloading a chapter] --> B{What happened?}
+  B -- "gone from the PC, server error, bad data" --> F1[This chapter fails] --> N[Next waiting chapter]
+  B -- "not paired (401)" --> F2[Everything waiting fails]
+  B -- "network failure" --> G{Downloaded more<br/>in this try?}
+  G -- "yes: count = 0" --> R[Keep the .part, the job retries: 10 s, 20 s, …] --> A
+  G -- "no: count + 1" --> C{5 in a row?}
+  C -- no --> R
+  C -- yes --> F3[Everything waiting fails]
+  B -- "removed, Stop download or Cancel all" --> X[Cancel the request] --> Y[Delete the .part unless queued again] --> N
+  B -- "any book deleted from the phone" --> Z[Pause: cancel the request, wait for it to stop] --> V[Delete that book's files] --> W{Is this chapter<br/>still listed?}
+  W -- "yes: continue from its .part" --> A
+  W -- no --> N
+  B -- "Android stops the job" --> K[Keep the item and the .part] --> M[The job runs again, or the app is opened] --> A
+  F1 & F2 & F3 --> T[Retry on the Downloads or book screen,<br/>or queue it again] --> S[Waiting again, the job is scheduled] --> A
+```
+
+### A download queued before A-027
+
+```mermaid
+flowchart TD
+  J["Old job download-{id} runs after the update"] --> O["OldDownloads.move: GET /books/{id}"]
+  O -- "answered" --> Q[Queue its chapters, schedule the new job]
+  O -- "network failure, or a server error other than 404" --> R[Retry, however often it was tried before] --> O
+  O -- "404, not paired, bad data" --> X[Give up, with no message]
 ```
 
 ## Playback and resume

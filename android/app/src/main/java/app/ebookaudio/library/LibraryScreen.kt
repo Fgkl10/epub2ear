@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -25,16 +26,20 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,18 +58,29 @@ import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookSummary
 import app.ebookaudio.api.NotPaired
+import app.ebookaudio.download.Downloads
+import app.ebookaudio.download.DownloadsButton
 import app.ebookaudio.graph
 import app.ebookaudio.ui.Format
 import app.ebookaudio.ui.durationText
+import app.ebookaudio.ui.errorText
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /** Two lists: the books on this phone (play offline) and the books on the PC (browse, stream, download). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onPair: () -> Unit) {
-    val graph = LocalContext.current.graph
+fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings: () -> Unit, onPair: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
     val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val queue by graph.queue.items.collectAsState()
+    var adding by remember { mutableStateOf(emptySet<String>()) } // books whose chapters are being queued
     var local by remember { mutableStateOf(graph.library.books()) }
     var tab by rememberSaveable { mutableIntStateOf(if (local.isEmpty()) 1 else 0) }
     var api by remember { mutableStateOf<ApiClient?>(null) }
@@ -95,13 +111,37 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onPair: () -
             loading = false
         }
     }
+    LaunchedEffect(queue) { // a chapter finished, or left the list
+        local = withContext(Dispatchers.IO) { graph.library.books() }
+    }
+
+    fun downloadAll(client: ApiClient, bookId: String) {
+        adding = adding + bookId
+        scope.launch {
+            val message = try {
+                val added = Downloads.addAll(context, client, bookId)
+                if (added.isEmpty()) res.getString(R.string.nothing_to_download)
+                else res.getQuantityString(R.plurals.added_chapters, added.size, added.size,
+                    Format.size(added.sumOf { it.sizeBytes }))
+            } catch (e: IOException) {
+                res.errorText(e)
+            } catch (_: IllegalArgumentException) {
+                res.getString(R.string.dl_bad_data)
+            } finally {
+                adding = adding - bookId
+            }
+            snackbar.showSnackbar(message)
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.library_title)) },
                 actions = {
+                    DownloadsButton(onDownloads)
                     IconButton(onClick = { local = graph.library.books(); refresh++ }) {
                         Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
                     }
@@ -151,7 +191,15 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onPair: () -
                                 cover = book.cover?.let { name -> api?.fileUrl(book.id, name) },
                                 line = pcLine(book, onPhone),
                                 onClick = { onOpen(book.id) },
-                            )
+                            ) {
+                                // also when the counts match: the summary doesn't say whether a chapter changed
+                                val client = api
+                                if (client != null && book.chapters > 0) {
+                                    IconButton(onClick = { downloadAll(client, book.id) }, enabled = book.id !in adding) {
+                                        Icon(Icons.Filled.Download, stringResource(R.string.download_all_of, book.title))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -188,7 +236,14 @@ fun Message(text: String, isError: Boolean = false) {
 }
 
 @Composable
-fun BookRow(title: String, author: String?, cover: Any?, line: String, onClick: () -> Unit) {
+fun BookRow(
+    title: String,
+    author: String?,
+    cover: Any?,
+    line: String,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,10 +251,11 @@ fun BookRow(title: String, author: String?, cover: Any?, line: String, onClick: 
         Surface(Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(6.dp)), tonalElevation = 2.dp) {
             Box { if (cover != null) AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop) }
         }
-        Column(Modifier.padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!author.isNullOrBlank()) Text(author, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        trailing()
     }
 }

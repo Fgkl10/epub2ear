@@ -48,11 +48,24 @@
     <plurals name="chapters_on_phone">
         <item quantity="other">本機已有 %1$d / %2$d 章</item>
     </plurals>
+    <plurals name="n_on_phone">
+        <item quantity="other">本機已有 %d 章</item>
+    </plurals>
+    <string name="loading_chapters">正在從電腦載入章節清單…</string>
     <string name="continue_at">繼續 · 第 %1$d 章，%2$s</string>
     <string name="stop_download">停止下載</string>
     <string name="download_n">下載 %1$d 章 · %2$s</string>
     <string name="delete_from_phone">從手機刪除</string>
-    <string name="download_progress">%1$s · %2$s / %3$s</string>
+    <string name="download_all">下載全部已轉換章節（%1$d）· %2$s</string>
+    <string name="select_chapters">選取章節</string>
+    <string name="select_all">全選</string>
+    <string name="stop_selecting">結束選取</string>
+    <plurals name="n_selected">
+        <item quantity="other">已選取 %d 章</item>
+    </plurals>
+    <plurals name="n_in_downloads">
+        <item quantity="other">下載清單中有 %d 章 ›</item>
+    </plurals>
     <string name="waiting_network">正在等待網路…</string>
     <string name="pc_out_of_reach">無法連線到電腦：只能播放本機上的章節。</string>
     <string name="delete_from_pc_title">從電腦刪除？</string>
@@ -258,7 +271,26 @@
     <string name="sample_error">無法播放試聽。</string>
     <string name="hear_sample">試聽 %1$s</string>
 
-    <!-- downloads (notification) -->
+    <!-- downloads (list, Library, notification) -->
+    <string name="downloads">下載清單</string>
+    <string name="downloads_empty">沒有正在下載的章節。已下載的章節在各自的書中。</string>
+    <string name="download_waiting">等待中</string>
+    <string name="download_bytes">%1$s / %2$s · %3$d%%</string>
+    <string name="remove_download">從下載清單移除</string>
+    <string name="retry_download">下載失敗：重試</string>
+    <string name="retry_all_failed">重試所有失敗項目</string>
+    <string name="cancel_all">全部取消</string>
+    <string name="cancel_all_title">取消全部下載？</string>
+    <string name="cancel_all_text">將清空下載清單，包括下載失敗的章節。已在本機的章節會保留。</string>
+    <string name="download_all_of">下載《%1$s》的全部已轉換章節</string>
+    <string name="nothing_to_download">沒有需要下載的新內容。</string>
+    <plurals name="added_chapters">
+        <item quantity="other">已加入 %1$d 章 · %2$s</item>
+    </plurals>
+    <plurals name="dl_left">
+        <item quantity="other">還剩 %1$d 章 · %2$s</item>
+    </plurals>
+    <string name="dl_gone">電腦上已沒有這一章。</string>
     <string name="dl_channel">下載</string>
     <string name="dl_title">正在下載書籍</string>
     <string name="dl_downloading">下載中</string>

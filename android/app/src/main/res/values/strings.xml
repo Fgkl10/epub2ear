@@ -51,11 +51,27 @@
         <item quantity="one">%1$d of %2$d chapter on this phone</item>
         <item quantity="other">%1$d of %2$d chapters on this phone</item>
     </plurals>
+    <plurals name="n_on_phone">
+        <item quantity="one">%d chapter on this phone</item>
+        <item quantity="other">%d chapters on this phone</item>
+    </plurals>
+    <string name="loading_chapters">Loading the chapter list from the PC…</string>
     <string name="continue_at">Continue · ch %1$d, %2$s</string>
     <string name="stop_download">Stop download</string>
     <string name="download_n">Download %1$d · %2$s</string>
     <string name="delete_from_phone">Delete from phone</string>
-    <string name="download_progress">%1$s · %2$s of %3$s</string>
+    <string name="download_all">Download all converted (%1$d) · %2$s</string>
+    <string name="select_chapters">Select chapters</string>
+    <string name="select_all">Select all</string>
+    <string name="stop_selecting">Stop selecting</string>
+    <plurals name="n_selected">
+        <item quantity="one">%d chapter selected</item>
+        <item quantity="other">%d chapters selected</item>
+    </plurals>
+    <plurals name="n_in_downloads">
+        <item quantity="one">%d chapter in Downloads ›</item>
+        <item quantity="other">%d chapters in Downloads ›</item>
+    </plurals>
     <string name="waiting_network">Waiting for the network…</string>
     <string name="pc_out_of_reach">The PC is out of reach: only the chapters on this phone play.</string>
     <string name="delete_from_pc_title">Delete from the PC?</string>
@@ -268,7 +284,28 @@
     <string name="sample_error">Could not play the voice sample.</string>
     <string name="hear_sample">Hear a sample of %1$s</string>
 
-    <!-- downloads (notification) -->
+    <!-- downloads (list, Library, notification) -->
+    <string name="downloads">Downloads</string>
+    <string name="downloads_empty">Nothing is downloading. Finished chapters are in their books.</string>
+    <string name="download_waiting">Waiting</string>
+    <string name="download_bytes">%1$s of %2$s · %3$d%%</string>
+    <string name="remove_download">Remove from downloads</string>
+    <string name="retry_download">Download failed: try again</string>
+    <string name="retry_all_failed">Retry all failed</string>
+    <string name="cancel_all">Cancel all</string>
+    <string name="cancel_all_title">Cancel all downloads?</string>
+    <string name="cancel_all_text">The list is emptied, including failed chapters. Chapters already on this phone stay.</string>
+    <string name="download_all_of">Download all converted chapters of %1$s</string>
+    <string name="nothing_to_download">Nothing new to download.</string>
+    <plurals name="added_chapters">
+        <item quantity="one">Added %1$d chapter · %2$s</item>
+        <item quantity="other">Added %1$d chapters · %2$s</item>
+    </plurals>
+    <plurals name="dl_left">
+        <item quantity="one">%1$d left · %2$s</item>
+        <item quantity="other">%1$d left · %2$s</item>
+    </plurals>
+    <string name="dl_gone">This chapter is no longer on the PC.</string>
     <string name="dl_channel">Downloads</string>
     <string name="dl_title">Downloading a book</string>
     <string name="dl_downloading">Downloading</string>

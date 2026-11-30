@@ -16,7 +16,7 @@ flowchart LR
     API["api/<br/>ApiClient (OkHttp), Models"]
     SET["settings/<br/>DataStore: pairing, speed, positions"]
     LIB["library/<br/>LocalLibrary, Versions"]
-    DL["download/<br/>Downloads (WorkManager), Downloader"]
+    DL["download/<br/>DownloadQueue, QueueRunner (WorkManager), Downloader"]
     PL["player/<br/>PlaybackService (Media3), PlayerConnection"]
     CONV["convert/<br/>Convert, Upload, Review screens, ConvertRules"]
   end
@@ -42,8 +42,8 @@ flowchart LR
 | `api` | `ApiClient.kt`, `Models.kt`, `ConvertModels.kt`, `SettingsModels.kt` | Typed calls `info`, `books`, `book(id)`, drafts and jobs, and the PC's settings (`ttsSettings`, `setTts`, `voiceSamples`, `deleteVoiceSamples`, A-025); `fileUrl` with `?token=` for the player and Coil. 401 → `NotPaired`; other errors → `ApiError` with the server's `detail`. Models ignore unknown keys |
 | `pairing` | `PairUrl.kt`, `Scanner.kt`, `PairScreen.kt` | Parse `http(s)://host:port/#token=…` (D-037); scan with CameraX + ZXing (A-008) or paste; check `GET /info` (`api_version` 1) before saving |
 | `settings` | `Settings.kt` | DataStore: pairing `{baseUrl, token, pcName}`, playback speed, last book, position per book (`chapter:ms`), read-along text size and text/cover choice, the remembered voice for converting (`ConvertVoice`, A-025) |
-| `library` | `LocalLibrary.kt`, `Versions.kt`, `LibraryScreen.kt`, `BookScreen.kt` | Books on the phone (A-004); chapter states and merging (A-009); the On this phone / On the PC tabs; the book screen (play/continue, download, delete, per-chapter state) |
-| `download` | `Downloader.kt`, `DownloadWorker.kt` | Range-resumable, size-checked, atomic chapter downloads in a WorkManager foreground worker (A-006) |
+| `library` | `LocalLibrary.kt`, `Versions.kt`, `LibraryScreen.kt`, `BookScreen.kt` | Books on the phone (A-004); chapter states and merging (A-009); the On this phone / On the PC tabs; the book screen (play/continue, download all / picked / one, delete, per-chapter state); a download icon per On the PC row (A-027) |
+| `download` | `DownloadQueue.kt`, `QueueRunner.kt`, `Downloader.kt`, `DownloadWorker.kt` (with `Downloads`, what the screens call), `OldDownloads.kt`, `DownloadsScreen.kt` | The saved download list, worked through one chapter at a time by one WorkManager foreground job; progress in memory (`QueueRunner.active`); deleting files while the running chapter is paused (`QueueRunner.whenIdle`); moving jobs queued before A-027 to the list (`OldDownloads`); the Downloads screen and its icon (A-027). `Downloader`: Range-resumable, size-checked, atomic, cancellable chapter downloads (A-006) |
 | `player` | `PlaybackService.kt`, `PlayerConnection.kt`, `NowPlaying.kt`, `PlayerScreen.kt`, `ReadAlong.kt`, `SentenceSync.kt`, `SleepTimer.kt` | Media3 session + ExoPlayer (A-007); playlist = chapters (file or stream); position saving; the sleep timer and its `app.ebookaudio.SLEEP` session command (A-016); player screen with the read-along text or cover (Chinese sentences joined with no space, A-021), sentence buttons, text size, keep-screen-on (A-015); mini player |
 | `convert` | `ConvertRules.kt`, `ConvertText.kt`, `ConvertScreen.kt`, `ConvertDialog.kt`, `UploadScreen.kt`, `ReviewScreen.kt`, `VoicePicker.kt` | The web page's conversion features (A-011, A-025): Cleaning / Ready to convert / Converting & converted / progress, polled every 2 s; Convert on a ready book opens a voice dialog (`ConvertDialog`); upload with skip review/OCR and the scan language (A-026), the voice only when it converts at once, or as a cleaned book (streamed, A-012); review with report, chapter text and chapter picks; both start on the book's voice, else the remembered one for its language, and ask before a voice in another language or mixed voices (`convertWarnings`, `ConvertAnyway`); voices labelled from `voice_details` (A-022); voice samples in a separate short-lived player. `ConvertRules` returns values (`StatusLabel`, `ApproveLabel`, `MixedVoice`); `ConvertText` turns them into localized text (A-017) |
 | `ui` | `MainActivity.kt`, `SettingsScreen.kt`, `PcEngineSection.kt` (the PC's speech engine and saved samples, A-025), `Theme.kt` (with `Format`), `Texts.kt`, `BackgroundTips.kt`, `AppLanguage.kt` | Edge-to-edge `AppCompatActivity`, the Settings language choice (A-019), navigation with the Library / Convert bottom bar, "Open with"/Share intake (A-013), theme, settings with background-playback steps for the phone's maker (A-018). `Texts.kt`: localized durations and error text (`durationText`, `Resources.errorText`) |
@@ -71,7 +71,9 @@ filesDir/books/<book id>/          book id: [a-z0-9-]{1,80}
   book.json                        the phone's manifest: the PC's Book JSON, only the downloaded chapters
   ch000.m4a, ch001.m4a, …          chapter audio (AAC/M4A, as on the PC)
   ch000.m4a.part                   an unfinished download (never played, resumed with Range)
+  ch000.m4a.part-version           "<size_bytes>-<updated_ms>" of that part; another version is never resumed (A-027)
   cover.jpg|png                    optional
+filesDir/downloads.json            the download list (A-027): a JSON array of QueueItem, in download order
 filesDir/voice-samples/<voice>.m4a voice samples played on this phone (A-023); deleted from Settings → Storage
 DataStore "settings"               pairing, speed, last book, positions
 ```
@@ -80,6 +82,11 @@ DataStore "settings"               pairing, speed, last book, positions
 decodes both. Each chapter keeps `size_bytes` and `updated_ms` from the download, which is how "update available"
 is detected (D-038, A-009). Its sentences feed the read-along view (A-015); a streamed book's come from
 `GET /books/{id}`.
+
+A `QueueItem` has `id`, `bookId`, `bookTitle`, `number`, `title`, `audio`, `sizeBytes`, `updatedMs`, `attempts`, and
+for a failed one `failure` (`NOT_PAIRED`, `UNREACHABLE`, `GONE`, `SERVER`, `BAD_DATA`) and an optional `detail`.
+Without `failure` it is waiting or downloading. `attempts` counts the network failures in a row that downloaded
+nothing more of the chapter. An unreadable `downloads.json` counts as an empty list.
 
 DataStore also keeps the read-along text size (`text_size`, sp) and the text/cover choice (`show_text`), and the
 voice for converting (A-025): `convert_voice:<lang>` (the last voice picked per language), `convert_lang` and
