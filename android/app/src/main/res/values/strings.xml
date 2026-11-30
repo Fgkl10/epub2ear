@@ -51,6 +51,11 @@
         <item quantity="one">%1$d of %2$d chapter on this phone</item>
         <item quantity="other">%1$d of %2$d chapters on this phone</item>
     </plurals>
+    <plurals name="n_on_phone">
+        <item quantity="one">%d chapter on this phone</item>
+        <item quantity="other">%d chapters on this phone</item>
+    </plurals>
+    <string name="loading_chapters">Loading the chapter list from the PC…</string>
     <string name="continue_at">Continue · ch %1$d, %2$s</string>
     <string name="stop_download">Stop download</string>
     <string name="download_n">Download %1$d · %2$s</string>

@@ -123,8 +123,15 @@ fun BookScreen(
         refresh++
         onPauseOrDispose { }
     }
-    // Again on coming back and when this book's downloads end: a conversion may have finished more chapters
-    LaunchedEffect(bookId, refresh, queued.isEmpty()) {
+    var downloading by remember { mutableStateOf(false) }
+    LaunchedEffect(queued.isEmpty()) {
+        if (downloading && queued.isEmpty()) refresh++ // this book's downloads ended (not: started)
+        downloading = queued.isNotEmpty()
+    }
+    // On opening, coming back, and when this book's downloads end: a conversion may have finished more chapters.
+    // Not before the first resume: the manifest can be megabytes, and a restarted effect doesn't stop its request.
+    LaunchedEffect(bookId, refresh) {
+        if (refresh == 0) return@LaunchedEffect
         api = graph.api()
         try {
             server = api?.book(bookId)
@@ -231,7 +238,12 @@ fun BookScreen(
                     Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleLarge)
                         if (!book.author.isNullOrBlank()) Text(book.author, style = MaterialTheme.typography.bodyMedium)
-                        Text(pluralStringResource(R.plurals.chapters_on_phone, numbers.size, have.size, numbers.size) +
+                        // Without the PC's list the total isn't known: "5 of 5" would look like everything is here
+                        Text((if (server != null) {
+                                pluralStringResource(R.plurals.chapters_on_phone, numbers.size, have.size, numbers.size)
+                            } else {
+                                pluralStringResource(R.plurals.n_on_phone, have.size, have.size)
+                            }) +
                             (if (local != null) " · ${Format.size(library.sizeBytes(bookId))}" else ""),
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -268,6 +280,9 @@ fun BookScreen(
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     pcMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+                    if (server == null && api != null && serverError == null && pcMessage == null) {
+                        Text(stringResource(R.string.loading_chapters), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (server == null && serverError != null) {
                         Text(stringResource(R.string.pc_out_of_reach),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

@@ -48,6 +48,10 @@
     <plurals name="chapters_on_phone">
         <item quantity="other">本机已有 %1$d / %2$d 章</item>
     </plurals>
+    <plurals name="n_on_phone">
+        <item quantity="other">本机已有 %d 章</item>
+    </plurals>
+    <string name="loading_chapters">正在从电脑加载章节列表…</string>
     <string name="continue_at">继续 · 第 %1$d 章，%2$s</string>
     <string name="stop_download">停止下载</string>
     <string name="download_n">下载 %1$d 章 · %2$s</string>
