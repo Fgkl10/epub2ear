@@ -44,6 +44,8 @@ import app.ebookaudio.R
 import app.ebookaudio.convert.ConvertScreen
 import app.ebookaudio.convert.ReviewScreen
 import app.ebookaudio.convert.UploadScreen
+import app.ebookaudio.download.Downloads
+import app.ebookaudio.download.DownloadsScreen
 import app.ebookaudio.graph
 import app.ebookaudio.library.BookScreen
 import app.ebookaudio.library.LibraryScreen
@@ -65,7 +67,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         connection = PlayerConnection(this)
-        if (savedInstanceState == null) incoming.value = bookUri(intent)
+        if (savedInstanceState == null) {
+            incoming.value = bookUri(intent)
+            Downloads.resume(this) // in case the app was closed between queuing chapters and starting the job (A-027)
+        }
         setContent { AppTheme { AppNav(connection, incoming) } }
     }
 
@@ -94,8 +99,8 @@ class MainActivity : AppCompatActivity() {
 private val TABS = listOf("library", "convert")
 
 /**
- * Library and Convert tabs; Book, Player, Upload, Review, Settings and Pair on top. The mini player sits under every
- * screen but the player and pairing.
+ * Library and Convert tabs; Book, Downloads, Player, Upload, Review, Settings and Pair on top. The mini player sits
+ * under every screen but the player and pairing.
  */
 @Composable
 fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
@@ -141,6 +146,7 @@ fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
                     composable("library") {
                         LibraryScreen(
                             onOpen = { nav.navigate("book/$it") },
+                            onDownloads = { nav.navigate("downloads") },
                             onSettings = { nav.navigate("settings") },
                             onPair = { nav.navigate("pair") },
                         )
@@ -177,8 +183,10 @@ fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
                             controller = controller,
                             onBack = { nav.popBackStack() },
                             onPlayer = { nav.navigate("player") },
+                            onDownloads = { nav.navigate("downloads") },
                         )
                     }
+                    composable("downloads") { DownloadsScreen(onBack = { nav.popBackStack() }) }
                     composable("player") { PlayerScreen(controller, onBack = { nav.popBackStack() }) }
                     composable("settings") {
                         SettingsScreen(onBack = { nav.popBackStack() }, onPair = { nav.navigate("pair") })

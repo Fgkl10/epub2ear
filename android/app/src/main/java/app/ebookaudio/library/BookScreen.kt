@@ -1,7 +1,9 @@
 package app.ebookaudio.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -15,21 +17,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -41,9 +46,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,15 +60,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.session.MediaController
 import app.ebookaudio.R
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookChapter
 import app.ebookaudio.download.Downloads
+import app.ebookaudio.download.DownloadsButton
+import app.ebookaudio.download.QueueItem
+import app.ebookaudio.download.QueuedIcon
+import app.ebookaudio.download.addable
 import app.ebookaudio.graph
 import app.ebookaudio.player.Playlist
 import app.ebookaudio.player.rememberNowPlaying
@@ -71,10 +84,19 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** One book: play or continue it, download it (all or chapter by chapter), see what changed on the PC. */
+/**
+ * One book: play or continue it, download all that is converted, the picked chapters (long press) or one, and see
+ * what changed on the PC.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit, onPlayer: () -> Unit) {
+fun BookScreen(
+    bookId: String,
+    controller: MediaController?,
+    onBack: () -> Unit,
+    onPlayer: () -> Unit,
+    onDownloads: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val res = LocalResources.current
@@ -88,40 +110,98 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
     var menu by remember { mutableStateOf(false) }
     var confirmPcDelete by remember { mutableStateOf(false) }
     var pcMessage by remember { mutableStateOf<String?>(null) }
-    val downloadFlow = remember(bookId) { Downloads.state(context, bookId) }
-    val (download, failure) = downloadFlow.collectAsState(null to null).value
+    val queue by graph.queue.items.collectAsState()
+    val queued = queue.filter { it.bookId == bookId }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf(emptyList<Int>()) } // chapter numbers
     val position by remember(bookId) { graph.settings.positionFlow(bookId) }.collectAsState(null)
     val speed by graph.settings.speedFlow.collectAsState(1f)
     val now by rememberNowPlaying(controller)
 
-    LaunchedEffect(bookId) {
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(bookId) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    // Again on coming back and when this book's downloads end: a conversion may have finished more chapters
+    LaunchedEffect(bookId, refresh, queued.isEmpty()) {
         api = graph.api()
         try {
             server = api?.book(bookId)
+            serverError = null
         } catch (e: IOException) {
             serverError = res.errorText(e)
         }
     }
-    LaunchedEffect(download) { local = library.book(bookId) } // a chapter finished, or the download ended
+    LaunchedEffect(queued) { local = library.book(bookId) } // a chapter finished, or left the list
+
+    // What can be added to the downloads: missing or changed, and not already waiting or downloading
+    val toGet = server?.let { queued.addable(bookId, Versions.toDownload(local, it)) }.orEmpty()
+    val selectable = toGet.map { it.number }.toSet()
+    val chosen = toGet.filter { it.number in picked }
+    LaunchedEffect(selectable, server) {
+        if (server != null) picked = picked.filter { it in selectable }
+    }
+    fun stopSelecting() {
+        selecting = false
+        picked = emptyList()
+    }
+    BackHandler(enabled = selecting) { stopSelecting() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            TopAppBar(
-                title = { Text(server?.title ?: local?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = {
-                    if (server != null) {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_pc)) },
-                                onClick = { menu = false; confirmPcDelete = true })
+            if (selecting) {
+                TopAppBar(
+                    title = { Text(pluralStringResource(R.plurals.n_selected, chosen.size, chosen.size)) },
+                    navigationIcon = {
+                        IconButton(onClick = { stopSelecting() }) {
+                            Icon(Icons.Filled.Close, stringResource(R.string.stop_selecting))
                         }
+                    },
+                    actions = {
+                        TextButton(onClick = { picked = selectable.toList() }, enabled = chosen.size < selectable.size) {
+                            Text(stringResource(R.string.select_all))
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(server?.title ?: local?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        DownloadsButton(onDownloads)
+                        if (server != null) {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.select_chapters)) },
+                                    enabled = toGet.isNotEmpty(),
+                                    onClick = { menu = false; selecting = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_pc)) },
+                                    onClick = { menu = false; confirmPcDelete = true })
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            if (selecting) {
+                Surface(tonalElevation = 3.dp) {
+                    Button(
+                        onClick = {
+                            server?.let { Downloads.add(context, it, chosen) }
+                            stopSelecting()
+                        },
+                        enabled = chosen.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.download_n, chosen.size, Format.size(chosen.sumOf { it.sizeBytes })))
                     }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
         val book = server ?: local
@@ -132,7 +212,6 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
         val have = local?.chapters?.associateBy { it.number } ?: emptyMap()
         val onPc = server?.chapters?.associateBy { it.number } ?: emptyMap()
         val numbers = (onPc.keys + have.keys).sorted()
-        val toGet = server?.let { Versions.toDownload(local, it) }.orEmpty()
 
         fun play(chapter: Int?, ms: Long) {
             val c = controller ?: return
@@ -165,34 +244,28 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
                         Text(if (p != null) stringResource(R.string.continue_at, p.chapter, Format.clock(p.ms))
                             else stringResource(R.string.play))
                     }
-                    when {
-                        download != null -> OutlinedButton(onClick = { Downloads.cancel(context, bookId) }) {
-                            Text(stringResource(R.string.stop_download))
-                        }
-                        toGet.isNotEmpty() -> OutlinedButton(onClick = { Downloads.start(context, bookId) }) {
-                            Text(stringResource(R.string.download_n, toGet.size, Format.size(toGet.sumOf { it.sizeBytes })))
+                    val s = server
+                    if (s != null && toGet.isNotEmpty() && !selecting) {
+                        OutlinedButton(onClick = { Downloads.add(context, s, toGet) }) {
+                            Text(stringResource(R.string.download_all, toGet.size, Format.size(toGet.sumOf { it.sizeBytes })))
                         }
                     }
-                    if (local != null && download == null) {
+                    if (queued.any { it.waiting }) {
+                        OutlinedButton(onClick = { Downloads.remove(context) { it.bookId == bookId && it.waiting } }) {
+                            Text(stringResource(R.string.stop_download))
+                        }
+                    }
+                    if (local != null) {
                         TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.delete_from_phone)) }
                     }
                 }
             }
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    download?.let { d ->
-                        if (d.totalBytes > 0) {
-                            LinearProgressIndicator(progress = { d.doneBytes.toFloat() / d.totalBytes },
-                                modifier = Modifier.fillMaxWidth())
-                        } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Text(if (d.running) stringResource(R.string.download_progress, d.chapter,
-                                Format.size(d.doneBytes), Format.size(d.totalBytes))
-                            else stringResource(R.string.waiting_network), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (download == null && failure != null) {
-                        Text(failure, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (queued.isNotEmpty()) {
+                        Text(pluralStringResource(R.plurals.n_in_downloads, queued.size, queued.size),
+                            Modifier.fillMaxWidth().clickable(onClick = onDownloads).padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     pcMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
                     if (server == null && serverError != null) {
@@ -204,13 +277,23 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
             items(numbers, key = { it }) { number ->
                 val chapter = onPc[number] ?: have.getValue(number)
                 val state = if (server == null) Versions.State.DOWNLOADED else Versions.state(have[number], onPc[number])
+                fun toggle() {
+                    picked = if (number in picked) picked - number else picked + number
+                }
                 ChapterRow(
                     chapter = chapter,
                     state = state,
+                    queued = queued.firstOrNull { it.number == number },
                     playing = now?.bookId == bookId && now?.chapter == number,
                     playable = have.containsKey(number) || server != null,
+                    selecting = selecting,
+                    selectable = number in selectable,
+                    selected = number in selectable && number in picked,
                     onPlay = { play(number, 0) },
-                    onDownload = { Downloads.start(context, bookId, listOf(number)) },
+                    onToggle = { toggle() },
+                    onSelect = { selecting = true; picked = listOf(number) },
+                    onDownload = { server?.let { Downloads.add(context, it, listOf(chapter)) } },
+                    onRetry = { Downloads.retry(context) { it.isFor(bookId, number) } },
                 )
             }
         }
@@ -252,8 +335,10 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
                 TextButton(onClick = {
                     confirmDelete = false
                     if (controller?.currentMediaItem?.mediaId?.startsWith("$bookId|") == true) controller.stop()
-                    library.delete(bookId)
-                    local = null
+                    scope.launch {
+                        Downloads.deleteFromPhone(context, bookId)
+                        local = library.book(bookId)
+                    }
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
@@ -265,18 +350,39 @@ fun BookScreen(bookId: String, controller: MediaController?, onBack: () -> Unit,
 private fun ChapterRow(
     chapter: BookChapter,
     state: Versions.State,
+    queued: QueueItem?,
     playing: Boolean,
     playable: Boolean,
+    selecting: Boolean,
+    selectable: Boolean,
+    selected: Boolean,
     onPlay: () -> Unit,
+    onToggle: () -> Unit,
+    onSelect: () -> Unit,
     onDownload: () -> Unit,
+    onRetry: () -> Unit,
 ) {
+    val tap = if (selecting) {
+        Modifier.toggleable(value = selected, enabled = selectable, role = Role.Checkbox, onValueChange = { onToggle() })
+    } else {
+        Modifier.combinedClickable(
+            enabled = playable,
+            onLongClickLabel = if (selectable) stringResource(R.string.select_chapters) else null,
+            onLongClick = if (selectable) onSelect else null,
+            onClick = onPlay,
+        )
+    }
     Row(
         Modifier.fillMaxWidth()
             .then(if (playing) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-            .clickable(enabled = playable, onClick = onPlay)
+            .then(tap)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = null, enabled = selectable,
+                modifier = Modifier.padding(end = 12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text("${chapter.number}. ${chapter.title}", maxLines = 2, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
@@ -284,13 +390,18 @@ private fun ChapterRow(
             Text(Format.clock(chapter.durationMs), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        when (state) {
-            Versions.State.DOWNLOADED -> Icon(Icons.Filled.CheckCircle, stringResource(R.string.on_this_phone),
+        when {
+            queued != null && queued.waiting -> QueuedIcon(queued)
+            queued != null -> IconButton(onClick = onRetry, enabled = !selecting) {
+                Icon(Icons.Filled.ErrorOutline, stringResource(R.string.retry_download),
+                    tint = MaterialTheme.colorScheme.error)
+            }
+            state == Versions.State.DOWNLOADED -> Icon(Icons.Filled.CheckCircle, stringResource(R.string.on_this_phone),
                 Modifier.padding(12.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Versions.State.NOT_DOWNLOADED -> IconButton(onClick = onDownload) {
+            state == Versions.State.NOT_DOWNLOADED -> IconButton(onClick = onDownload, enabled = !selecting) {
                 Icon(Icons.Filled.Download, stringResource(R.string.download))
             }
-            Versions.State.UPDATE_AVAILABLE -> IconButton(onClick = onDownload) {
+            else -> IconButton(onClick = onDownload, enabled = !selecting) {
                 Icon(Icons.Filled.Update, stringResource(R.string.changed_on_pc), tint = MaterialTheme.colorScheme.tertiary)
             }
         }

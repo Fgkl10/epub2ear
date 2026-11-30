@@ -52,7 +52,16 @@
     <string name="stop_download">停止下载</string>
     <string name="download_n">下载 %1$d 章 · %2$s</string>
     <string name="delete_from_phone">从手机删除</string>
-    <string name="download_progress">%1$s · %2$s / %3$s</string>
+    <string name="download_all">下载全部已转换章节（%1$d）· %2$s</string>
+    <string name="select_chapters">选择章节</string>
+    <string name="select_all">全选</string>
+    <string name="stop_selecting">退出选择</string>
+    <plurals name="n_selected">
+        <item quantity="other">已选 %d 章</item>
+    </plurals>
+    <plurals name="n_in_downloads">
+        <item quantity="other">下载列表中有 %d 章 ›</item>
+    </plurals>
     <string name="waiting_network">正在等待网络…</string>
     <string name="pc_out_of_reach">无法连接电脑：只能播放本机上的章节。</string>
     <string name="delete_from_pc_title">从电脑删除？</string>
@@ -258,7 +267,26 @@
     <string name="sample_error">无法播放试听。</string>
     <string name="hear_sample">试听 %1$s</string>
 
-    <!-- downloads (notification) -->
+    <!-- downloads (list, Library, notification) -->
+    <string name="downloads">下载列表</string>
+    <string name="downloads_empty">没有正在下载的章节。已下载的章节在各自的书中。</string>
+    <string name="download_waiting">等待中</string>
+    <string name="download_bytes">%1$s / %2$s · %3$d%%</string>
+    <string name="remove_download">从下载列表移除</string>
+    <string name="retry_download">下载失败：重试</string>
+    <string name="retry_all_failed">重试所有失败项</string>
+    <string name="cancel_all">全部取消</string>
+    <string name="cancel_all_title">取消全部下载？</string>
+    <string name="cancel_all_text">将清空下载列表，包括下载失败的章节。已在本机的章节会保留。</string>
+    <string name="download_all_of">下载《%1$s》的全部已转换章节</string>
+    <string name="nothing_to_download">没有需要下载的新内容。</string>
+    <plurals name="added_chapters">
+        <item quantity="other">已添加 %1$d 章 · %2$s</item>
+    </plurals>
+    <plurals name="dl_left">
+        <item quantity="other">%1$s · 还剩 %2$d 章</item>
+    </plurals>
+    <string name="dl_gone">电脑上已没有这一章。</string>
     <string name="dl_channel">下载</string>
     <string name="dl_title">正在下载书籍</string>
     <string name="dl_downloading">正在下载</string>

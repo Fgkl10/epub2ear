@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.convert.SampleStore
+import app.ebookaudio.download.DownloadQueue
+import app.ebookaudio.download.QueueRunner
 import app.ebookaudio.library.LocalLibrary
 import app.ebookaudio.settings.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,10 @@ class AppGraph(context: Context) {
     val settings = Settings(context)
     val library = LocalLibrary(File(context.filesDir, "books"))
     val samples = SampleStore(File(context.filesDir, "voice-samples"))
+
+    /** The download list and what works through it (A-027); outside books/, which "Delete all downloads" empties. */
+    val queue = DownloadQueue(File(context.filesDir, "downloads.json"))
+    val runner = QueueRunner(queue, library)
 
     /** Work that must finish even when the screen that started it is gone (saving a position). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

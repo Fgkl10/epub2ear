@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.ebookaudio.R
+import app.ebookaudio.download.Downloads
 import app.ebookaudio.graph
 import kotlinx.coroutines.launch
 
@@ -135,8 +136,8 @@ fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit) {
                 TextButton(onClick = {
                     confirm = null
                     if (what == "unpair") scope.launch { graph.settings.unpair() }
-                    else {
-                        graph.library.deleteAll()
+                    else scope.launch {
+                        Downloads.deleteFromPhone(context)
                         used = graph.library.sizeBytes()
                     }
                 }) { Text(stringResource(if (what == "unpair") R.string.unpair else R.string.delete)) }

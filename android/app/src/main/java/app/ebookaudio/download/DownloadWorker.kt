@@ -16,99 +16,137 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
+import androidx.work.await
 import app.ebookaudio.R
+import app.ebookaudio.api.ApiClient
+import app.ebookaudio.api.Book
+import app.ebookaudio.api.BookChapter
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.graph
-import kotlinx.coroutines.Dispatchers
+import app.ebookaudio.library.Versions
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** A download's state for the screens. */
-data class DownloadState(val running: Boolean, val doneBytes: Long, val totalBytes: Long, val chapter: String)
-
-/** Downloads run in WorkManager, so they continue with the app in the background and retry after a network cut. */
+/**
+ * What the screens do with downloads (A-027). The list is [DownloadQueue]; one WorkManager job works through it, so
+ * downloads go on with the app in the background and after a network cut.
+ */
 object Downloads {
-    private const val BOOK = "book"
-    private const val CHAPTERS = "chapters"
-    const val DONE = "done"
-    const val TOTAL = "total"
-    const val CHAPTER = "chapter"
-    const val ERROR = "error"
+    private const val WORK = "downloads"
+    private val scheduling = Mutex()
 
-    private fun name(bookId: String) = "download-$bookId"
+    /** Queues [chapters] of [book], as the PC lists them. */
+    fun add(context: Context, book: Book, chapters: List<BookChapter>): List<BookChapter> =
+        context.graph.queue.add(book, chapters).also { resume(context) }
 
-    /** Downloads [chapters] (numbers) of a book, or every missing or changed chapter when null. */
-    fun start(context: Context, bookId: String, chapters: Collection<Int>? = null) {
+    /**
+     * Queues every chapter converted so far that the phone doesn't have or that changed, limited to [wanted] numbers
+     * when given. Returns the new ones. Finishes even when the screen that asked is gone.
+     */
+    suspend fun addAll(context: Context, api: ApiClient, bookId: String, wanted: Set<Int>? = null): List<BookChapter> {
+        val app = context.applicationContext
+        return app.graph.scope.async {
+            val server = api.book(bookId)
+            add(app, server, Versions.toDownload(app.graph.library.book(bookId), server, wanted))
+        }.await()
+    }
+
+    /** Takes the items [which] picks off the list, stops the running one if it is among them, drops partial files. */
+    fun remove(context: Context, which: (QueueItem) -> Boolean) {
+        val graph = context.graph
+        val removed = graph.queue.remove(which)
+        if (removed.isNotEmpty()) graph.scope.launch { graph.runner.discard(removed) }
+    }
+
+    /** Tries the failed items [which] picks again. */
+    fun retry(context: Context, which: (QueueItem) -> Boolean = { true }) {
+        context.graph.queue.retry(which)
+        resume(context)
+    }
+
+    /** Deletes a book (or every book, when null) from the phone. Its downloads stop first: they would bring it back. */
+    suspend fun deleteFromPhone(context: Context, bookId: String? = null) {
+        val graph = context.graph
+        graph.scope.async {
+            graph.queue.remove { bookId == null || it.bookId == bookId }
+            graph.runner.whenIdle { if (bookId == null) graph.library.deleteAll() else graph.library.delete(bookId) }
+        }.await()
+    }
+
+    /** Whether the job is running, not waiting for the network or its next try. */
+    fun running(context: Context): Flow<Boolean> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK)
+            .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } }
+            .distinctUntilChanged()
+
+    /** Starts the job if something is waiting. Call it after changing the queue, never before. */
+    fun resume(context: Context) {
+        val app = context.applicationContext
+        if (app.graph.queue.next() == null) return
+        app.graph.scope.launch { scheduling.withLock { schedule(app) } }
+    }
+
+    private suspend fun schedule(app: Context) {
+        val manager = WorkManager.getInstance(app)
+        val states = manager.getWorkInfosForUniqueWorkFlow(WORK).first().map { it.state }
+        val running = WorkInfo.State.RUNNING in states
+        // A job that runs after the current one will see the new items.
+        if (running && WorkInfo.State.BLOCKED in states) return
+        // Running: follow it, since it may already have found the queue empty (KEEP would lose the new items).
+        // Waiting for its next try: replace it, to start now.
+        val policy = if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(BOOK to bookId, CHAPTERS to (chapters?.toIntArray() ?: IntArray(0))))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            // linear: one job can live through many chapters, and exponential delays would grow to hours
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(name(bookId), ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        manager.enqueueUniqueWork(WORK, policy, request).await()
     }
-
-    fun cancel(context: Context, bookId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(name(bookId))
-    }
-
-    /** The current download of a book (null when none is waiting or running), and the last failure's message. */
-    fun state(context: Context, bookId: String): Flow<Pair<DownloadState?, String?>> =
-        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(name(bookId)).map { infos ->
-            val active = infos.firstOrNull { !it.state.isFinished }
-            val failed = infos.lastOrNull { it.state == WorkInfo.State.FAILED }?.outputData?.getString(ERROR)
-            active?.let {
-                DownloadState(
-                    running = it.state == WorkInfo.State.RUNNING,
-                    doneBytes = it.progress.getLong(DONE, 0),
-                    totalBytes = it.progress.getLong(TOTAL, 0),
-                    chapter = it.progress.getString(CHAPTER) ?: "",
-                )
-            } to failed
-        }
-
-    internal fun bookOf(worker: CoroutineWorker) = worker.inputData.getString(BOOK)
-    internal fun chaptersOf(worker: CoroutineWorker) =
-        worker.inputData.getIntArray(CHAPTERS)?.toSet()?.takeIf { it.isNotEmpty() }
 }
 
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val channel = "downloads"
-    private val notificationId = 1000 + Math.floorMod(Downloads.bookOf(this)?.hashCode() ?: 0, 1000)
+    private companion object {
+        const val CHANNEL = "downloads"
+        const val NOTIFICATION = 1000
+
+        // The input of jobs queued before A-027, one chain per book. They can still be waiting after an update.
+        const val OLD_BOOK = "book"
+        const val OLD_CHAPTERS = "chapters"
+    }
 
     override suspend fun doWork(): Result {
-        val bookId = Downloads.bookOf(this) ?: return Result.failure()
+        inputData.getString(OLD_BOOK)?.let { return moveToQueue(it) }
         val graph = applicationContext.graph
-        val ctx = applicationContext
-        val api = graph.api() ?: return Result.failure(workDataOf(Downloads.ERROR to ctx.getString(R.string.not_paired_error)))
-        val downloading = ctx.getString(R.string.dl_downloading)
-        runCatching { setForeground(foreground(downloading, 0, 0)) } // best effort: works while the app is open
-        var lastUpdate = 0L
+        val first = graph.queue.next() ?: return Result.success()
+        // best effort: works while the app is open
+        runCatching { setForeground(foreground(ActiveDownload(first, 0, 0))) }
+        val result = graph.runner.run(graph.api()) { active ->
+            // not after a stop: the notification is gone by then and would come back for good
+            if (!isStopped) notify(foreground(active))
+        }
+        return if (result == QueueRunner.Result.RETRY) Result.retry() else Result.success()
+    }
+
+    private suspend fun moveToQueue(bookId: String): Result {
+        val api = applicationContext.graph.api() ?: return Result.failure()
+        val wanted = inputData.getIntArray(OLD_CHAPTERS)?.toSet()?.takeIf { it.isNotEmpty() }
         return try {
-            withContext(Dispatchers.IO) {
-                Downloader(api, graph.library).download(bookId, Downloads.chaptersOf(this@DownloadWorker),
-                    progress = { done, total, chapter ->
-                        val now = System.currentTimeMillis()
-                        if (now - lastUpdate > 400 || done == total) {
-                            lastUpdate = now
-                            setProgressAsync(workDataOf(Downloads.DONE to done, Downloads.TOTAL to total,
-                                Downloads.CHAPTER to chapter))
-                            notify(foreground(chapter.ifEmpty { downloading }, done, total))
-                        }
-                    },
-                    isStopped = { isStopped })
-            }
+            Downloads.addAll(applicationContext, api, bookId, wanted)
             Result.success()
-        } catch (e: NotPaired) {
-            Result.failure(workDataOf(Downloads.ERROR to ctx.getString(R.string.not_paired_error)))
-        } catch (e: IOException) {
-            if (runAttemptCount < 5) Result.retry()
-            else Result.failure(workDataOf(Downloads.ERROR to ctx.getString(R.string.dl_failed, e.message.orEmpty())))
-        } catch (e: IllegalArgumentException) {
-            Result.failure(workDataOf(Downloads.ERROR to (e.message ?: ctx.getString(R.string.dl_bad_data))))
+        } catch (_: NotPaired) {
+            Result.failure()
+        } catch (_: IOException) {
+            if (runAttemptCount < 5) Result.retry() else Result.failure()
+        } catch (_: IllegalArgumentException) {
+            Result.failure()
         }
     }
 
@@ -119,23 +157,26 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    private fun foreground(text: String, done: Long, total: Long): ForegroundInfo {
-        val nm = applicationContext.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(channel, applicationContext.getString(R.string.dl_channel),
+    private fun foreground(active: ActiveDownload): ForegroundInfo {
+        val ctx = applicationContext
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.dl_channel),
             NotificationManager.IMPORTANCE_LOW))
-        val percent = if (total > 0) (done * 100 / total).toInt() else 0
-        val notification = NotificationCompat.Builder(applicationContext, channel)
+        val left = ctx.graph.queue.items.value.count { it.waiting }
+        val total = active.totalBytes
+        val percent = if (total > 0) (active.doneBytes * 100 / total).toInt() else 0
+        val notification = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(applicationContext.getString(R.string.dl_title))
-            .setContentText(text)
+            .setContentTitle(ctx.getString(R.string.dl_title))
+            .setContentText(ctx.resources.getQuantityString(R.plurals.dl_left, left, active.item.title, left))
             .setProgress(100, percent, total == 0L)
             .setOngoing(true)
             .setSilent(true)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ForegroundInfo(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            ForegroundInfo(notificationId, notification)
+            ForegroundInfo(NOTIFICATION, notification)
         }
     }
 }

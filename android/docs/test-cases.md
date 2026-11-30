@@ -79,10 +79,22 @@ Status legend: Automated · Manual · Gap
 | AND-05c | Only changed chapters fetched | Download chapter 1; re-convert it on the server; download all; download again | Second run fetches ch1 (changed) and ch2 (missing); third fetches nothing | Automated `DownloaderTest.fetchesOnlyChangedOrMissingChapters` |
 | AND-05d | Wrong token | Download with a bad token | `NotPaired` | Automated `DownloaderTest.aWrongTokenMeansNotPaired` |
 | AND-05e | No path traversal | Bad book ids and file names | Refused | Automated `DownloaderTest.libraryRefusesPathsOutsideItsFolder` |
-| AND-M03 | Download on the phone | Book → Download | Progress, then ✓; file SHA-256 equals the PC's; no `.part` left | Manual, pass (2026-11-28) |
-| AND-M04 | Update available | Re-convert the chapter on the PC; reopen the book | Update icon; "Download 1"; after it, ✓ again | Manual, pass (2026-11-28) |
-| AND-M05 | Delete from phone | Book → Delete from phone | Files gone; position kept; book still on the PC tab | Manual, pass (2026-11-28) |
-| AND-G02 | Download in the background for a long book | Start a large download, leave the app | Finishes; notification shows progress | Gap (only a one-chapter book was tested) |
+| AND-17 | The saved download list | Order and duplicates; fail, retry, add again; a new version during a download; remove and re-add; reload; an unreadable file | As in A-027; a re-added chapter has a new id; an unreadable file is an empty list that saves again | Automated `DownloadQueueTest` |
+| AND-18a | Working through the list | Two books; chapters and new versions added during the run; a 404 and a chapter gone from the PC; a cut-off; the PC off five times; not paired | In order, every chapter in `book.json`; the manifest reused only for the same version; a bad chapter fails alone; the cut-off resumes with `Range`; the 5th network failure, or not paired, fails everything waiting | Automated `QueueRunnerTest` |
+| AND-18b | Stopping a stalled chapter | Remove it; remove and re-add it; stop the worker | Stops at once. Removed: `.part` deleted, the next one downloads. Re-added: downloads, in the same run or the next. Worker stopped: item and `.part` kept, no failure counted, then resumed with `Range` | Automated `QueueRunnerTest` |
+| AND-18c | Partial files of another version | Cut off a chapter, then re-convert it; a `.part` with no version (older app) | No `Range` request; the files are byte-identical to the PC's | Automated `QueueRunnerTest.aPartOfAnotherOrUnknownVersionIsNeverContinued` |
+| AND-18d | Delete a book during its download | Delete it while a chapter is stalled; another book is waiting | The book stays deleted; the other book downloads | Automated `QueueRunnerTest.aBookDeletedDuringItsDownloadStaysDeleted` |
+| AND-M03 | Download on the phone | Book → Download | Progress, then ✓; file SHA-256 equals the PC's; no `.part` left | Manual, pass (2026-11-28, before A-027; not repeated since) |
+| AND-M04 | Update available | Re-convert the chapter on the PC; reopen the book | Update icon; "Download all converted (1)"; after it, ✓ again | Manual, pass (2026-11-28, before A-027, when the button said "Download 1"; not repeated since) |
+| AND-M05 | Delete from phone | Book → Delete from phone | Files gone; position kept; book still on the PC tab | Manual, pass (2026-11-28, before A-027; not repeated since) |
+| AND-M47 | Download several chapters | Long-press a chapter (or ⋮ → Select chapters), pick more, Download N; add more during the download; try Select all and Back | Only missing or changed chapters that aren't queued can be picked; Back leaves selection first; they download in order; the badge and the row icons (clock, ring, ✓) follow | Manual, not run yet |
+| AND-M48 | Download all converted | The button on the book screen; the icon on an On the PC row, tapped twice; keep the book screen open while the PC converts another chapter, then leave and return | Everything converted is queued once; the second tap says "Nothing new to download."; the new chapter appears on return | Manual, not run yet |
+| AND-M49 | Edit the download list | Downloads: remove the active and a waiting chapter; Cancel all; Stop download on a book; delete a book, then all downloads (Settings), during a download | Each stops at once; finished chapters stay after a cancel; deleted books don't come back | Manual, not run yet |
+| AND-M50 | Network lost, PC off | Turn the network off and on during a download; stop the server until the chapters fail, start it, then Retry and Retry all failed | "Waiting for the network…", then resumes; failed chapters show the reason; Retry starts at once | Manual, not run yet |
+| AND-M51 | The list survives the app | Force-stop the app during a download, then open it | The list is kept; the download resumes | Manual, not run yet |
+| AND-M52 | Download texts in Chinese | Downloads, selection, the snackbar and the notification in 简体 and 繁體 | Translated; nothing cut off | Manual, not run yet |
+| AND-G02 | Download in the background for a long book | Start a large download, leave the app, lock the screen | Finishes; notification shows the chapter, progress and number left | Gap (only a one-chapter book was tested, before A-027) |
+| AND-G11 | Update the app with an old download waiting | Queue a download offline in a version before A-027; install the new version; go online | Its chapters move to the list and download | Gap (not run) |
 
 ## Playback
 
@@ -143,8 +155,9 @@ against the next one).
 ## Known gaps
 
 - No instrumented (on-device) tests and no Compose UI tests in CI: screens are checked by hand (AND-M*).
-- `PlaybackService` and `DownloadWorker` themselves are only tested on the phone; their logic (`Downloader`,
-  `Versions`, `Position`, `SleepTimer`) is unit-tested. The sleep timer's service glue (session command, extras,
+- `PlaybackService` and `DownloadWorker` have no automated tests; their logic (`DownloadQueue`, `QueueRunner`,
+  `Downloader`, `Versions`, `Position`, `SleepTimer`) is unit-tested. The download list's job scheduling (A-027) and
+  screens haven't been run on a phone yet (AND-M47..M52). The sleep timer's service glue (session command, extras,
   fade applied to the player, end-of-item pause) is manual only (AND-M25..M27).
 - The read-along view (`ReadAlong.kt`: scrolling, highlight, taps) is checked by hand only; its lookup is
   `SentenceSync` (AND-09).

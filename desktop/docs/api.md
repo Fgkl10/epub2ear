@@ -106,7 +106,7 @@ engine's models and voices, which stay on the PC's page).
 |---|---|
 | `GET /info` | Pairing check (`api_version`, PC name); the Language and Voice lists (`languages`, else `voices`), voice labels from `voice_details` (A-022) |
 | `GET /books` | The On the PC tab |
-| `GET /books/{id}` | Book screen, downloads, version check |
+| `GET /books/{id}` | Book screen, downloads, version check, Download all from the On the PC tab (A-027) |
 | `GET /books/{id}/files/{name}` | Audio and covers: download (with `Range`) and streaming |
 | `DELETE /books/{id}` | Delete from PC (A-014; 409 while converting) |
 | `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible) |
