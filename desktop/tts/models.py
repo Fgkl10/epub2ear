@@ -7,9 +7,11 @@ voice list never needs the network; each voice file (~0.5 MB) downloads on first
 from __future__ import annotations
 
 import shutil
-import threading
-from pathlib import Path
 
+from ..core.background import BackgroundInstall, InstallBusy
+from . import hub
+
+ZH_ID = "kokoro-v1.1-zh"  # its asset id in Settings
 V10_REPO = "hexgrad/Kokoro-82M"
 ZH_REPO = "hexgrad/Kokoro-82M-v1.1-zh"
 ZH_FILES = ("config.json", "kokoro-v1_1-zh.pth")
@@ -28,61 +30,41 @@ def repo_of(voice: str) -> str:
     return ZH_REPO if voice in ZH_VOICES else V10_REPO
 
 
-def _repo_dir(repo: str) -> Path:
-    import os
-
-    # The hub's own layout: $HF_HOME/hub/models--<org>--<name> (HF_HOME is set by desktop/__init__.py, D-028).
-    return Path(os.environ["HF_HOME"]) / "hub" / ("models--" + repo.replace("/", "--"))
-
-
 def zh_installed() -> bool:
-    try:
-        from huggingface_hub import try_to_load_from_cache
-    except ImportError:  # CI installs no TTS packages (D-013)
-        return False
-    return all(isinstance(try_to_load_from_cache(ZH_REPO, f), str) for f in ZH_FILES)
+    return all(hub.cached(ZH_REPO, f) for f in ZH_FILES)
 
 
 class ZhModel:
-    """Install / remove Kokoro v1.1-zh, one install at a time, in a background thread."""
+    """Install / remove Kokoro v1.1-zh in the background."""
 
     def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.installing = False
-        self.error: str | None = None
+        self.job = BackgroundInstall()
 
     def status(self) -> dict:
+        installing = self.job.item is not None
         done = 0
-        if self.installing:  # the .pth is the bulk: count what has arrived so far (*.incomplete while downloading)
-            blobs = _repo_dir(ZH_REPO) / "blobs"
+        if installing:  # the .pth is the bulk: count what has arrived so far (*.incomplete while downloading)
+            blobs = hub.repo_dir(ZH_REPO) / "blobs"
             done = sum(f.stat().st_size for f in blobs.glob("*") if f.is_file()) if blobs.exists() else 0
-        return {"id": "kokoro-v1.1-zh", "installed": not self.installing and zh_installed(),
-                "installing": self.installing, "done_bytes": min(done, ZH_SIZE), "total_bytes": ZH_SIZE,
-                "error": self.error}
+        return {"id": ZH_ID, "installed": not installing and zh_installed(), "installing": installing,
+                "done_bytes": min(done, ZH_SIZE), "total_bytes": ZH_SIZE, "error": self.job.errors.get(ZH_ID)}
 
     def install(self) -> bool:
         """Start the download. False when it is already installed or installing."""
-        with self.lock:
-            if self.installing or zh_installed():
-                return False
-            self.installing, self.error = True, None
-        threading.Thread(target=self._download, daemon=True).start()
-        return True
+        try:
+            return self.job.start(ZH_ID, self._download, lambda: not zh_installed(), "The model is downloading")
+        except InstallBusy:
+            return False
 
-    def _download(self) -> None:
-        from huggingface_hub import hf_hub_download
-
+    @staticmethod
+    def _download() -> None:
         try:
             for f in ZH_FILES:
-                hf_hub_download(ZH_REPO, f)
-        except Exception as e:  # noqa: BLE001 - shown on the Settings page
-            self.error = f"Download failed: {e}"
-        finally:
-            self.installing = False
+                hub.download(ZH_REPO, f)
+        except Exception as e:
+            raise RuntimeError(f"Download failed: {e}") from e
 
     def remove(self) -> None:
-        with self.lock:
-            if self.installing:
-                raise RuntimeError("The model is still downloading")
-            shutil.rmtree(_repo_dir(ZH_REPO), ignore_errors=True)
-            self.error = None
+        """Raises InstallBusy while it downloads."""
+        with self.job.deleting(ZH_ID, "The model is still downloading"):
+            shutil.rmtree(hub.repo_dir(ZH_REPO), ignore_errors=True)

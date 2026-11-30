@@ -12,7 +12,8 @@ from desktop import PROJECT
 
 DESKTOP = PROJECT / "desktop"
 PACKAGES = ("core", "ocr", "tts", "server")
-# What each package may import from the others (besides itself and the `desktop` root, which only sets paths).
+# What each package may import from the others (besides itself and the `desktop` root: __init__.py and paths.py, which
+# only say where things are and import no package, see LAY-02).
 ALLOWED = {"core": set(), "ocr": {"core"}, "tts": {"core"}, "server": {"core", "ocr", "tts"}}
 # The one deliberate exception: normalize() imports OCR inside the function, only for a PDF.
 LAZY_ALLOWED = {("core/normalize.py", "ocr")}
@@ -73,6 +74,9 @@ def test_lay02_nothing_imports_server_or_web():
         for f in _files(package):
             for module, _ in _imports(f):
                 assert _package_of(module) not in ("server", "web"), f"{f.name} imports {module}"
+    for f in DESKTOP.glob("*.py"):  # every package may import these, so they import none
+        for module, _ in _imports(f):
+            assert _package_of(module) is None, f"{f.name} imports {module}"
     assert not list((DESKTOP / "web").rglob("*.py"))  # the frontend is static files only
 
 

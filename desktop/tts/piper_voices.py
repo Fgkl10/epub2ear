@@ -13,13 +13,13 @@ by the user). The config says the language; the gender isn't known, so the clien
 from __future__ import annotations
 
 import json
-import os
 import re
-import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import MODELS
+from ..core.background import BackgroundInstall
+from . import hub
 
 REPO = "rhasspy/piper-voices"
 OWN_DIR = MODELS / "piper"  # own voices; also where Piper keeps its Chinese g2pW model (models/piper/g2pW/)
@@ -104,18 +104,11 @@ def card_url(voice: CatalogVoice) -> str:
 
 def _cached(file: str) -> str | None:
     """The local path of one repo file in the Hugging Face cache, or None."""
-    try:
-        from huggingface_hub import try_to_load_from_cache
-    except ImportError:  # CI installs no TTS packages (D-013)
-        return None
-    p = try_to_load_from_cache(REPO, file)
-    return p if isinstance(p, str) else None
+    return hub.cached(REPO, file)
 
 
 def _hub_download(file: str) -> str:
-    from huggingface_hub import hf_hub_download
-
-    return hf_hub_download(REPO, file)
+    return hub.download(REPO, file)
 
 
 def installed_paths(voice_id: str) -> tuple[Path, Path] | None:
@@ -160,29 +153,27 @@ def own_voices(folder: Path | None = None) -> list[OwnVoice]:
 
 
 class PiperVoices:
-    """Download / delete catalog voices, one download at a time, in a background thread."""
+    """Download / delete catalog voices, one download at a time, in the background."""
 
     def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.installing: str | None = None  # the voice being downloaded
-        self.errors: dict[str, str] = {}
+        self.job = BackgroundInstall()
 
     def _done_bytes(self) -> int:
         """What has arrived of the download so far (*.incomplete blobs; xet transfers write only at the end)."""
-        blobs = Path(os.environ["HF_HOME"]) / "hub" / ("models--" + REPO.replace("/", "--")) / "blobs"
+        blobs = hub.repo_dir(REPO) / "blobs"
         return sum(f.stat().st_size for f in blobs.glob("*.incomplete")) if blobs.is_dir() else 0
 
     def status(self) -> list[dict]:
         own = own_voices()
         rows = []
         for v in CATALOG:
-            busy = self.installing == v.id
+            busy = self.job.item == v.id
             rows.append({"id": v.id, "name": v.name, "language": v.language, "accent": v.accent, "gender": v.gender,
                          "quality": v.quality, "size_bytes": v.size_bytes, "license": v.license,
                          "card_url": card_url(v), "own": False, "installing": busy,
                          "installed": not busy and installed_paths(v.id) is not None,
                          "done_bytes": min(self._done_bytes(), v.size_bytes) if busy else 0,
-                         "error": self.errors.get(v.id)})
+                         "error": self.job.errors.get(v.id)})
         for o in own:
             rows.append({"id": o.id, "name": o.id, "language": o.language, "accent": o.accent, "gender": None,
                          "quality": None, "size_bytes": o.model.stat().st_size, "license": None, "card_url": None,
@@ -191,42 +182,27 @@ class PiperVoices:
 
     def install(self, voice_id: str) -> bool:
         """Start a download. False when the voice is already downloaded. Raises KeyError for an unknown voice and
-        RuntimeError while another voice is downloading."""
+        InstallBusy while any voice is downloading."""
         if voice_id not in BY_ID:
             raise KeyError(voice_id)
-        with self.lock:
-            if self.installing:
-                raise RuntimeError("Another Piper voice is downloading: wait for it to finish")
-            if installed_paths(voice_id):
-                return False
-            self.installing = voice_id
-            self.errors.pop(voice_id, None)
-        threading.Thread(target=self._download, args=(voice_id,), daemon=True).start()
-        return True
+        return self.job.start(voice_id, lambda: self._download(voice_id), lambda: installed_paths(voice_id) is None,
+                              "Another Piper voice is downloading: wait for it to finish")
 
-    def _download(self, voice_id: str) -> None:
+    @staticmethod
+    def _download(voice_id: str) -> None:
         try:
             for f in BY_ID[voice_id].files:
                 _hub_download(f)
-        except Exception as e:  # noqa: BLE001 - shown on the Settings page
-            self.errors[voice_id] = f"Download failed: {e}"
-        finally:
-            self.installing = None
+        except Exception as e:
+            raise RuntimeError(f"Download failed: {e}") from e
 
     def remove(self, voice_id: str) -> None:
-        """Delete a downloaded catalog voice's files. Raises KeyError for an unknown voice, RuntimeError while it
-        downloads."""
+        """Delete a downloaded catalog voice's files. Raises KeyError for an unknown voice, InstallBusy while it
+        downloads (another voice's download doesn't matter)."""
         if voice_id not in BY_ID:
             raise KeyError(voice_id)
-        with self.lock:
-            if self.installing == voice_id:
-                raise RuntimeError("This voice is still downloading")
+        with self.job.deleting(voice_id, "This voice is still downloading"):
             for f in BY_ID[voice_id].files:
-                p = _cached(f)
-                if p:  # a snapshot entry: a symlink to its blob, or (no symlinks on Windows) the file itself
-                    path = Path(p)
-                    blob = path.resolve()
-                    path.unlink(missing_ok=True)
-                    if blob != path:
-                        blob.unlink(missing_ok=True)
-            self.errors.pop(voice_id, None)
+                path = _cached(f)
+                if path:
+                    hub.delete_cached(path)

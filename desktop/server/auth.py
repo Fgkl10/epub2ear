@@ -16,32 +16,32 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
-from . import service
+from ..paths import DataPaths
 
 TOKEN_FILE = "server-token"
 PAIR_MESSAGE = "Pair this device: scan the QR code shown on the PC"
-_tokens: dict[Path, str] = {}  # data folder file -> token (tests point the data folder elsewhere)
 
 
-def token_path() -> Path:
-    return service.LIBRARY.parent / TOKEN_FILE
+class TokenStore:
+    """The server's pairing token, made on first use and kept in <data>/server-token."""
 
+    def __init__(self, paths: DataPaths) -> None:
+        self.path: Path = paths.root / TOKEN_FILE
+        self._token = ""
 
-def token(new: bool = False) -> str:
-    """The server's token, made on first use and kept in <data>/server-token. new=True replaces it, which unpairs
-    every device."""
-    path = token_path()
-    if not new and path in _tokens:
-        return _tokens[path]
-    value = "" if new else (path.read_text(encoding="utf-8").strip() if path.exists() else "")
-    if not value:
-        value = secrets.token_urlsafe(24)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(value, encoding="utf-8")
-        os.replace(tmp, path)
-    _tokens[path] = value
-    return value
+    def token(self, new: bool = False) -> str:
+        """new=True replaces the token, which unpairs every device."""
+        if self._token and not new:
+            return self._token
+        value = "" if new else (self.path.read_text(encoding="utf-8").strip() if self.path.exists() else "")
+        if not value:
+            value = secrets.token_urlsafe(24)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(value, encoding="utf-8")
+            os.replace(tmp, self.path)
+        self._token = value
+        return value
 
 
 LOCAL_NAMES = {"localhost", "127.0.0.1", "::1"}
@@ -77,6 +77,7 @@ def require_pairing(request: Request) -> None:
     if is_local(request):
         return
     given = supplied_token(request)
-    if given and secrets.compare_digest(given.encode(), token().encode()):
+    tokens: TokenStore = request.app.state.ctx.tokens  # not context.get_context: context.py imports this module
+    if given and secrets.compare_digest(given.encode(), tokens.token().encode()):
         return
     raise HTTPException(status_code=401, detail=PAIR_MESSAGE)

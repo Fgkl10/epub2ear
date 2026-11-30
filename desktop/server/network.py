@@ -11,7 +11,7 @@ import re
 import socket
 
 from .. import ENV_PREFIX, env
-from .service import Invalid
+from .errors import Invalid
 
 ADVERTISE_ENV = ENV_PREFIX + "ADVERTISE"  # the old EBOOK_AUDIO_ADVERTISE is read too
 

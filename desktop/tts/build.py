@@ -33,15 +33,12 @@ from typing import Callable
 
 import numpy as np
 
-from .. import PROJECT, env
 from ..core.language import LANGUAGE_NAMES, check_language, detect_language
 from ..core.parse import Book, load_book
 from ..core.segment import split_text
+from ..paths import DataPaths
 from .backend import Backend, chosen, create
 
-# Data folder for library/, cache/ and drafts/: the project, unless EPUB2EAR_DATA (or the old EBOOK_AUDIO_DATA) points elsewhere (D-032), so a
-# second server (e.g. for testing) can run without touching the first one's books.
-ROOT = Path(env("DATA")[0] or PROJECT).resolve()
 SAMPLE_RATE = 24000  # Kokoro's; a backend passes its own
 SENTENCE_GAP_S = 0.25
 PARAGRAPH_GAP_S = 0.6
@@ -231,7 +228,7 @@ class CachedSynth:
 
 def build_book(
     source: str | Path,
-    out_root: str | Path = ROOT / "library",
+    out_root: str | Path | None = None,
     voice: str | None = None,
     speed: float = 1.0,
     progress: ProgressFn | None = None,
@@ -240,8 +237,12 @@ def build_book(
     ignore_language: bool = False,
     merge: bool = False,
     cancel: threading.Event | None = None,
+    *,
+    paths: DataPaths,
 ) -> Path:
     """Convert the book, or only the chosen chapters (see select_chapters).
+
+    paths: the data folder, for the sentence cache and the settings; out_root None = its library/.
 
     merge=False: a spec string writes a separate <book_id>-ch<spec>/ test folder (D-017); no selection rewrites
     the whole book. merge=True (the server, D-035): the chosen chapters are added to <book_id>/, replacing the same
@@ -253,10 +254,10 @@ def build_book(
     book's language.
     """
     source = Path(source)
-    out_root = Path(out_root)
+    out_root = Path(out_root) if out_root is not None else paths.library
     book = load_book(source)
     if backend is None:
-        backend = create(chosen(ROOT)[0])
+        backend = create(chosen(paths.root)[0], paths)
     # Before the TTS model loads. Forced through, the book is read in the chosen voice's language.
     lang = ((voice and backend.voice_language(voice)) or "en") if ignore_language else check_language(book)
     if lang not in backend.languages():
@@ -285,7 +286,8 @@ def build_book(
             progress(done, total, msg)
 
     report("Loading TTS model")  # the backend loads it on the first sentence that isn't cached
-    synth = CachedSynth(backend, voice, speed, ROOT / "cache" / book_id)
+    cache = paths.cache / book_id
+    synth = CachedSynth(backend, voice, speed, cache)
 
     cover_name = None
     if book.cover:
@@ -362,7 +364,6 @@ def build_book(
         write_manifest()  # partial books are already playable
 
     write_manifest()
-    cache = ROOT / "cache" / book_id
     if manifest["complete"]:
         shutil.rmtree(cache, ignore_errors=True)
     else:  # other chapters' cached sentences stay, so an interrupted selection still resumes
@@ -381,7 +382,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--tts", metavar="BACKEND",
                     help="TTS backend (default: EPUB2EAR_TTS, else the one picked on the server's page, else kokoro)")
     ap.add_argument("--speed", type=float, default=1.0)
-    ap.add_argument("--out", default=str(ROOT / "library"))
+    ap.add_argument("--out", help="default: library/ in the data folder")
     ap.add_argument("--chapters", help="convert only these chapters, e.g. 3, 2-4 or 1,3,5-6 (see --list-chapters)")
     ap.add_argument("--list-chapters", action="store_true", help="print the numbered chapter list and exit")
     ap.add_argument("--ignore-language", action="store_true",
@@ -408,10 +409,11 @@ def main(argv: list[str] | None = None) -> None:
         sys.stdout.write(f"\r[{pct:5.1f}%] {done}/{total} sentences  {msg[:60]:<60}")
         sys.stdout.flush()
 
+    paths = DataPaths.from_env()
     try:
-        backend = create(chosen(ROOT, args.tts)[0])
+        backend = create(chosen(paths.root, args.tts)[0], paths)
         out = build_book(args.source, args.out, args.voice, args.speed, progress, backend, chapters=args.chapters,
-                         ignore_language=args.ignore_language)
+                         ignore_language=args.ignore_language, paths=paths)
     except ValueError as e:
         sys.exit(f"error: {e}")
     print(f"\nWrote {out} in {time.time() - start:.0f}s")

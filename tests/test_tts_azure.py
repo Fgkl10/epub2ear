@@ -6,7 +6,7 @@ import urllib.error
 import numpy as np
 import pytest
 
-from desktop.server import service
+from desktop.paths import DataPaths
 from desktop.tts import azure, backend, build
 from tests.test_api import _approve
 from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
@@ -75,7 +75,7 @@ def fake(monkeypatch, tmp_path):
 
 
 def test_tts23_voice_list_filtered_and_cached(fake, tmp_path):
-    b = azure.AzureBackend(cache_dir=tmp_path)
+    b = azure.AzureBackend(DataPaths(tmp_path))
     assert b.voice_ids() == ["en-US-AvaNeural", "en-US-AndrewNeural", "en-GB-SoniaNeural",
                              "zh-CN-XiaoxiaoNeural", "zh-TW-HsiaoChenNeural"]
     assert b.languages() == ["en", "zh"]
@@ -84,14 +84,14 @@ def test_tts23_voice_list_filtered_and_cached(fake, tmp_path):
     assert b.voice("zh-TW-HsiaoChenNeural").accent is None
     assert b.default_voice("en") == "en-US-AvaNeural" and b.default_voice("zh") == "zh-CN-XiaoxiaoNeural"
     assert b.voice_for("en-US-AvaNeural", "zh") == "zh-CN-XiaoxiaoNeural"
-    assert (tmp_path / "azure-voices-westeurope.json").exists()
+    assert (tmp_path / "cache" / "azure-voices-westeurope.json").exists()
     assert fake.calls[0].full_url == "https://westeurope.tts.speech.microsoft.com/cognitiveservices/voices/list"
-    again = azure.AzureBackend(cache_dir=tmp_path)  # a later start: read from the saved file
+    again = azure.AzureBackend(DataPaths(tmp_path))  # a later start: read from the saved file
     assert again.voice_ids() == b.voice_ids() and len(fake.calls) == 1
 
 
 def test_tts24_synth_request(fake, tmp_path):
-    b = azure.AzureBackend(cache_dir=tmp_path)
+    b = azure.AzureBackend(DataPaths(tmp_path))
     audio = b.synth('Tom & "Jerry" <run>', "en-GB-SoniaNeural", 1.5)
     req = fake.calls[-1]
     body = req.data.decode()
@@ -106,7 +106,7 @@ def test_tts24_synth_request(fake, tmp_path):
 
 
 def test_tts25_retries_and_rejected_key(fake, tmp_path):
-    b = azure.AzureBackend(cache_dir=tmp_path)
+    b = azure.AzureBackend(DataPaths(tmp_path))
     fake.fail = [429, 503]
     assert len(b.synth("Hello.", "en-US-AvaNeural")) > 0 and len(fake.calls) == 3
     fake.fail = [429] * azure.TRIES
@@ -135,14 +135,14 @@ def test_tts27_switch_not_set_up_on_the_page(api, monkeypatch):  # noqa: F811
     assert az["available"] is False and "AZURE_SPEECH_KEY" in az["reason"]
     r = api.put(f"{V1}/settings/tts", json={"backend": "azure"})
     assert r.status_code == 400 and "AZURE_SPEECH_KEY" in r.json()["detail"]
-    assert backend.read_settings(build.ROOT) == {}
+    assert backend.read_settings(api.ctx.paths.root) == {}
 
 
 def test_tts28_wrong_key_refused_at_switch(api, fake):  # noqa: F811
     fake.fail = [401]
     r = api.put(f"{V1}/settings/tts", json={"backend": "azure"})
     assert r.status_code == 400 and "rejected the key" in r.json()["detail"]
-    assert service.jobs.tts.id != "azure"
+    assert api.ctx.speech.tts.id != "azure"
 
 
 def test_tts29_convert_with_azure(api, fake):  # noqa: F811
@@ -159,18 +159,18 @@ def test_tts29_convert_with_azure(api, fake):  # noqa: F811
     synths = [c for c in fake.calls if c.full_url.endswith("/v1")]
     assert synths and all(b'name="en-GB-SoniaNeural"' in c.data for c in synths)
     # A resumed run (D-038) takes the sentences made so far from the cache: nothing is sent, or billed, twice.
-    first = build.CachedSynth(service.jobs.tts, "en-US-AvaNeural", 1.0, build.ROOT / "cache" / "resume")
+    first = build.CachedSynth(api.ctx.speech.tts, "en-US-AvaNeural", 1.0, api.ctx.paths.cache / "resume")
     first("One sentence.")
     n = len(fake.calls)
-    build.CachedSynth(service.jobs.tts, "en-US-AvaNeural", 1.0, build.ROOT / "cache" / "resume")("One sentence.")
+    build.CachedSynth(api.ctx.speech.tts, "en-US-AvaNeural", 1.0, api.ctx.paths.cache / "resume")("One sentence.")
     assert len(fake.calls) == n
-    assert service.jobs.tts.cache_key("en-US-AvaNeural", 1.0, "x") == "azure|en-US-AvaNeural|1.0|x"
+    assert api.ctx.speech.tts.cache_key("en-US-AvaNeural", 1.0, "x") == "azure|en-US-AvaNeural|1.0|x"
 
 
 def test_tts30_info_when_voice_list_fails(api, fake, monkeypatch):  # noqa: F811
     assert api.put(f"{V1}/settings/tts", json={"backend": "azure"}).status_code == 200
-    service.jobs.tts.unload()
-    (build.ROOT / "cache" / "azure-voices-westeurope.json").unlink()
+    api.ctx.speech.tts.unload()
+    (api.ctx.paths.cache / "azure-voices-westeurope.json").unlink()
     fake.fail = [500] * azure.TRIES
     r = api.get(f"{V1}/info")
     assert r.status_code == 503 and "failed after" in r.json()["detail"]
@@ -183,4 +183,4 @@ def test_tts31_voice_sample_and_failed_synth(api, fake):  # noqa: F811
     fake.fail = [500] * azure.TRIES
     assert api.get(f"{V1}/voices/en-GB-SoniaNeural/sample").status_code == 503  # Azure down: no crash, no file
     r = api.get(f"{V1}/voices/en-GB-SoniaNeural/sample")
-    assert r.status_code == 200 and list(service.SAMPLES.glob("azure-en-GB-SoniaNeural-*.m4a"))
+    assert r.status_code == 200 and list(api.ctx.paths.samples.glob("azure-en-GB-SoniaNeural-*.m4a"))

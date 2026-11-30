@@ -1,5 +1,7 @@
-"""LAN server: one process holding the backend (service.py), its JSON API (api.py, under /api/v1) and the web page
+"""LAN server: one process holding the backend (context.py), its JSON API (api.py, under /api/v1) and the web page
 (desktop/web/, plain files that only call the API, served at /static). D-032, D-033.
+
+Importing this module does nothing: main() makes the context, and the app starts its workers when it starts (D-056).
 
 Run:  epub2ear-server [--port 8000]      (or: python -m desktop.server)
 Then open http://localhost:8000 on the PC, or the printed LAN address on the phone. API docs: /docs.
@@ -8,31 +10,42 @@ from __future__ import annotations
 
 import argparse
 import socket
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import PROJECT
-from . import service
-from . import auth, network
+from ..paths import DataPaths
+from . import network
 from .api import API_VERSION, PREFIX, router, service_error
+from .context import AppContext
+from .errors import Invalid, ServiceError
 
 STATIC = PROJECT / "desktop" / "web"
 SERVICE_TYPE = "_epub2ear._tcp.local."
 SHUTDOWN_GRACE_S = 1  # seconds a Ctrl+C waits for open requests (downloads, page loads) before closing them
 
-app = FastAPI(title="epub2ear server", version=f"{API_VERSION}",
-              description="Ebook to audiobook conversion. Clients use only the JSON API under " + PREFIX + ".")
-app.state.port = 8000
-app.include_router(router)
-app.add_exception_handler(service.ServiceError, service_error)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    app.state.ctx.start()
+    yield  # nothing to stop: the workers are daemon threads, and a Ctrl+C must not cancel jobs (AppContext.close)
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def index() -> HTMLResponse:
-    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+def create_app(ctx: AppContext) -> FastAPI:
+    app = FastAPI(title="epub2ear server", version=f"{API_VERSION}", lifespan=_lifespan,
+                  description="Ebook to audiobook conversion. Clients use only the JSON API under " + PREFIX + ".")
+    app.state.ctx = ctx
+    app.include_router(router)
+    app.add_exception_handler(ServiceError, service_error)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def index() -> HTMLResponse:
+        return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+
+    return app
 
 
 # ---------------------------------------------------------------- mDNS
@@ -80,40 +93,41 @@ def main() -> None:
                     help="the TTS backend (also $EPUB2EAR_TTS); then the page can't change it. "
                          "Default: the one picked on the page, else kokoro")
     args = ap.parse_args()
+    ctx = AppContext(DataPaths.from_env(), tts=args.tts, port=args.port)
+    # Bad arguments stop the server here, before anything in the data folder is changed.
     try:
-        service.configure_tts(args.tts)  # refuse an unknown name before starting
+        ctx.speech.check_choice()
     except ValueError as e:
         ap.error(str(e))
     if args.advertise:
         try:
-            host, port = network.parse_address(args.advertise, args.port)  # refuse a typo before starting
-        except service.Invalid as e:
+            host, port = network.parse_address(args.advertise, args.port)
+        except Invalid as e:
             ap.error(f"--advertise: {e}")
         if port != args.port:
             ap.error("--advertise takes an address without a port; the server's port is --port")
-        args.advertise = host
-    app.state.port, app.state.advertise = args.port, args.advertise
-    service.LIBRARY.mkdir(parents=True, exist_ok=True)
-    removed = service.clean_leftovers()
+        ctx.advertise = host
+    ctx.paths.library.mkdir(parents=True, exist_ok=True)
+    removed = ctx.library.clean_leftovers()  # before the app starts the workers, which write such files (D-036)
     if removed:
         print(f"  Removed {len(removed)} half-written file(s) left by an interrupted run.")
-    auth.token(new=args.new_token)
+    ctx.tokens.token(new=args.new_token)
     if args.new_token:
         print("  Made a new pairing token: scan the QR code again on every phone.")
 
-    addresses = network.phone_addresses(args.advertise)
+    addresses = network.phone_addresses(ctx.advertise)
     adv = advertise(args.port, [a["address"] for a in addresses if _is_ipv4(a["address"])])
     # No phone addresses here: a phone needs the token, which only the QR code on the page carries (D-037). The page
     # lists every address with its own QR code.
     print(f"\n  epub2ear server\n  On this PC:   http://localhost:{args.port}\n"
           f"  Phone:        scan the QR code at http://localhost:{args.port}\n"
           f"  API docs:     http://localhost:{args.port}/docs\n"
-          f"  Speech:       {service.tts().name}\n"
-          f"  Data folder:  {service.LIBRARY.parent}\n")
+          f"  Speech:       {ctx.speech.backend().name}\n"
+          f"  Data folder:  {ctx.paths.root}\n")
     try:
         # On Ctrl+C uvicorn waits for open connections to close; a phone downloading a chapter could hold it for
         # minutes. After SHUTDOWN_GRACE_S it cuts them off (an interrupted download resumes with HTTP Range).
-        uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning",
+        uvicorn.run(create_app(ctx), host="0.0.0.0", port=args.port, log_level="warning",
                     timeout_graceful_shutdown=SHUTDOWN_GRACE_S)
     finally:
         if adv:

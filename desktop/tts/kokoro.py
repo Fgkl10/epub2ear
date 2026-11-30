@@ -8,10 +8,11 @@ import threading
 import numpy as np
 
 from .. import MODELS
-from . import voice_traits
-from .backend import (Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Backend, EngineInfo, Fact,
-                      Voice)
-from .models import V10_REPO, ZH_REPO, ZH_SIZE, ZH_VOICES, ZhModel, repo_of, zh_installed
+from ..core.assets import Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Fact, Voice
+from ..paths import DataPaths
+from . import hub, voice_traits
+from .backend import Backend, EngineInfo, read_settings, save_setting
+from .models import V10_REPO, ZH_ID, ZH_REPO, ZH_SIZE, ZH_VOICES, ZhModel, repo_of, zh_installed
 
 SAMPLE_RATE = 24000
 REPO = V10_REPO
@@ -70,13 +71,10 @@ def _voice(voice_id: str) -> Voice:
                  traits=tuple(voice_traits.load().get(voice_id, ())))  # measured pitch and pace (D-046)
 
 
-def shown_v10() -> set[str]:
+def shown_v10(paths: DataPaths) -> set[str]:
     """The v1.0 voices the lists offer (D-051): the saved choice, else SHOWN_BY_DEFAULT. A language left with none
     (a hand-edited settings.json) gets its defaults back, so every language keeps a voice."""
-    from .backend import read_settings
-    from .build import ROOT
-
-    saved = read_settings(ROOT).get(SHOWN_SETTING)
+    saved = read_settings(paths.root).get(SHOWN_SETTING)
     saved = {v for v in saved if isinstance(v, str)} if isinstance(saved, list) else None
     shown: set[str] = set()
     for lang, ids in V10_VOICES.items():
@@ -85,36 +83,23 @@ def shown_v10() -> set[str]:
     return shown
 
 
-def save_shown_v10(shown: set[str]) -> None:
-    from .backend import save_setting
-    from .build import ROOT
-
-    save_setting(ROOT, SHOWN_SETTING, [v for ids in V10_VOICES.values() for v in ids if v in shown])
+def save_shown_v10(paths: DataPaths, shown: set[str]) -> None:
+    save_setting(paths.root, SHOWN_SETTING, [v for ids in V10_VOICES.values() for v in ids if v in shown])
 
 
 def _v10_language(voice_id: str) -> str | None:
     return next((code for code, ids in V10_VOICES.items() if voice_id in ids), None)
 
 
-ZH_ASSET = "kokoro-v1.1-zh"
+ZH_ASSET = ZH_ID
 zh_model = ZhModel()  # one install at a time, for every KokoroBackend
 
 
 def forget_voice_file(voice_id: str) -> None:
     """Delete a v1.0 voice's cached .pt (about 0.5 MB); Kokoro fetches it again the next time it reads."""
-    try:
-        from huggingface_hub import try_to_load_from_cache
-    except ImportError:  # CI installs no TTS packages (D-013)
-        return
-    p = try_to_load_from_cache(V10_REPO, f"voices/{voice_id}.pt")
-    if isinstance(p, str):  # a snapshot entry: a symlink to its blob, or (no symlinks on Windows) the file itself
-        from pathlib import Path
-
-        path = Path(p)
-        blob = path.resolve()
-        path.unlink(missing_ok=True)
-        if blob != path:
-            blob.unlink(missing_ok=True)
+    path = hub.cached(V10_REPO, f"voices/{voice_id}.pt")
+    if path:
+        hub.delete_cached(path)
 
 
 class KokoroBackend(Backend):
@@ -126,7 +111,8 @@ class KokoroBackend(Backend):
     name = "Kokoro-82M"
     sample_rate = SAMPLE_RATE
 
-    def __init__(self, device: str | None = None):
+    def __init__(self, paths: DataPaths, device: str | None = None):
+        super().__init__(paths)
         self.device = device
         self.models: dict = {}
         self.pipelines: dict = {}
@@ -140,7 +126,7 @@ class KokoroBackend(Backend):
     def voices(self, lang: str | None = None) -> list[Voice]:
         """The v1.0 voices picked in Settings (D-051), except that Chinese uses all of v1.1-zh's once it is
         installed (D-044)."""
-        return [_voice(v) for v in self._ids(lang, shown_v10())]
+        return [_voice(v) for v in self._ids(lang, shown_v10(self.paths))]
 
     def all_voice_ids(self) -> list[str]:
         """Every voice, offered or not: ▶ plays one before it is ticked in Settings."""
@@ -176,7 +162,7 @@ class KokoroBackend(Backend):
                       facts=(Fact(key="assets.size", params={"mb": round(ZH_SIZE / 1e6)}),), installed=m["installed"],
                       installing=m["installing"], done_bytes=m["done_bytes"], total_bytes=m["total_bytes"],
                       error=m["error"], voices=tuple(ZH_VOICES))
-        shown = shown_v10()
+        shown = shown_v10(self.paths)
         # Chinese v1.0 voices only while v1.1-zh isn't installed: with it, Chinese books use all of its voices
         voices = tuple(Asset(id=v, language=lang, voice=_voice(v), installed=v in shown, hearable=True, voices=(v,))
                        for lang, ids in V10_VOICES.items() if not (lang == "zh" and v11) for v in ids)
@@ -197,7 +183,7 @@ class KokoroBackend(Backend):
             return
         if _v10_language(asset_id) is None:
             raise AssetNotFound(asset_id)
-        save_shown_v10(shown_v10() | {asset_id})
+        save_shown_v10(self.paths, shown_v10(self.paths) | {asset_id})
 
     def delete_asset(self, asset_id: str) -> None:
         if asset_id == ZH_ASSET:
@@ -210,14 +196,14 @@ class KokoroBackend(Backend):
         lang = _v10_language(asset_id)
         if lang is None:
             raise AssetNotFound(asset_id)
-        now = shown_v10()
+        now = shown_v10(self.paths)
         if asset_id not in now:
             return
         if not any(v in now for v in V10_VOICES[lang] if v != asset_id):
             raise AssetRefused("Keep at least one voice for each language")
         now.discard(asset_id)
         forget_voice_file(asset_id)
-        save_shown_v10(now)
+        save_shown_v10(self.paths, now)
 
     # ---- speech
 

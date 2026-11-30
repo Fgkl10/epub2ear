@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from desktop import PROJECT
-from desktop.server import service
+from desktop.core import assets
+from desktop.paths import DataPaths
 from desktop.tts import backend
 from tests.test_api import _approve
 from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
@@ -44,7 +45,7 @@ class NewTTS(backend.Backend):
         return ["en"] if self.state.have else []
 
     def voices(self, lang=None):
-        return [backend.Voice(v, "en", g) for v, g in self.VOICES.items()
+        return [assets.Voice(v, "en", g) for v, g in self.VOICES.items()
                 if v in self.state.have and lang in (None, "en")]
 
     def default_voice(self, lang):
@@ -62,17 +63,17 @@ class NewTTS(backend.Backend):
 
     def asset_groups(self):
         s = self.state
-        rows = tuple(backend.Asset(id=v, language="en", voice=backend.Voice(v, "en", g), installed=v in s.have,
+        rows = tuple(assets.Asset(id=v, language="en", voice=assets.Voice(v, "en", g), installed=v in s.have,
                                    installing=s.installing == v, total_bytes=1000, voices=(v,),
-                                   facts=(backend.Fact(text="test"),))
+                                   facts=(assets.Fact(text="test"),))
                      for v, g in self.VOICES.items())
-        return [backend.AssetGroup(id="voices", kind="download", title_key="t", about_key="a", assets=rows)]
+        return [assets.AssetGroup(id="voices", kind="download", title_key="t", about_key="a", assets=rows)]
 
     def install_asset(self, asset_id):
         if asset_id not in self.VOICES:
-            raise backend.AssetNotFound(asset_id)
+            raise assets.AssetNotFound(asset_id)
         if self.state.installing:
-            raise backend.AssetBusy("one at a time")
+            raise assets.AssetBusy("one at a time")
         if asset_id in self.state.have:
             return
         self.state.installing = asset_id
@@ -80,9 +81,9 @@ class NewTTS(backend.Backend):
 
     def delete_asset(self, asset_id):
         if asset_id not in self.VOICES:
-            raise backend.AssetNotFound(asset_id)
+            raise assets.AssetNotFound(asset_id)
         if asset_id == "nx_one" and asset_id in self.state.have and len(self.state.have) == 1:
-            raise backend.AssetRefused("keep one")
+            raise assets.AssetRefused("keep one")
         self.state.have.discard(asset_id)
 
 
@@ -108,13 +109,13 @@ def test_eng01_engines_are_discovered_from_their_modules():
     assert found["azure"].note_key == "engine.azure.note" and found["kokoro"].note_key is None
 
 
-def test_eng02_backend_defaults_have_no_assets():
-    b = backend.Backend()
+def test_eng02_backend_defaults_have_no_assets(tmp_path):
+    b = backend.Backend(DataPaths(tmp_path))
     b.id, b.name = "x", "X"
     assert b.asset_groups() == []
-    with pytest.raises(backend.AssetNotFound):
+    with pytest.raises(assets.AssetNotFound):
         b.install_asset("a")
-    with pytest.raises(backend.AssetNotFound):
+    with pytest.raises(assets.AssetNotFound):
         b.delete_asset("a")
     assert b.no_voices_message() == "X has no voices" and b.sample_name("v", "d1") == "x-v-d1.m4a"
 
@@ -155,14 +156,14 @@ def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):  # no
     assert api.post(f"{url}/nope").status_code == 404
 
     assert api.get(f"{V1}/voices/nx_one/sample").status_code == 200
-    assert list(service.SAMPLES.glob("newtts_nx_one_*.m4a"))  # its own sample file name
+    assert list(api.ctx.paths.samples.glob("newtts_nx_one_*.m4a"))  # its own sample file name
     d = _approve(api, draft_id)
     assert api.get(f"{V1}/books/{d['book_id']}").json()["voice"] == "nx_one"
 
-    service.jobs.jobs["x"] = {"status": "queued", "voice": "nx_one"}
+    api.ctx.jobs.jobs["x"] = {"status": "queued", "voice": "nx_one"}
     r = api.delete(f"{url}/nx_one")
     assert r.status_code == 409 and "cancel it first" in r.json()["detail"]  # in use: the server's check
-    del service.jobs.jobs["x"]
+    del api.ctx.jobs.jobs["x"]
     r = api.delete(f"{url}/nx_one")
     assert r.status_code == 400 and r.json()["detail"] == "keep one"  # AssetRefused
     assert api.delete(f"{url}/nope").status_code == 404
@@ -170,11 +171,11 @@ def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):  # no
 
 def test_eng05_assets_of_an_engine_not_in_use(api, new_engine):  # noqa: F811
     """Settings can manage an engine's assets while another engine converts; the one in use is left alone."""
-    before = service.jobs.tts
+    before = api.ctx.speech.tts
     new_engine.have.add("nx_two")
     r = api.delete(f"{V1}/engines/new/assets/nx_two")
     assert r.status_code == 200 and "nx_two" not in new_engine.have
-    assert service.jobs.tts is before
+    assert api.ctx.speech.tts is before
 
 
 def _code_lines(path):
@@ -193,13 +194,15 @@ def _code_lines(path):
 
 
 def test_eng06_server_and_page_know_no_engine():
-    """Adding an engine needs no change to service.py, api.py or app.js: none of them names one or imports one."""
+    """Adding a TTS or OCR engine needs no change to the server or the page: neither names one or imports one."""
     files = [*sorted((PROJECT / "desktop" / "server").glob("*.py")), PROJECT / "desktop" / "web" / "app.js",
              PROJECT / "desktop" / "web" / "index.html"]
     for f in files:
         code = _code_lines(f)
-        assert not re.search(r"""["'`]\s*(kokoro|piper|azure)\s*["'`]""", code, re.I), f.name
-        assert not re.search(r"#(zhbox|kokorobox|piperbox|ttscloud)\b|/models/(zh|piper)|kokoro-voices", code), f.name
+        assert not re.search(r"""["'`]\s*(kokoro|piper|azure|ocr-zh|paddleocr)\s*["'`]""", code, re.I), f.name
+        assert not re.search(r"#(zhbox|kokorobox|piperbox|ttscloud|ocrzhbox)\b|/models/(zh|piper)|kokoro-voices"
+                             r"|/ocr/zh|\bocrZh\(", code), f.name
         if f.suffix == ".py":
+            assert "zh_install" not in code, f.name
             for mod in ENGINE_MODULES:
                 assert not re.search(rf"tts(\.|\s+import\s+)\(?[\w, ]*\b{mod}\b", code), (f.name, mod)

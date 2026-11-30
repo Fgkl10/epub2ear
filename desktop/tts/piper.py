@@ -11,8 +11,10 @@ import threading
 
 import numpy as np
 
+from ..core.assets import Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Fact, Voice
+from ..paths import DataPaths
 from . import piper_voices
-from .backend import (Asset, AssetBusy, AssetGroup, AssetNotFound, AssetRefused, Backend, EngineInfo, Fact, Voice)
+from .backend import Backend, EngineInfo
 
 SAMPLE_RATE = 22050  # every catalog voice's; a voice at another rate (an own low-quality one) is resampled to it
 _SPEC = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
@@ -65,7 +67,8 @@ class PiperBackend(Backend):
     name = "Piper"
     sample_rate = SAMPLE_RATE
 
-    def __init__(self) -> None:
+    def __init__(self, paths: DataPaths) -> None:
+        super().__init__(paths)
         self._lock = threading.Lock()  # espeak-ng and the phonemizers are not thread-safe
         self._loaded: dict = {}  # voice id -> PiperVoice
 

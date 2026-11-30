@@ -12,9 +12,13 @@ from urllib.parse import unquote
 import pytest
 
 from desktop import PROJECT
+from desktop.paths import DataPaths
 from desktop.server import api as api_module
-from desktop.server import service
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from desktop.server import drafts as drafts_module
+from desktop.server import errors
+from desktop.server.context import AppContext
+from desktop.server.drafts import CANCELLED_MESSAGE
+from tests.test_server import STORY, V1, Client, _upload, _wait, api  # noqa: F401 - api is a fixture
 
 STATIC = PROJECT / "desktop" / "web"
 
@@ -28,9 +32,6 @@ EXPECTED_ROUTES = {
     ("GET", "/api/v1/engines/{engine}/assets"),
     ("POST", "/api/v1/engines/{engine}/assets/{asset}"),
     ("DELETE", "/api/v1/engines/{engine}/assets/{asset}"),
-    ("GET", "/api/v1/ocr/zh"),  # D-055
-    ("POST", "/api/v1/ocr/zh"),
-    ("DELETE", "/api/v1/ocr/zh"),
     ("GET", "/api/v1/settings/tts"),
     ("PUT", "/api/v1/settings/tts"),
     ("POST", "/api/v1/drafts"),
@@ -58,7 +59,7 @@ AUDIO = bytes(range(256)) * 8  # 2 KB standing in for a chapter's .m4a
 @pytest.fixture
 def book(api):  # noqa: F811 - pytest fixture chaining
     """A finished book written straight into the library, without converting anything."""
-    d = service.LIBRARY / "made-up-book-0123abcd"
+    d = api.ctx.paths.library / "made-up-book-0123abcd"
     d.mkdir(parents=True)
     (d / "ch000.m4a").write_bytes(AUDIO)
     (d / "cover.jpg").write_bytes(b"\xff\xd8 made-up cover")
@@ -107,15 +108,16 @@ def test_api03_page_calls_only_existing_v1_routes():
 
 
 def test_api04_backend_has_no_http_in_it():
-    src = Path(service.__file__).read_text(encoding="utf-8")
-    assert "fastapi" not in src and "HTTPException" not in src
-    assert issubclass(service.NotFound, service.ServiceError) and service.NotFound.status == 404
-    assert service.Conflict.status == 409 and service.Invalid.status == 400
+    for name in ("errors", "worker", "speech", "jobs", "drafts", "library", "samples", "assets"):
+        src = (PROJECT / "desktop" / "server" / f"{name}.py").read_text(encoding="utf-8")
+        assert "fastapi" not in src and "HTTPException" not in src, name
+    assert issubclass(errors.NotFound, errors.ServiceError) and errors.NotFound.status == 404
+    assert errors.Conflict.status == 409 and errors.Invalid.status == 400
 
 
 def test_api05_test_data_folder_is_not_the_project():
     data = Path(os.environ["EPUB2EAR_DATA"]).resolve()
-    assert data != PROJECT and service.DRAFTS.parent == data  # conftest moved it before the import
+    assert data != PROJECT and DataPaths.from_env().drafts.parent == data  # conftest's folder
 
 
 def test_api06_old_variable_names_still_read(monkeypatch):
@@ -176,16 +178,20 @@ def test_api09_approve_takes_json_with_defaults(api):  # noqa: F811
 
 
 def test_api10_std_download_before_cleaning_is_conflict(api, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(service.Drafts, "_worker", lambda self: None)  # nothing ever cleans
-    monkeypatch.setattr(service, "drafts", service.Drafts(service.DRAFTS.parent / "drafts-idle"))
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    for path in (f"/drafts/{draft_id}/std.epub", f"/drafts/{draft_id}/chapters/0"):
-        r = api.get(V1 + path)
-        assert r.status_code == 409 and r.json()["detail"] == "This book is not cleaned yet", path
-    assert api.get(f"{V1}/drafts/{draft_id}").json()["report"] is None
-    r = api.put(f"{V1}/drafts/{draft_id}/std.epub", files={"file": ("x.epub", b"x")})
-    assert r.status_code == 409
-    assert api.delete(f"{V1}/drafts/{draft_id}").status_code == 409  # still cleaning
+    gate, real = threading.Event(), drafts_module.normalize
+    monkeypatch.setattr(drafts_module, "normalize", lambda *a, **k: gate.wait(10) and real(*a, **k))
+    try:
+        draft_id = _upload(api, "story.txt", STORY.encode())  # held before its cleaning starts
+        for path in (f"/drafts/{draft_id}/std.epub", f"/drafts/{draft_id}/chapters/0"):
+            r = api.get(V1 + path)
+            assert r.status_code == 409 and r.json()["detail"] == "This book is not cleaned yet", path
+        assert api.get(f"{V1}/drafts/{draft_id}").json()["report"] is None
+        r = api.put(f"{V1}/drafts/{draft_id}/std.epub", files={"file": ("x.epub", b"x")})
+        assert r.status_code == 409
+        assert api.delete(f"{V1}/drafts/{draft_id}").status_code == 409  # still cleaning
+    finally:
+        gate.set()
+    _wait(api, draft_id, "review")
 
 
 # ---------------------------------------------------------------- jobs
@@ -242,8 +248,8 @@ def _attachment_name(r) -> str:
     return unquote(m.group(1)) if m else re.search(r'filename="([^"]*)"', cd).group(1)
 
 
-def _write_book(book_id: str, title: str, chapter_titles: list[str]) -> Path:
-    d = service.LIBRARY / book_id
+def _write_book(api, book_id: str, title: str, chapter_titles: list[str]) -> Path:  # noqa: F811
+    d = api.ctx.paths.library / book_id
     d.mkdir(parents=True)
     chapters = []
     for i, t in enumerate(chapter_titles):
@@ -274,33 +280,33 @@ def test_api18_chapter_download_name(api, book):  # noqa: F811
 
 
 def test_api19_download_names_are_safe_and_keep_unicode(api):  # noqa: F811
-    d = _write_book("odd-names-0123abcd", 'What/Why: "A" <Tale>?. ', ["中文 章节", "", "Line\nbreak|pipe..."])
+    d = _write_book(api, "odd-names-0123abcd", 'What/Why: "A" <Tale>?. ', ["中文 章节", "", "Line\nbreak|pipe..."])
     names = [_attachment_name(api.get(f"{V1}/books/{d.name}/files/ch{i:03d}.m4a", params={"download": 1}))
              for i in range(3)]
     assert names == ["What Why A Tale - Ch 01 - 中文 章节.m4a",
                      "What Why A Tale - Ch 02.m4a",
                      "What Why A Tale - Ch 03 - Line break pipe.m4a"]
-    long = _write_book("long-book-0123abcd", "T" * 300, [f"c{i}" for i in range(120)])
-    name = service.download_name(long.name, "ch007.m4a")
+    long = _write_book(api, "long-book-0123abcd", "T" * 300, [f"c{i}" for i in range(120)])
+    name = api.ctx.library.download_name(long.name, "ch007.m4a")
     assert name.endswith(".m4a") and len(name.encode()) <= 200 and " - " not in name  # cut inside the long title
-    cjk = _write_book("cjk-book-0123abcd", "长" * 60, ["章" * 40])  # 300 bytes of UTF-8 before the cut
-    name = service.download_name(cjk.name, "ch000.m4a")
+    cjk = _write_book(api, "cjk-book-0123abcd", "长" * 60, ["章" * 40])  # 300 bytes of UTF-8 before the cut
+    name = api.ctx.library.download_name(cjk.name, "ch000.m4a")
     assert name.endswith(".m4a") and len(name.encode()) <= 200 and not name.endswith("-.m4a")
     assert name.startswith("长" * 60 + " - Ch 01 - 章")  # cut between whole characters, never inside one
-    assert service.download_name(long.name, "ch119.m4a").startswith("T")
-    short = _write_book("short-book-0123abcd", "Short", [f"c{i}" for i in range(120)])
-    assert service.download_name(short.name, "ch007.m4a") == "Short - Ch 008 - c7.m4a"  # 3 digits for 100+ chapters
-    untitled = _write_book("untitled-0123abcd", "", ["One"])
-    assert service.download_name(untitled.name, "ch000.m4a") == "Ch 01 - One.m4a"
+    assert api.ctx.library.download_name(long.name, "ch119.m4a").startswith("T")
+    short = _write_book(api, "short-book-0123abcd", "Short", [f"c{i}" for i in range(120)])
+    assert api.ctx.library.download_name(short.name, "ch007.m4a") == "Short - Ch 008 - c7.m4a"  # 3 digits for 100+ chapters
+    untitled = _write_book(api, "untitled-0123abcd", "", ["One"])
+    assert api.ctx.library.download_name(untitled.name, "ch000.m4a") == "Ch 01 - One.m4a"
 
 
 def test_api18_download_name_uses_chapter_number(api):  # noqa: F811
-    d = _write_book("only-four-0123abcd", "Partial", ["One", "Two", "Three", "Four"])
+    d = _write_book(api, "only-four-0123abcd", "Partial", ["One", "Two", "Three", "Four"])
     m = json.loads((d / "book.json").read_text(encoding="utf-8"))
     m["chapters"] = [{**m["chapters"][3], "number": 4}]
     m["chapters_total"] = 120
     (d / "book.json").write_text(json.dumps(m), encoding="utf-8")
-    assert service.download_name(d.name, "ch003.m4a") == "Partial - Ch 004 - Four.m4a"  # padded for 120 chapters
+    assert api.ctx.library.download_name(d.name, "ch003.m4a") == "Partial - Ch 004 - Four.m4a"  # padded for 120 chapters
     assert api.get(f"{V1}/books/{d.name}").json()["chapters"][0]["number"] == 4
 
 
@@ -350,7 +356,7 @@ def test_api21_edited_chapter_counts_as_not_converted(api):  # noqa: F811
 def test_api22_library_says_converting_while_queued_or_running(api):  # noqa: F811
     gate = threading.Event()
 
-    class SlowTTS(type(service.jobs.tts)):
+    class SlowTTS(type(api.ctx.speech.tts)):
         def synth(self, text, voice=None, speed=None):
             gate.wait(10)
             return super().synth(text, voice, speed)
@@ -359,7 +365,7 @@ def test_api22_library_says_converting_while_queued_or_running(api):  # noqa: F8
     _wait(api, draft_id, "review")
     _approve(api, draft_id, chapters=[1])  # the book exists, with chapter 1
     assert api.get(f"{V1}/books").json()[0]["converting"] is False
-    service.jobs.tts = SlowTTS()
+    api.ctx.speech.tts = SlowTTS(api.ctx.paths)
     try:
         assert api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": [2]}).status_code == 200
         [b] = api.get(f"{V1}/books").json()  # held at the first sentence: queued or running
@@ -389,36 +395,38 @@ def test_api23_interrupted_chapter_write_is_cleaned_and_resumes(api, tmp_path, m
 
     monkeypatch.setattr(build.subprocess, "run", ffmpeg_then_ctrl_c)
     with pytest.raises(KeyboardInterrupt):
-        build.build_book(src, service.LIBRARY, backend=FakeTTS(), merge=True)
+        build.build_book(src, backend=FakeTTS(), merge=True, paths=api.ctx.paths)
     monkeypatch.setattr(build.subprocess, "run", real_run)
-    [d] = [p for p in service.LIBRARY.iterdir()]
+    [d] = [p for p in api.ctx.paths.library.iterdir()]
     assert sorted(f.name for f in d.iterdir()) == ["book.json", "ch000.m4a", "ch001.tmp.m4a"]
     assert [c["audio"] for c in json.loads((d / "book.json").read_text(encoding="utf-8"))["chapters"]] == ["ch000.m4a"]
     [summary] = api.get(f"{V1}/books").json()  # still listed and playable, the half file not counted
     assert summary["size_bytes"] == (d / "book.json").stat().st_size + (d / "ch000.m4a").stat().st_size
     assert api.get(f"{V1}/books/{d.name}/files/ch001.m4a").status_code == 404
 
-    (service.LIBRARY.parent / "cache" / "voice-samples").mkdir(parents=True)
-    sample_tmp = service.LIBRARY.parent / "cache" / "voice-samples" / "af_heart-1234abcd.tmp.m4a"
+    api.ctx.paths.samples.mkdir(parents=True)
+    sample_tmp = api.ctx.paths.samples / "af_heart-1234abcd.tmp.m4a"
     sample_tmp.write_bytes(b"half")
-    assert sorted(f.name for f in service.clean_leftovers()) == ["af_heart-1234abcd.tmp.m4a", "ch001.tmp.m4a"]
+    assert sorted(f.name for f in api.ctx.library.clean_leftovers()) == ["af_heart-1234abcd.tmp.m4a", "ch001.tmp.m4a"]
     assert not (d / "ch001.tmp.m4a").exists() and (d / "ch000.m4a").exists()
 
     resumed = CountingTTS()  # chapter 2 was fully synthesized before ffmpeg was cut off: all from the cache
-    build.build_book(src, service.LIBRARY, backend=resumed, merge=True)
+    build.build_book(src, backend=resumed, merge=True, paths=api.ctx.paths)
     assert "Chapter 2" not in resumed.calls and "Chapter 3" in resumed.calls
     m = json.loads((d / "book.json").read_text(encoding="utf-8"))
     assert [c["number"] for c in m["chapters"]] == [1, 2, 3, 4] and m["complete"] is True
 
 
-def test_api24_server_start_cleans_and_exits_promptly(monkeypatch, capsys):
+def test_api24_server_start_cleans_and_exits_promptly(monkeypatch, capsys, tmp_path):
     from desktop.server import app as server_app
     from desktop.server import network
+    from desktop.server.library import Library
     seen = {}
+    monkeypatch.setenv("EPUB2EAR_DATA", str(tmp_path))
     monkeypatch.setattr(server_app, "advertise", lambda port, addresses: seen.update(mdns=addresses))  # -> None
     monkeypatch.setattr(network, "phone_addresses", lambda override=None: [
         {"address": "192.168.24.154", "adapter": "Wi-Fi"}, {"address": "10.251.93.75", "adapter": "ZeroTier"}])
-    monkeypatch.setattr(service, "clean_leftovers", lambda: seen.setdefault("cleaned", True) and [])
+    monkeypatch.setattr(Library, "clean_leftovers", lambda self: seen.setdefault("cleaned", True) and [])
     monkeypatch.setattr("uvicorn.run", lambda app, **kw: seen.update(kw))
     monkeypatch.setattr("sys.argv", ["ebook-server", "--port", "8799"])
     server_app.main()
@@ -434,22 +442,22 @@ def test_api24_server_start_cleans_and_exits_promptly(monkeypatch, capsys):
 
 # ---------------------------------------------------------------- cancel, delete while converting (D-038)
 
-def _held_tts():
+def _held_tts(api):  # noqa: F811
     """A TTS that waits at every sentence until the gate opens; `started` is set at the first one."""
     gate, started = threading.Event(), threading.Event()
 
-    class HeldTTS(type(service.jobs.tts)):
+    class HeldTTS(type(api.ctx.speech.tts)):
         def synth(self, text, voice=None, speed=None):
             started.set()
             gate.wait(10)
             return super().synth(text, voice, speed)
 
-    return HeldTTS(), gate, started
+    return HeldTTS(api.ctx.paths), gate, started
 
 
 def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
-    tts, gate, started = _held_tts()
-    service.jobs.tts = tts
+    tts, gate, started = _held_tts(api)
+    api.ctx.speech.tts = tts
     first = _upload(api, "story.txt", STORY.encode())
     second = _upload(api, "other.txt", STORY.replace("dark night", "bright day").encode())
     _wait(api, first, "review"), _wait(api, second, "review")
@@ -460,13 +468,13 @@ def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
         r = api.post(f"{V1}/jobs/{queued}/cancel")
         assert r.status_code == 200 and r.json()["status"] == "cancelled"
         d = api.get(f"{V1}/drafts/{second}").json()
-        assert d["status"] == "review" and d["message"] == service.CANCELLED_MESSAGE
+        assert d["status"] == "review" and d["message"] == CANCELLED_MESSAGE
         r = api.post(f"{V1}/drafts/{first}/cancel")  # the draft's own button
         assert r.status_code == 200 and r.json()["id"] == running and r.json()["message"] == "Cancelling…"
     finally:
         gate.set()
     d = _wait(api, first, "review")
-    assert d["message"] == service.CANCELLED_MESSAGE and d["error"] is None
+    assert d["message"] == CANCELLED_MESSAGE and d["error"] is None
     assert api.get(f"{V1}/jobs/{running}").json()["status"] == "cancelled"
     assert api.get(f"{V1}/jobs/{queued}").json()["done"] == 0  # never started
     for path in (f"/jobs/{running}/cancel", f"/jobs/{queued}/cancel", f"/drafts/{first}/cancel"):
@@ -476,8 +484,8 @@ def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
     made_before = {text for _voice, text in tts.calls}
     assert made_before  # the sentence that was being made when the cancel came is cached
 
-    resumed = type(tts).__mro__[1]()  # a plain RecordingTTS: the server keeps working, approving again resumes
-    service.jobs.tts = resumed
+    resumed = type(tts).__mro__[1](api.ctx.paths)  # a plain RecordingTTS: the server keeps working, approving again resumes
+    api.ctx.speech.tts = resumed
     d = _approve(api, first)
     assert d["status"] == "done" and d["converted"] == [1, 2]
     assert not made_before & {text for _voice, text in resumed.calls}
@@ -488,13 +496,13 @@ def test_api26_no_delete_while_converting(api):  # noqa: F811
     draft_id = _upload(api, "story.txt", STORY.encode())
     _wait(api, draft_id, "review")
     book_id = _approve(api, draft_id, chapters=[1])["book_id"]
-    tts, gate, started = _held_tts()
-    service.jobs.tts = tts
+    tts, gate, started = _held_tts(api)
+    api.ctx.speech.tts = tts
     api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": [2]})
     try:
         r = api.delete(f"{V1}/books/{book_id}")
         assert r.status_code == 409 and "cancel" in r.json()["detail"]
-        assert (service.LIBRARY / book_id / "book.json").exists()
+        assert (api.ctx.paths.library / book_id / "book.json").exists()
         api.post(f"{V1}/drafts/{draft_id}/cancel")
     finally:
         gate.set()
@@ -531,32 +539,34 @@ def test_api15_errors_are_json_detail(api):  # noqa: F811
     assert r.status_code == 422 and isinstance(r.json()["detail"], list)
 
 
-def test_api17_older_files_still_serve(api, monkeypatch, tmp_path):  # noqa: F811
+def test_api17_older_files_still_serve(tmp_path):
     """A draft.json from before D-030 (no ocr, few fields) and a manifest with a null author must not turn a list
     into a 500."""
-    root = tmp_path / "old-drafts"
-    (root / "abc123").mkdir(parents=True)
-    (root / "abc123" / "draft.json").write_text(json.dumps(
+    ctx = AppContext(DataPaths(tmp_path))
+    old = ctx.paths.drafts / "abc123"
+    old.mkdir(parents=True)
+    (old / "draft.json").write_text(json.dumps(
         {"id": "abc123", "status": "error", "created": 1, "error": "x", "message": "Failed"}), encoding="utf-8")
-    monkeypatch.setattr(service, "drafts", service.Drafts(root))
-    assert [(d["ocr"], d["ocr_lang"]) for d in api.get(f"{V1}/drafts").json()] == [("auto", "en")]
-    assert api.get(f"{V1}/drafts/abc123").json()["report"] is None
-    d = service.LIBRARY / "old-book-0123abcd"
+    d = ctx.paths.library / "old-book-0123abcd"
     d.mkdir(parents=True)
     (d / "book.json").write_text(json.dumps({"id": d.name, "title": "Old", "author": None, "chapters": []}),
                                  encoding="utf-8")
-    assert api.get(f"{V1}/books").json()[0]["author"] is None
-    assert api.get(f"{V1}/books/{d.name}").json()["complete"] is False
+    with Client(ctx) as client:  # the drafts are loaded when the server starts
+        assert [(x["ocr"], x["ocr_lang"]) for x in client.get(f"{V1}/drafts").json()] == [("auto", "en")]
+        assert client.get(f"{V1}/drafts/abc123").json()["report"] is None
+        assert client.get(f"{V1}/books").json()[0]["author"] is None
+        assert client.get(f"{V1}/books/{d.name}").json()["complete"] is False
+    assert ctx.close()
 
 
-def test_api16_service_raises_without_http():
-    drafts = service.Drafts(service.DRAFTS.parent / "drafts-unit")
-    with pytest.raises(service.NotFound):
-        drafts.get("nope")
-    with pytest.raises(service.Invalid, match="Upload an"):
-        drafts.create(None, "x.docx")
-    with pytest.raises(service.NotFound):
-        service.read_book("nope")
-    with pytest.raises(service.NotFound):
-        service.voice_sample("zz_nobody")
+def test_api16_service_raises_without_http(tmp_path):
+    ctx = AppContext(DataPaths(tmp_path))
+    with pytest.raises(errors.NotFound):
+        ctx.drafts.get("nope")
+    with pytest.raises(errors.Invalid, match="Upload an"):
+        ctx.drafts.create(None, "x.docx")
+    with pytest.raises(errors.NotFound):
+        ctx.library.read("nope")
+    with pytest.raises(errors.NotFound):
+        ctx.samples.get("zz_nobody")
     assert api_module.PREFIX == "/api/v1"

@@ -71,7 +71,9 @@
           "accent": "us",
           "name": "Heart",
           "number": null,
-          "traits": []
+          "traits": [
+            "high"
+          ]
         },
         {
           "id": "af_bella",
@@ -80,7 +82,8 @@
           "name": "Bella",
           "number": null,
           "traits": [
-            "high"
+            "high",
+            "fast"
           ]
         },
         {
@@ -111,7 +114,8 @@
           "name": "Sky",
           "number": null,
           "traits": [
-            "low"
+            "low",
+            "fast"
           ]
         },
         {
@@ -121,7 +125,6 @@
           "name": "Michael",
           "number": null,
           "traits": [
-            "low",
             "slow"
           ]
         },
@@ -143,6 +146,7 @@
           "name": "Puck",
           "number": null,
           "traits": [
+            "low",
             "fast"
           ]
         },
@@ -152,7 +156,9 @@
           "accent": "us",
           "name": "Adam",
           "number": null,
-          "traits": []
+          "traits": [
+            "fast"
+          ]
         },
         {
           "id": "bf_emma",
@@ -310,5 +316,8 @@
   "ocr_langs": [
     "en",
     "zh"
-  ]
+  ],
+  "ocr_assets": {
+    "zh": "ocr-zh"
+  }
 }
