@@ -74,7 +74,7 @@ keyword, then read only that entry.
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
 | D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
-| D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030 | here |
+| D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030; its rules moved to the server by D-057 | here |
 | D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
 | D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes; amended by D-056 | here |
@@ -82,6 +82,7 @@ keyword, then read only that entry.
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
 | D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh` | here |
+| D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
 
 ---
 
@@ -742,7 +743,7 @@ only matters for converting. The speech engine and Chinese-voice boxes crowded t
   voice used); conversion progress. The tab shows a count badge
   of the books ready to convert.
 - **Convert** approves with the shared picker's voice and speed and the default chapters: not yet converted, and after
-  an interrupted run only the chapters it was doing. `defaultChapters()` is shared with the review page's ticks. When
+  an interrupted run only the chapters it was doing. The review page ticks the same ones (the server's `default_chapters` since D-057). When
   every chapter is already in the library, the button is disabled with a hint to use Review. When some chapters are
   already in the library with another voice or speed, it asks before mixing voices.
 - The review page's voice starts on the library book's voice, else on the shared picker (no longer the voice sent at
@@ -1146,3 +1147,40 @@ place that lists engines.
 - The old-format branches for `book.json` and drafts are unchanged.
 - **Known gap, older than this change:** on Windows, replacing `book.json` while a request reads it fails with
   "Access is denied" (BLD-G01).
+
+## D-057 The server owns the convert rules, statuses and error codes
+Status: Accepted · Amends D-032 (error format), D-049 (where its rules are)
+**Context:** The rules for which list a draft is in, its buttons, the default chapters and which jobs to show were
+written twice, in `app.js` and in the app's `ConvertRules.kt`, next to the server's own checks. A change had to be
+made in each. Both clients recognized "not a cleaned book" by the English message. Statuses were plain text
+everywhere.
+**Decision:**
+- **`server/rules.py`** holds the rules as pure functions. Drafts gain `stage`, `default_chapters` and `actions`.
+  A draft's detail also gains `start_voice` and `start_speed`. Jobs gain `visible` and `actions`. The approve, cancel
+  and discard routes check with the same functions (RULE-09 tries every status).
+- **`start_voice`** is only about a library book: its voice, or its language's default. Otherwise it is null, and each
+  client uses the voice it remembers. The user chose to keep remembered voices on each device (2026-12-01).
+- **`server/status.py`** has every status, stage and error code as `str` enums. The page's frozen objects and the
+  app's enums mirror the statuses and stages, and tests compare them. `StrEnum` needs Python 3.11, so the base class
+  sets `__str__` and `__hash__` itself. Without them an f-string's text depends on the Python version, and `"review"`
+  isn't found in a set that holds `DraftStatus.REVIEW`, because an enum hashes its name.
+- **Refusals are `{"detail", "code"}`.** `detail` keeps its text, so older apps still work. There is one general code
+  per kind of refusal, and `not_cleaned` is the only one of its own, because it is the only one a client acts on. The
+  401 is now a `ServiceError` too.
+- **Clients send the chapters they show.** `approve` saves a list of every chapter as null ("all"), so
+  `last_chapters` and the job are the same as before.
+- **These stay in the clients,** because they depend on what is picked on screen, the device or the language: button
+  labels, the "converted 3 of 12" line, "New only", Approve off with nothing ticked, the warnings about mixed voices
+  and other languages, voice names, switching the picker's language, and the file type checks before an upload.
+- The page's shared picker and the app's dialog for each book stay different (D-049, android A-025).
+**Why:** A rule is in one place, next to the check that enforces it. The 10-minute rule for jobs now uses one clock,
+so a phone whose clock is wrong shows the right ones. A code can be checked in any language, and rewording a message
+no longer breaks a client.
+**Consequences:**
+- API v1 only gained fields. Older apps ignore them and use their own rules. A newer app needs a server with them
+  (android A-028).
+- `GET /drafts/{id}` now asks the engine about the voice when the book is in the library. If a cloud engine's voice
+  list can't be fetched, `start_voice` is null and the draft can still be read.
+- Review on the page: when the library book's voice can't read the book, it now starts on the language's default, as
+  the app did. Before, it started on the browser's last voice for that language.
+- A new status needs an entry in `rules.py`'s stage table (RULE-02) and in both clients (RULE-13).

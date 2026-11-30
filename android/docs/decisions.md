@@ -33,7 +33,7 @@ keyword, then read only that entry.
 | A-008 | No Google services: QR codes with CameraX + ZXing | pairing | | here |
 | A-009 | Chapter versions on the phone: keep what the PC dropped | library | uses D-038 | [archive](decisions-archive.md) |
 | A-010 | API fixtures made from the real server | tests | | [archive](decisions-archive.md) |
-| A-011 | Convert tab: the web page's rules as tested pure functions | convert | mirrors desktop/web/app.js | [archive](decisions-archive.md) |
+| A-011 | Convert tab: the web page's rules as tested pure functions | convert | amended by A-028: most rules come from the PC | [archive](decisions-archive.md) |
 | A-012 | Uploads streamed from the ContentResolver, resendable | api | | [archive](decisions-archive.md) |
 | A-013 | "Open with" / Share for book files | ui | | [archive](decisions-archive.md) |
 | A-014 | Delete from PC on the phone | library | uses `DELETE /books/{id}` | [archive](decisions-archive.md) |
@@ -50,6 +50,7 @@ keyword, then read only that entry.
 | A-025 | Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings | convert, settings, api | desktop D-049; amends A-011, A-021 | here |
 | A-026 | Scan language on upload | convert, api | desktop D-054 | here |
 | A-027 | One saved download list, worked through by one job | download, library, settings | amends A-006 | here |
+| A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -279,6 +280,8 @@ Consequences: The code and certificate keep the old name. Test AND-M42 checks th
 
 ## A-025 Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings
 Status: Accepted · Milestone: M12 (Android follows the web flow) · Amends A-011 (Convert lists), A-021 (start voice)
+· A-028 replaced `isCleaning` / `isReady` / `isConverting`, `defaultChapters` and `quickChapters` with the PC's fields,
+and `startVoiceFor` now takes the library book's voice from the PC
 Context: The web page changed in M10 (desktop D-049): a cleaned book waits under "Ready to convert" with a one-click
 Convert, Review is optional, and the speech engine sits in a Settings pop-up. The phone still listed cleaned books
 under "Cleaned, to review", converted only through Review, always asked for a voice on Upload, and could not see the
@@ -393,3 +396,32 @@ Consequences:
 - An unfinished part from an older app starts over once.
 - Android 15+ limits `dataSync` foreground time (about 6 h a day), and phone makers can stop background work. The list
   and partial files are kept and continue when the job runs again.
+
+## A-028 The PC's convert rules; an older PC must be updated to convert
+Status: Accepted · desktop D-057 · Amends A-011 and A-025
+Context: `ConvertRules` was a copy of the web page's rules, and the app found "Not a cleaned book" by its English
+text. The server now sends the results of the rules and an error code (desktop D-057). A PC that hasn't been updated
+doesn't send them.
+Decision:
+- The screens use the PC's `stage`, `actions`, `default_chapters`, `visible`, `start_voice` and `start_speed`. Their
+  copies in `ConvertRules` are gone. It keeps what depends on the picks on screen, the voices remembered on this phone
+  or the app's language (list in desktop D-057).
+- With a null `start_voice` or `start_speed`, the app uses what it remembers, as before (A-025). The user chose to
+  keep remembered voices on each device (2026-12-01).
+- `Statuses.kt` has the PC's statuses and stages as enums, compared with the server's by `tests/test_rules.py`. A value
+  only a newer PC has reads as `UNKNOWN`: the status shows as "?", and a draft in an unknown stage isn't listed.
+- `ApiError.errorCode` is the server's code (`ApiError.code` was already the HTTP status). Upload checks it for
+  `not_cleaned`.
+- **Older PC:** a draft's `actions` and `default_chapters`, and a job's `actions` and `visible`, are required. If one
+  is missing, `ApiClient` throws `ServerTooOld`, and Convert and Review show "Update epub2ear on the PC" in the app's
+  language. It is an `IOException`, so every screen already handles it. The library, downloads and playback don't
+  read drafts or jobs, so they keep working. The user chose this over keeping the old rules (2026-12-01).
+- The voice dialog shows and sends the same chapters, from the draft's detail. Before, the ones it sent came from the
+  draft list, which could be older.
+Why: One place for each rule. A copy of the old rules, only for older PCs, would be the duplicate this change removes.
+Consequences:
+- To convert from the phone, update the PC before or together with the app. An older app works with a newer PC.
+- With an older PC that has no drafts and no jobs, there is nothing to miss a field in, so the message only appears
+  after the first upload.
+- With an older PC, an upload that isn't a cleaned book shows the PC's message without the offer to clean it, because
+  that PC sends no code.
