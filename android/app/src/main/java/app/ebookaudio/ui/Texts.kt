@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.ebookaudio.R
 import app.ebookaudio.api.NotPaired
+import app.ebookaudio.api.ServerTooOld
 import java.io.IOException
 
 /** "1 h 5 min" / "42 min" in the app's language (A-017). */
@@ -16,8 +17,11 @@ fun durationText(ms: Long): String {
 }
 
 /**
- * What to show for a failed call: "not paired" in the app's language, else the server's or the network's message
- * (those stay in English, from the PC or OkHttp), else a generic "can't reach the PC".
+ * What to show for a failed call: "not paired" or "update the PC" in the app's language, else the server's or the
+ * network's message (those stay in English, from the PC or OkHttp), else a generic "can't reach the PC".
  */
-fun Resources.errorText(e: IOException): String =
-    if (e is NotPaired) getString(R.string.not_paired_error) else e.message ?: getString(R.string.cant_reach_pc)
+fun Resources.errorText(e: IOException): String = when (e) {
+    is NotPaired -> getString(R.string.not_paired_error)
+    is ServerTooOld -> getString(R.string.server_too_old)
+    else -> e.message ?: getString(R.string.cant_reach_pc)
+}

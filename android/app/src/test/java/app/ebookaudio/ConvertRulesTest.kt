@@ -1,8 +1,9 @@
 package app.ebookaudio
 
 import app.ebookaudio.api.Draft
+import app.ebookaudio.api.DraftActions
 import app.ebookaudio.api.DraftDetail
-import app.ebookaudio.api.Job
+import app.ebookaudio.api.DraftStatus
 import app.ebookaudio.api.Report
 import app.ebookaudio.api.VoiceDetail
 import app.ebookaudio.api.VoiceLanguage
@@ -18,92 +19,35 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** AND-07: the Convert tab follows the web page's rules (desktop/web/app.js, A-011). */
+/** AND-07: what the Convert tab works out on the phone (A-011, A-028). The PC's rules are tested in test_rules.py. */
 class ConvertRulesTest {
     private fun report(n: Int) = Report(chapterPairs = (1..n).map { JsonArray(listOf(JsonPrimitive("Ch $it"), JsonPrimitive(100))) })
 
+    private fun actions(approve: Boolean) = DraftActions(convert = false, approve = approve, cancel = false,
+        review = approve, listen = false, discard = approve)
+
     private fun detail(
-        status: String = "review", chapters: Int = 4, converted: List<Int> = emptyList(), last: List<Int>? = null,
-        bookVoice: String? = null, bookSpeed: Double? = null,
-    ) = DraftDetail(id = "d", status = status, report = report(chapters), converted = converted, lastChapters = last,
-        bookVoice = bookVoice, bookSpeed = bookSpeed)
+        status: DraftStatus = DraftStatus.REVIEW, chapters: Int = 4, converted: List<Int> = emptyList(),
+        bookVoice: String? = null, bookSpeed: Double? = null, approve: Boolean = true,
+    ) = DraftDetail(id = "d", status = status, actions = actions(approve), defaultChapters = emptyList(),
+        report = report(chapters), converted = converted, bookVoice = bookVoice, bookSpeed = bookSpeed)
 
     @Test
     fun statusLabels() {
-        assertEquals(StatusLabel("review"), ConvertRules.statusLabel(Draft("d", status = "review")))
+        fun label(status: DraftStatus, chapters: Int = 0, converted: List<Int> = emptyList()) =
+            ConvertRules.statusLabel(Draft("d", status = status, actions = actions(true), defaultChapters = emptyList(),
+                chapters = chapters, converted = converted))
+        assertEquals(StatusLabel(DraftStatus.REVIEW), label(DraftStatus.REVIEW))
         // "converted 2 of 5" alone
-        assertEquals(StatusLabel(null, 2, 5),
-            ConvertRules.statusLabel(Draft("d", status = "done", chapters = 5, converted = listOf(1, 2))))
-        assertEquals(StatusLabel("done"),
-            ConvertRules.statusLabel(Draft("d", status = "done", chapters = 2, converted = listOf(1, 2))))
+        assertEquals(StatusLabel(null, 2, 5), label(DraftStatus.DONE, 5, listOf(1, 2)))
+        assertEquals(StatusLabel(DraftStatus.DONE), label(DraftStatus.DONE, 2, listOf(1, 2)))
         // "converting · converted 1 of 3"
-        assertEquals(StatusLabel("converting", 1, 3),
-            ConvertRules.statusLabel(Draft("d", status = "converting", chapters = 3, converted = listOf(1))))
-        assertEquals(StatusLabel("odd"), ConvertRules.statusLabel(Draft("d", status = "odd")))
+        assertEquals(StatusLabel(DraftStatus.CONVERTING, 1, 3), label(DraftStatus.CONVERTING, 3, listOf(1)))
     }
 
     @Test
-    fun buttonsPerStatus() {
-        fun d(s: String) = Draft("d", status = s, bookId = "b")
-        // the Convert screen's lists, like app.js renderDrafts (D-049, A-025): every status in exactly one
-        assertTrue(ConvertRules.isCleaning(d("cleaning")) && ConvertRules.isCleaning(d("error")))
-        assertFalse(ConvertRules.isCleaning(d("queued")) || ConvertRules.isCleaning(d("review")))
-        assertTrue(ConvertRules.isReady(d("review")) && !ConvertRules.isReady(d("done")))
-        listOf("queued", "converting", "done").forEach { assertTrue(it, ConvertRules.isConverting(d(it))) }
-        listOf("cleaning", "review", "queued", "converting", "done", "error").forEach { s ->
-            assertEquals(s, 1, listOf(ConvertRules::isCleaning, ConvertRules::isReady, ConvertRules::isConverting)
-                .count { it(d(s)) })
-        }
-        assertTrue(ConvertRules.canCancel(d("queued")) && ConvertRules.canCancel(d("converting")))
-        assertFalse(ConvertRules.canCancel(d("review")))
-        assertTrue(ConvertRules.canReview(d("done")) && !ConvertRules.canReview(d("converting")))
-        assertTrue(ConvertRules.canListen(d("done")) && !ConvertRules.canListen(Draft("d", status = "done")))
-        assertFalse(ConvertRules.canDiscard(d("converting")))
-    }
-
-    @Test
-    fun visibleJobs() {
-        val now = 10_000.0
-        val jobs = listOf(
-            Job("a", status = "running", created = 0.0),
-            Job("b", status = "done", created = now - 60),
-            Job("c", status = "done", created = now - 700),
-            Job("d", status = "cancelled", created = now - 700),
-            Job("e", status = "error", created = 0.0),
-        )
-        assertEquals(listOf("a", "b", "e"), ConvertRules.visibleJobs(jobs, now).map { it.id })
-    }
-
-    @Test
-    fun defaultPicks() {
-        assertEquals(setOf(1, 2, 3, 4), ConvertRules.defaultPicks(detail()))
-        assertEquals(setOf(3, 4), ConvertRules.defaultPicks(detail(converted = listOf(1, 2))))
-        // an interrupted run is back in review: only the chapters it was doing, minus the finished ones
-        assertEquals(setOf(3), ConvertRules.defaultPicks(detail(converted = listOf(2), last = listOf(2, 3))))
-        // after a finished run the last approval doesn't narrow the picks
-        assertEquals(setOf(4), ConvertRules.defaultPicks(detail(status = "done", converted = listOf(1, 2, 3), last = listOf(3))))
+    fun newOnly() {
         assertEquals(setOf(3, 4), ConvertRules.newOnly(detail(converted = listOf(1, 2))))
-    }
-
-    @Test
-    fun oneTapConvert() {
-        fun d(converted: List<Int> = emptyList(), last: List<Int>? = null, status: String = "review") =
-            Draft("d", status = status, chapters = 4, converted = converted, lastChapters = last)
-        // a fresh book: every chapter, sent as null ("all")
-        assertEquals(listOf(1, 2, 3, 4), ConvertRules.defaultChapters(d()))
-        assertNull(ConvertRules.quickChapters(d()))
-        // chapters in the library stay
-        assertEquals(listOf(3, 4), ConvertRules.quickChapters(d(converted = listOf(1, 2))))
-        // an interrupted run is back in review: only what it was doing, minus the finished ones
-        assertEquals(listOf(3), ConvertRules.quickChapters(d(converted = listOf(2), last = listOf(2, 3))))
-        // all in the library: nothing new, Review converts again
-        assertTrue(ConvertRules.defaultChapters(d(converted = listOf(1, 2, 3, 4))).isEmpty())
-        assertFalse(ConvertRules.canQuickConvert(d(converted = listOf(1, 2, 3, 4))))
-        assertTrue(ConvertRules.canQuickConvert(d()))
-        assertFalse(ConvertRules.canQuickConvert(d(status = "done")))
-        // the same picks as a review of that draft opens with
-        assertEquals(ConvertRules.defaultPicks(detail(converted = listOf(2), last = listOf(2, 3))),
-            ConvertRules.defaultChapters(d(converted = listOf(2), last = listOf(2, 3))).toSet())
     }
 
     @Test
@@ -140,13 +84,13 @@ class ConvertRulesTest {
         val langs = listOf(VoiceLanguage("en", listOf("af_heart", "bm_george"), "af_heart"),
             VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
         val saved = mapOf("en" to "bm_george", "zh" to "zm_yunxi")
-        fun book(lang: String, bookVoice: String? = null) =
-            DraftDetail(id = "d", status = "review", report = Report(language = lang), bookVoice = bookVoice)
+        fun book(lang: String, startVoice: String? = null) = DraftDetail(id = "d", actions = actions(true),
+            defaultChapters = emptyList(), report = Report(language = lang), startVoice = startVoice)
         // the voice last picked for the book's language, not the app's or the upload's
         assertEquals("zm_yunxi", ConvertRules.startVoiceFor(book("zh"), langs, saved))
         assertEquals("bm_george", ConvertRules.startVoiceFor(book("en"), langs, saved))
         assertEquals("af_heart", ConvertRules.startVoiceFor(book("en"), langs, emptyMap()))
-        // chapters added to a library book keep its voice
+        // chapters added to a library book: the voice the PC gives
         assertEquals("af_heart", ConvertRules.startVoiceFor(book("en", "af_heart"), langs, saved))
     }
 
@@ -154,14 +98,13 @@ class ConvertRulesTest {
     fun approve() {
         val d = detail()
         assertEquals(ApproveLabel.All, ConvertRules.approveLabel(d, setOf(1, 2, 3, 4)))
-        assertEquals(ApproveLabel.AllAgain, ConvertRules.approveLabel(detail(status = "done"), setOf(1, 2, 3, 4)))
+        assertEquals(ApproveLabel.AllAgain,
+            ConvertRules.approveLabel(detail(status = DraftStatus.DONE), setOf(1, 2, 3, 4)))
         assertEquals(ApproveLabel.Some(1), ConvertRules.approveLabel(d, setOf(2)))
         assertEquals(ApproveLabel.Some(2), ConvertRules.approveLabel(d, setOf(2, 4)))
-        assertNull(ConvertRules.approveChapters(d, setOf(1, 2, 3, 4)))
-        assertEquals(listOf(2, 4), ConvertRules.approveChapters(d, setOf(4, 2)))
         assertFalse(ConvertRules.canApprove(d, emptySet()))
-        assertFalse(ConvertRules.canApprove(detail(status = "converting"), setOf(1)))
-        assertTrue(ConvertRules.canApprove(detail(status = "done"), setOf(1)))
+        assertFalse(ConvertRules.canApprove(detail(approve = false), setOf(1))) // the PC says no
+        assertTrue(ConvertRules.canApprove(d, setOf(1)))
     }
 
     @Test
@@ -211,7 +154,5 @@ class ConvertRulesTest {
         listOf("a.epub", "B.PDF", "notes.txt", "x.std.epub").forEach { assertTrue(it, ConvertRules.isUploadable(it)) }
         listOf("a.mobi", "a.epub.zip", "pdf", "a.docx").forEach { assertFalse(it, ConvertRules.isUploadable(it)) }
         assertTrue(ConvertRules.canBeCleaned("x.std.epub") && !ConvertRules.canBeCleaned("x.pdf"))
-        assertTrue(ConvertRules.isNotCleaned("Not a cleaned book (.std.epub): clean it on the Clean page first."))
-        assertFalse(ConvertRules.isNotCleaned(null))
     }
 }

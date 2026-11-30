@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import app.ebookaudio.R
 import app.ebookaudio.api.ApiClient
+import app.ebookaudio.api.ApiError
+import app.ebookaudio.api.ErrorCodes
 import app.ebookaudio.api.Info
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.api.UploadFile
@@ -141,7 +143,7 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                 onUploaded()
             } catch (e: IOException) {
                 sent = -1
-                if (asCleaned && ConvertRules.isNotCleaned(e.message)) offerClean = true
+                if (asCleaned && e is ApiError && e.errorCode == ErrorCodes.NOT_CLEANED) offerClean = true
                 else message = if (e is NotPaired) res.errorText(e) else e.message ?: res.getString(R.string.upload_failed)
             }
         }

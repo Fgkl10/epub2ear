@@ -1,6 +1,6 @@
 [
   {
-    "id": "ba8442d6168b",
+    "id": "0bb8a3a7a291",
     "file": "story.txt",
     "voice": "af_heart",
     "speed": 1.0,
@@ -10,7 +10,11 @@
     "message": "Done",
     "book_id": "story-63e1f08d",
     "error": null,
-    "created": 1795856626.791017,
-    "draft_id": "6745d3ac42d3"
+    "created": 1796081439.210394,
+    "draft_id": "4889d7843c82",
+    "visible": true,
+    "actions": {
+      "cancel": false
+    }
   }
 ]

@@ -8,19 +8,23 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.ebookaudio.R
 import app.ebookaudio.api.DraftDetail
+import app.ebookaudio.api.DraftStatus
+import app.ebookaudio.api.JobStatus
 import app.ebookaudio.api.VoiceLanguage
 
 /** Text for the values ConvertRules returns, from the string resources (A-017). */
 
+private const val UNKNOWN_STATUS = "?" // a status only a newer PC has
+
 @Composable
-fun draftStatusText(status: String): String = when (status) {
-    "cleaning" -> stringResource(R.string.status_cleaning)
-    "review" -> stringResource(R.string.status_review)
-    "queued" -> stringResource(R.string.status_queued)
-    "converting" -> stringResource(R.string.status_converting)
-    "done" -> stringResource(R.string.status_done)
-    "error" -> stringResource(R.string.status_error)
-    else -> status
+fun draftStatusText(status: DraftStatus): String = when (status) {
+    DraftStatus.CLEANING -> stringResource(R.string.status_cleaning)
+    DraftStatus.REVIEW -> stringResource(R.string.status_review)
+    DraftStatus.QUEUED -> stringResource(R.string.status_queued)
+    DraftStatus.CONVERTING -> stringResource(R.string.status_converting)
+    DraftStatus.DONE -> stringResource(R.string.status_done)
+    DraftStatus.ERROR -> stringResource(R.string.status_error)
+    DraftStatus.UNKNOWN -> UNKNOWN_STATUS
 }
 
 @Composable
@@ -31,13 +35,13 @@ fun statusText(label: StatusLabel): String {
 }
 
 @Composable
-fun jobStatusText(status: String): String = when (status) {
-    "queued" -> stringResource(R.string.job_queued)
-    "running" -> stringResource(R.string.job_running)
-    "done" -> stringResource(R.string.job_done)
-    "error" -> stringResource(R.string.job_error)
-    "cancelled" -> stringResource(R.string.job_cancelled)
-    else -> status
+fun jobStatusText(status: JobStatus): String = when (status) {
+    JobStatus.QUEUED -> stringResource(R.string.job_queued)
+    JobStatus.RUNNING -> stringResource(R.string.job_running)
+    JobStatus.DONE -> stringResource(R.string.job_done)
+    JobStatus.ERROR -> stringResource(R.string.job_error)
+    JobStatus.CANCELLED -> stringResource(R.string.job_cancelled)
+    JobStatus.UNKNOWN -> UNKNOWN_STATUS
 }
 
 @Composable

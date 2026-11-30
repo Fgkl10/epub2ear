@@ -11,10 +11,10 @@ from typing import Callable
 from ..paths import DataPaths
 from ..tts.build import Cancelled, build_book
 from .errors import Conflict, NotFound
+from .rules import job_active, job_fields
 from .speech import Speech
+from .status import JobStatus
 from .worker import Worker
-
-ACTIVE = ("queued", "running")
 
 
 class Jobs:
@@ -34,7 +34,7 @@ class Jobs:
         Returns whether it has ended."""
         with self.lock:
             for job in self.jobs.values():
-                if job["status"] in ACTIVE and "_cancel" in job:
+                if job_active(job["status"]) and "_cancel" in job:
                     job["_cancel"].set()
         return self._worker.close(timeout)
 
@@ -55,7 +55,7 @@ class Jobs:
         """A new job that isn't queued yet: the caller can save its id before submit() lets the worker have it."""
         return {
             "id": uuid.uuid4().hex[:12], "file": filename, "voice": voice, "speed": speed,
-            "status": "queued", "done": 0, "total": 0, "message": "Waiting", "book_id": book_id,
+            "status": JobStatus.QUEUED, "done": 0, "total": 0, "message": "Waiting", "book_id": book_id,
             "error": None, "created": time.time(), "draft_id": draft_id, "_path": str(path),
             "_chapters": chapters, "_cancel": threading.Event(),
         }
@@ -67,7 +67,8 @@ class Jobs:
 
     @staticmethod
     def _public(job: dict) -> dict:
-        return {k: v for k, v in job.items() if not k.startswith("_")}
+        public = {k: v for k, v in job.items() if not k.startswith("_")}
+        return {**public, **job_fields(public, time.time())}
 
     def public(self) -> list[dict]:
         with self.lock:
@@ -83,17 +84,17 @@ class Jobs:
     def busy(self) -> bool:
         """A conversion is queued or running."""
         with self.lock:
-            return any(j["status"] in ACTIVE for j in self.jobs.values())
+            return any(job_active(j["status"]) for j in self.jobs.values())
 
     def busy_books(self) -> set[str]:
         """Library ids of books with a conversion queued or running."""
         with self.lock:
-            return {j["book_id"] for j in self.jobs.values() if j["status"] in ACTIVE and j["book_id"]}
+            return {j["book_id"] for j in self.jobs.values() if job_active(j["status"]) and j["book_id"]}
 
     def busy_voices(self) -> set[str]:
         """Voices that a queued or running conversion reads with."""
         with self.lock:
-            return {j["voice"] for j in self.jobs.values() if j["status"] in ACTIVE}
+            return {j["voice"] for j in self.jobs.values() if job_active(j["status"])}
 
     def cancel(self, job_id: str) -> dict:
         """Stop a conversion. Queued: it never starts. Running: it stops at the next sentence (build_book's cancel
@@ -103,14 +104,14 @@ class Jobs:
             job = self.jobs.get(job_id)
             if job is None:
                 raise NotFound("No such job")
-            if job["status"] == "queued":
-                job.update(status="cancelled", message="Cancelled before it started")
-            elif job["status"] == "running":
+            if not job_active(job["status"]):
+                raise Conflict(f"This conversion has already ended ({job['status']})")
+            before_start = job["status"] == JobStatus.QUEUED
+            if before_start:
+                job.update(status=JobStatus.CANCELLED, message="Cancelled before it started")
+            else:
                 job["_cancel"].set()
                 job["message"] = "Cancelling…"
-            else:
-                raise Conflict(f"This conversion has already ended ({job['status']})")
-            before_start = job["status"] == "cancelled"
             public = self._public(job)
         if before_start:
             self._changed(job)
@@ -119,9 +120,9 @@ class Jobs:
     def _convert(self, job_id: str) -> None:
         job = self.jobs[job_id]
         with self.lock:
-            if job["status"] == "cancelled":  # cancelled while it waited in the queue
+            if job["status"] == JobStatus.CANCELLED:  # cancelled while it waited in the queue
                 return
-            job["status"] = "running"
+            job["status"] = JobStatus.RUNNING
         self._changed(job)
 
         def progress(done: int, total: int, msg: str) -> None:
@@ -132,10 +133,10 @@ class Jobs:
             job["message"] = "Loading TTS model"
             out = build_book(job["_path"], None, job["voice"], job["speed"], progress, self.speech.backend(),
                              chapters=job["_chapters"], merge=True, cancel=job["_cancel"], paths=self.paths)
-            job.update(status="done", book_id=out.name, message="Done")
+            job.update(status=JobStatus.DONE, book_id=out.name, message="Done")
         except Cancelled:
-            job.update(status="cancelled", message="Cancelled")
+            job.update(status=JobStatus.CANCELLED, message="Cancelled")
         except Exception as e:  # noqa: BLE001 - report any failure to the client
             traceback.print_exc()
-            job.update(status="error", error=str(e), message="Failed")
+            job.update(status=JobStatus.ERROR, error=str(e), message="Failed")
         self._changed(job)

@@ -17,6 +17,7 @@
     <string name="pause">暂停</string>
     <string name="pair_with_pc">与电脑配对</string>
     <string name="cant_reach_pc">无法连接电脑</string>
+    <string name="server_too_old">请更新电脑上的 epub2ear：此应用需要更新的版本才能转换图书。书库、下载和播放不受影响。</string>
     <string name="not_paired_error">此手机尚未与电脑配对：请重新扫描电脑页面上的二维码。</string>
     <string name="duration_h_min">%1$d 小时 %2$d 分钟</string>
     <string name="duration_min">%1$d 分钟</string>

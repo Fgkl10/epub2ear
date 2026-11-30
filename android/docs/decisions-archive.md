@@ -87,7 +87,8 @@ Consequences: A deliberate API change means: update the Kotlin models, then rege
 drafts, draft, chapter and jobs responses; a report's `source` (a path on the PC) is reduced to the file name.
 
 ## A-011 Convert tab: the web page's rules as tested pure functions
-Status: Accepted · Milestone: M4b
+Status: Accepted · Milestone: M4b · Amended by A-028: most of these rules now come from the PC, so a change is made
+once, in `desktop/server/rules.py`
 Context: The phone gets the web page's conversion features ("everything except Sigil"). The page has rules that are
 easy to get subtly different: which chapters are ticked when a review opens, the approve button's label, "converted
 N of M", the mixed-voice warning, which jobs to show, which buttons each status gets.

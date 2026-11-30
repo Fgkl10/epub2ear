@@ -58,11 +58,24 @@ const fmt = (ms) => {
 };
 const esc = (s) => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-// Every API error is JSON {"detail": ...}; a 422 (wrong field type) has a list there.
-async function errText(r) {
-  try { const d = (await r.json()).detail; return Array.isArray(d) ? d.map(e => e.msg).join('; ') : d; }
-  catch (e) { return `${r.status} ${r.statusText}`; }
+// The server's values (desktop/server/status.py, D-057); tests/test_rules.py compares them. What a status allows
+// comes from the server too: each draft and job says its stage and its actions.
+const DRAFT = Object.freeze({ CLEANING: 'cleaning', REVIEW: 'review', QUEUED: 'queued', CONVERTING: 'converting',
+  DONE: 'done', ERROR: 'error' });
+const STAGE = Object.freeze({ CLEANING: 'cleaning', READY: 'ready', CONVERTING: 'converting' });
+const JOB = Object.freeze({ QUEUED: 'queued', RUNNING: 'running', DONE: 'done', ERROR: 'error',
+  CANCELLED: 'cancelled' });
+const NOT_CLEANED = 'not_cleaned';  // the one error code the page acts on
+
+// Every refusal is JSON {"detail": text to show, "code": what to check}; a 422 (wrong field type) has a list as its
+// detail and no code.
+async function readError(r) {
+  try {
+    const { detail, code } = await r.json();
+    return { text: Array.isArray(detail) ? detail.map(e => e.msg).join('; ') : detail, code };
+  } catch (e) { return { text: `${r.status} ${r.statusText}` }; }
 }
+const errText = async (r) => (await readError(r)).text;
 const getJSON = async (path) => (await fetch(API + path)).json();
 
 async function loadInfo() {
@@ -402,30 +415,22 @@ async function loadBooks() {
   document.querySelectorAll('.book').forEach(el => el.onclick = () => openBook(el.dataset.id));
 }
 
-const draftStatus = (s) => ({ cleaning: t('status.cleaning'), review: t('status.review'), queued: t('status.queued'),
-  converting: t('status.converting'), done: t('status.done'), error: t('status.error') })[s] || s;
-const jobStatus = (s) => ({ queued: t('job.queued'), running: t('job.running'), done: t('job.done'),
-  error: t('job.error'), cancelled: t('job.cancelled') })[s] || s;
+const draftStatus = (s) => ({ [DRAFT.CLEANING]: t('status.cleaning'), [DRAFT.REVIEW]: t('status.review'),
+  [DRAFT.QUEUED]: t('status.queued'), [DRAFT.CONVERTING]: t('status.converting'), [DRAFT.DONE]: t('status.done'),
+  [DRAFT.ERROR]: t('status.error') })[s] || s;
+const jobStatus = (s) => ({ [JOB.QUEUED]: t('job.queued'), [JOB.RUNNING]: t('job.running'), [JOB.DONE]: t('job.done'),
+  [JOB.ERROR]: t('job.error'), [JOB.CANCELLED]: t('job.cancelled') })[s] || s;
 
-// A draft is on the Clean page while it is cleaning (or failed to); once cleaned it waits on the Convert page
-// (D-049), under "Ready to convert" until approved, then under "Converting & converted".
-const CLEAN_STATES = ['cleaning', 'error'];
 let DRAFTS = [];
 
-// The chapters a conversion takes unless the user picks others: the ones not converted yet; after an interrupted or
-// failed run, only the ones it was doing. Shared by the Convert button and the review page's ticks.
-function defaultChapters(d) {
-  const conv = new Set(d.converted || []), last = d.last_chapters;
-  const resume = last && d.status === 'review';
-  return Array.from({ length: d.chapters }, (_, i) => i + 1).filter(n => !conv.has(n) && (!resume || last.includes(n)));
-}
-
+// A draft is on the Clean page while it is cleaning (or failed to); once cleaned it waits on the Convert page
+// (D-049), under "Ready to convert" until approved, then under "Converting & converted". The server says which.
 function renderDrafts(drafts) {
   DRAFTS = drafts;
-  const ready = drafts.filter(d => d.status === 'review');
-  draftList('#drafts', drafts.filter(d => CLEAN_STATES.includes(d.status)), t('clean.empty'));
+  const at = (stage) => drafts.filter(d => d.stage === stage), ready = at(STAGE.READY);
+  draftList('#drafts', at(STAGE.CLEANING), t('clean.empty'));
   draftList('#ready', ready, t('convert.ready_empty'));
-  draftList('#approved', drafts.filter(d => ['queued', 'converting', 'done'].includes(d.status)), t('convert.approved_empty'));
+  draftList('#approved', at(STAGE.CONVERTING), t('convert.approved_empty'));
   $('#readycount').textContent = ready.length;
   $('#readycount').hidden = !ready.length;
   document.querySelectorAll('[data-convert]').forEach(el => el.onclick = () => quickConvert(el.dataset.convert, el));
@@ -450,39 +455,39 @@ function draftList(target, drafts, empty) {
     // "converted 3 of 12" when only some chapters are in the library (D-035)
     const some = d.converted && d.converted.length && d.converted.length < d.chapters
       ? t('draft.partial', { n: d.converted.length, total: d.chapters }) : '';
-    const label = some && d.status === 'done' ? some : draftStatus(d.status) + (some ? ` · ${some}` : '');
+    const label = some && d.status === DRAFT.DONE ? some : draftStatus(d.status) + (some ? ` · ${some}` : '');
     // the voice it is (or was) read with, once approved: a one-click Convert shows what it used
-    const voice = ['queued', 'converting', 'done'].includes(d.status) && d.voice ? ` · ${esc(d.voice)}` : '';
+    const voice = d.stage === STAGE.CONVERTING && d.voice ? ` · ${esc(d.voice)}` : '';
+    const can = d.actions;
     const btns = [
       // every chapter already in the library: nothing new to convert; Review can convert them again
-      d.status === 'review' ? `<button class="primary" data-convert="${d.id}"${defaultChapters(d).length ? ''
+      d.stage === STAGE.READY ? `<button class="primary" data-convert="${d.id}"${can.convert ? ''
         : ` disabled title="${esc(t('convert.nothing_new'))}"`}>${t('btn.convert')}</button>` : '',
-      ['queued', 'converting'].includes(d.status) ? `<button data-cancel="${d.id}">${t('btn.cancel')}</button>` : '',
-      ['review', 'done'].includes(d.status) ? `<button data-review="${d.id}">${t('btn.review')}</button>` : '',
-      d.status === 'done' && d.book_id ? `<button data-open="${d.book_id}">${t('btn.listen')}</button>` : '',
-      ['review', 'done', 'error'].includes(d.status) ? `<button data-discard="${d.id}">${t('btn.discard')}</button>` : '',
+      can.cancel ? `<button data-cancel="${d.id}">${t('btn.cancel')}</button>` : '',
+      can.review ? `<button data-review="${d.id}">${t('btn.review')}</button>` : '',
+      can.listen ? `<button data-open="${d.book_id}">${t('btn.listen')}</button>` : '',
+      can.discard ? `<button data-discard="${d.id}">${t('btn.discard')}</button>` : '',
     ].join(' ');
     return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(d.file)}</b>
         <span class="muted">${label}${info}${voice}</span></div>
       <div class="row" style="justify-content:space-between"><span class="muted ${d.error?'err':''}">${esc(d.error || d.message)}</span><span>${btns}</span></div>
-      ${d.status==='cleaning' && d.total ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ''}</div>`;
+      ${d.status === DRAFT.CLEANING && d.total ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="muted">${empty}</div>`;
 }
 
-// Convert from "Ready to convert" in one click (D-049): the voice and speed of the Convert page's picker, the default
-// chapters. The server swaps a voice of the other language for the book's own (D-043). Review picks anything else.
+// Convert from "Ready to convert" in one click (D-049): the voice and speed of the Convert page's picker, the server's
+// default chapters. The server swaps a voice of the other language for the book's own (D-043). Review picks anything else.
 async function quickConvert(id, btn) {
   const d = DRAFTS.find(x => x.id === id);
   if (!d) return;
-  const chapters = defaultChapters(d), [voice, speed] = [$('#stdvoice').value, +$('#stdspeed').value];
+  const [voice, speed] = [$('#stdvoice').value, +$('#stdspeed').value];
   btn.disabled = true;
   if ((d.converted || []).length) {  // chapters already in the library stay: warn when the voice would differ
     const det = await getJSON(`/drafts/${id}`);
     if (det.book_voice && (voice !== det.book_voice || speed !== det.book_speed)
         && !confirm(t('confirm.mix', { voice: det.book_voice, speed: det.book_speed }))) { btn.disabled = false; return; }
   }
-  const body = JSON.stringify({ voice, speed,
-                                chapters: chapters.length === d.chapters ? null : chapters });
+  const body = JSON.stringify({ voice, speed, chapters: d.default_chapters });
   const r = await fetch(`${API}/drafts/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   if (!r.ok) { btn.disabled = false; alert(await errText(r)); }
   pollNow();
@@ -494,12 +499,12 @@ async function refresh() {
   try {
     const [jobs, drafts] = await Promise.all([getJSON('/jobs'), getJSON('/drafts')]);
     renderDrafts(drafts);
-    const active = jobs.filter(j => !['done', 'cancelled'].includes(j.status) || Date.now()/1000 - j.created < 600);
-    $('#jobs').innerHTML = active.length ? `<div class="card">${active.map(j => {
+    const shown = jobs.filter(j => j.visible);
+    $('#jobs').innerHTML = shown.length ? `<div class="card">${shown.map(j => {
       const pct = j.total ? (100*j.done/j.total).toFixed(1) : 0;
-      const stop = ['queued', 'running'].includes(j.status) ? `<button data-canceljob="${j.id}">${t('btn.cancel')}</button>` : '';
+      const stop = j.actions.cancel ? `<button data-canceljob="${j.id}">${t('btn.cancel')}</button>` : '';
       return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(j.file)}</b><span class="muted">${jobStatus(j.status)}${j.total?` · ${t('job.progress', { done: j.done, total: j.total, pct })}`:''}</span></div>
-        <div class="row" style="justify-content:space-between"><span class="muted">${esc(j.error || j.message)}</span><span>${stop}</span></div>${j.status==='running'?`<div class="bar"><div style="width:${pct}%"></div></div>`:''}</div>`;
+        <div class="row" style="justify-content:space-between"><span class="muted">${esc(j.error || j.message)}</span><span>${stop}</span></div>${j.status === JOB.RUNNING ? `<div class="bar"><div style="width:${pct}%"></div></div>`:''}</div>`;
     }).join('')}</div>` : `<div class="muted">${t('job.empty')}</div>`;
     document.querySelectorAll('[data-canceljob]').forEach(el => el.onclick = () => cancelConversion(`/jobs/${el.dataset.canceljob}`));
     const sig = jobs.map(j => j.status + j.done).join();
@@ -573,9 +578,9 @@ $('#stdform').onsubmit = async (e) => {
     formMsg('#stdmsg', t('msg.converting', { name: file.name }));
     $('#stdfile').value = ''; pollNow(); return;
   }
-  const err = await errText(r);
+  const err = await readError(r);
   // An original book on this page: offer to clean it instead of only refusing (D-032 follow-up).
-  if (r.status === 400 && /Not a cleaned book/.test(err) && /\.(epub|pdf|txt)$/i.test(file.name)) {
+  if (err.code === NOT_CLEANED && /\.(epub|pdf|txt)$/i.test(file.name)) {
     formMsg('#stdmsg', t('msg.not_cleaned', { name: file.name }), true);
     if (confirm(t('confirm.clean', { name: file.name }))) {
       formMsg('#stdmsg', t('msg.uploading_clean', { name: file.name }));
@@ -586,7 +591,7 @@ $('#stdform').onsubmit = async (e) => {
     }
     return;
   }
-  formMsg('#stdmsg', err, true);
+  formMsg('#stdmsg', err.text, true);
 };
 $('#stdfile').onchange = () => formMsg('#stdmsg', '');
 
@@ -607,16 +612,16 @@ async function openReview(id) {
   show('#review'); window.scrollTo(0, 0);
   $('#rvtitle').textContent = draft.file;
   $('#rvmethod').textContent = rep.method;
-  // Chapters added to a book keep its voice unless the user picks another (D-035). The Language starts on the book's
-  // own (D-043): a voice picked at upload in another language gives way to that language's voice.
-  // Otherwise they start on the Convert page's picker (D-049), which the Convert button would use too.
-  setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.book_voice || $('#stdvoice').value);
-  $('#rvspeed').value = draft.book_speed || $('#stdspeed').value;
+  // Chapters added to a library book start on the voice and speed the server gives (D-035, D-057). Otherwise they
+  // start on the Convert page's picker (D-049), which the Convert button would use too; when its voice speaks another
+  // language than the book (D-043), on this browser's last voice for the book's language.
+  setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.start_voice || $('#stdvoice').value);
+  $('#rvspeed').value = draft.start_speed || $('#stdspeed').value;
   $('#rvdownload').href = tok(`${API}/drafts/${id}/std.epub`);
   $('#rvchecks').innerHTML = rep.checks.length
     ? `<div class="card checks"><b>${t('review.checks', { n: rep.checks.length })}</b>${list(rep.checks)}</div>` : '';
   // Ticked by default: the same chapters the Convert button would take.
-  const conv = new Set(draft.converted || []), ticked = new Set(defaultChapters(draft));
+  const conv = new Set(draft.converted || []), ticked = new Set(draft.default_chapters);
   $('#rvchapters').innerHTML = rep.chapters.map(([title, n], i) => {
     const on = ticked.has(i + 1);
     return `<div data-i="${i}"><input type="checkbox" class="pick" data-n="${i+1}"${on ? ' checked' : ''} aria-label="${esc(t('review.pick_aria', { n: i + 1 }))}"> `
@@ -652,8 +657,8 @@ function updatePick() {
   if (!draft) return;
   const all = draft.report.chapters.length, n = picked().length;
   const btn = $('#rvapprove');
-  btn.disabled = !n || !['review', 'done'].includes(draft.status);
-  btn.textContent = n === all ? (draft.status === 'done' ? t('review.approve_all_again') : t('review.approve_all'))
+  btn.disabled = !n || !draft.actions.approve;
+  btn.textContent = n === all ? (draft.status === DRAFT.DONE ? t('review.approve_all_again') : t('review.approve_all'))
     : t(n === 1 ? 'review.approve_one' : 'review.approve_many', { n });
   // Warn when new chapters would be read in another voice than the ones already in the book.
   const kept = (draft.converted || []).filter(k => !picked().includes(k)).length;
@@ -676,9 +681,7 @@ $('#rvnew').onclick = setPicks((n, conv) => !conv.has(n));
 
 $('#rvback').onclick = () => { show('#home'); draft = null; };
 $('#rvapprove').onclick = async () => {
-  const chapters = picked();
-  const body = JSON.stringify({ voice: $('#rvvoice').value, speed: +$('#rvspeed').value,
-                                chapters: chapters.length === draft.report.chapters.length ? null : chapters });
+  const body = JSON.stringify({ voice: $('#rvvoice').value, speed: +$('#rvspeed').value, chapters: picked() });
   const r = await fetch(`${API}/drafts/${draft.id}/approve`,
                         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   if (!r.ok) { alert(await errText(r)); return; }

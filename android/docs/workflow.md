@@ -131,7 +131,8 @@ sequenceDiagram
 ## Convert on the PC from the phone (M4b, M12)
 
 The Convert screen lists, top to bottom: Cleaning, Ready to convert (n), Converting & converted, Conversion progress
-(A-025, like the web page's D-049).
+(A-025, like the web page's D-049). The PC says which list each draft is in, its buttons and its default chapters. If
+its answer lacks them, Convert and Review ask to update epub2ear on the PC (A-028).
 
 ```mermaid
 flowchart TD
@@ -141,7 +142,7 @@ flowchart TD
   P -- yes --> B
   B --> C{Already cleaned?}
   C -- "yes (.std.epub): voice shown" --> D["POST /drafts/cleaned"]
-  D -- "400 Not a cleaned book" --> E["Clean it now?"] --> F
+  D -- "400, code not_cleaned" --> E["Clean it now?"] --> F
   D -- ok --> J
   C -- no --> F["POST /drafts (voice, speed, auto, ocr, ocr_lang)<br/>scan language: PDF only, starts on the app's language (A-026)<br/>voice shown only with 'Convert right after cleaning',<br/>else the remembered voice is sent"]
   F --> G["PC cleans it: under Cleaning"]
@@ -154,7 +155,7 @@ flowchart TD
   H --> W
   W -- "yes: Convert anyway?" --> Y{Answer}
   Y -- Back --> Q
-  W -- no --> J["POST /drafts/{id}/approve (chapters, or null = all)<br/>Job runs: progress polled every 2 s"]
+  W -- no --> J["POST /drafts/{id}/approve (the list of chapters)<br/>Job runs: progress polled every 2 s"]
   Y -- Convert --> J
   J -- Cancel --> K["Job cancelled, finished chapters kept"]
   J -- done --> L["Converting & converted: Listen (book screen), Review again"]

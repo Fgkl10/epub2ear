@@ -3,8 +3,11 @@ package app.ebookaudio
 import app.ebookaudio.api.Draft
 import app.ebookaudio.api.DraftChapter
 import app.ebookaudio.api.DraftDetail
+import app.ebookaudio.api.DraftStage
+import app.ebookaudio.api.DraftStatus
 import app.ebookaudio.api.JSON
 import app.ebookaudio.api.Job
+import app.ebookaudio.api.JobStatus
 import app.ebookaudio.api.Report
 import app.ebookaudio.api.SampleCount
 import app.ebookaudio.api.TtsSettings
@@ -24,7 +27,11 @@ class ConvertModelsTest {
         assertEquals(1, drafts.size)
         with(drafts[0]) {
             assertEquals("story.txt", file)
-            assertEquals("done", status)
+            assertEquals(DraftStatus.DONE, status)
+            assertEquals(DraftStage.CONVERTING, stage)
+            assertTrue(actions.approve && actions.review && actions.listen && actions.discard)
+            assertFalse(actions.convert || actions.cancel)
+            assertTrue(defaultChapters.isEmpty())
             assertEquals(listOf(1, 2), converted)
             assertTrue(chapters == 2 && bookId != null && jobId != null)
         }
@@ -38,6 +45,21 @@ class ConvertModelsTest {
         assertTrue(report.chapters.all { it.second > 0 })
         assertEquals("af_heart", d.bookVoice)
         assertEquals(1.0, d.bookSpeed!!, 0.0)
+        assertEquals("af_heart", d.startVoice)
+        assertEquals(1.0, d.startSpeed!!, 0.0)
+        assertTrue(d.actions.approve && d.defaultChapters.isEmpty())
+    }
+
+    @Test
+    fun valuesOfANewerPcReadAsUnknown() {
+        val d = JSON.decodeFromString<Draft>(
+            """{"id": "d", "status": "odd", "stage": "odd", "default_chapters": [2], "actions": {"convert": true,
+               "approve": true, "cancel": false, "review": true, "listen": false, "discard": true, "more": true}}""")
+        assertTrue(d.status == DraftStatus.UNKNOWN && d.stage == DraftStage.UNKNOWN && d.actions.convert)
+        assertEquals(listOf(2), d.defaultChapters)
+        val j = JSON.decodeFromString<Job>(
+            """{"id": "j", "status": "odd", "visible": true, "actions": {"cancel": false}}""")
+        assertEquals(JobStatus.UNKNOWN, j.status)
     }
 
     @Test
@@ -57,7 +79,8 @@ class ConvertModelsTest {
         assertTrue(ch.paragraphs.isNotEmpty())
         val jobs = JSON.decodeFromString<List<Job>>(fixture("jobs.json"))
         with(jobs.single()) {
-            assertEquals("done", status)
+            assertEquals(JobStatus.DONE, status)
+            assertTrue(visible && !actions.cancel)
             assertEquals(done, total)
             assertTrue(draftId != null && bookId != null)
         }

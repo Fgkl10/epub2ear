@@ -8,10 +8,23 @@ instead of repeating it. The live schemas are in `/openapi.json` (browsable at `
 
 The web page and the Android app use the same API. All paths are under `/api/v1`, and the schemas are in
 `/openapi.json` (browsable at `/docs`). A breaking change goes into a new `/api/v2`; v1 keeps working. Uploads are
-multipart, every other body is JSON, and every error is `{"detail": "..."}` with 400 (invalid input), 404 (unknown
-id), 409 (wrong state), 422 (a field of the wrong type, where `detail` is FastAPI's list) or 503 (`GET /info` while
-Azure's voice list can't be fetched and none is saved, D-048). `test_api01` pins the exact
-route list. `tests/test_android_contract.py` pins the shape of `/info`, `/books` and `/books/{id}` that the Android
+multipart, every other body is JSON. `test_api01` pins the exact route list.
+
+Every refusal is `{"detail": "...", "code": "..."}` (D-057). `detail` is English text to show; clients check only
+`code` (`ErrorCode` in `server/status.py`):
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid` | Invalid input |
+| 400 | `not_cleaned` | `POST /drafts/cleaned` with a book that isn't cleaned: clients offer to clean it |
+| 401 | `not_paired` | No token, or a wrong one (below) |
+| 404 | `not_found` | Unknown id |
+| 409 | `conflict` | Wrong state |
+| 503 | `unavailable` | Azure's voice list can't be fetched and none is saved (D-048), or the voice sample can't be made |
+
+A refusal gets a code of its own when a client has to tell it apart. FastAPI's own errors have no code: a 422 (a
+missing field, or one of the wrong type) has a list as its `detail`, and an unknown path or method has its usual text.
+ `tests/test_android_contract.py` pins the shape of `/info`, `/books` and `/books/{id}` that the Android
 app decodes (android/docs A-010, AND-01): a field change there means updating the app's models and its fixtures.
 
 ## Pairing (D-037)
@@ -20,7 +33,7 @@ Every route needs pairing (D-037). From the PC's own page (loopback, with a loca
 needed. From any other device, the
 request must carry the token from the QR code, as `Authorization: Bearer <token>` or as `?token=<token>` (for
 `<audio src>`, `<img>` and download links). Without it the answer is 401
-`{"detail": "Pair this device: scan the QR code shown on the PC"}`.
+`{"detail": "Pair this device: scan the QR code shown on the PC", "code": "not_paired"}`.
 
 Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/*` (its files), `/docs` and
 `/openapi.json`.
@@ -40,16 +53,16 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
 | `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered (Kokoro: a voice not ticked in Settings still plays, D-051) now |
 | `POST /drafts` | Upload and clean. Multipart `file`, `voice`, `speed` (0.5–2.0), `auto`, `ocr` (`auto`/`always`/`never`, PDF only), `ocr_lang` (`en`/`zh`, default `en`: the scan's language, which picks the OCR engine, D-054; another value is a 400 "OCR language must be one of …") → `{draft_id}`. Waits for review, or converts at once with `auto=true` (replaces the old `/api/clean` and `/api/convert`) |
-| `POST /drafts/cleaned` | Multipart `file` (a cleaned `.std.epub`), `voice`, `speed` → `{draft_id, job_id}`. No cleaning; converted at once. 400 for anything without the `ebook-audio:normalized` marker |
-| `GET /drafts` | All drafts (`Draft`: status, message, OCR mode, `ocr_lang` (`en` for drafts saved before it), OCR progress, chapters, checks, job and book ids, `converted`) |
-| `GET /drafts/{id}` | One draft plus its `report` (null until cleaned; `report.language` is `en` or `zh`, D-042), `converted` (1-based chapters already in the library book with this text) and the library book's `book_voice`/`book_speed` (null before the first conversion) |
+| `POST /drafts/cleaned` | Multipart `file` (a cleaned `.std.epub`), `voice`, `speed` → `{draft_id, job_id}`. No cleaning; converted at once. 400 `not_cleaned` for anything without the `ebook-audio:normalized` marker |
+| `GET /drafts` | All drafts (`Draft`: status, message, OCR mode, `ocr_lang` (`en` for drafts saved before it), OCR progress, chapters, checks, job and book ids, `converted`), with what can be done with each (`stage`, `default_chapters`, `actions`: [below](#what-can-be-done-d-057)) |
+| `GET /drafts/{id}` | One draft plus its `report` (null until cleaned; `report.language` is `en` or `zh`, D-042), `converted` (1-based chapters already in the library book with this text) and the library book's `book_voice`/`book_speed` (null before the first conversion). `start_voice`/`start_speed`: where a voice picker starts ([below](#what-can-be-done-d-057)) |
 | `GET /drafts/{id}/chapters/{n}` | `{index, title, paragraphs}` of one cleaned chapter; 409 before cleaning |
 | `GET /drafts/{id}/std.epub` | Download the cleaned book (for Sigil); 409 before cleaning |
 | `PUT /drafts/{id}/std.epub` | Replace it with an edited `.std.epub` (multipart `file`) → `{chapters}`; 400 if unreadable |
-| `POST /drafts/{id}/approve` | JSON `{voice?, speed?, chapters?}` (or no body: the voice and speed of the last approval or the upload, every chapter) → `{job_id}`. A voice that doesn't speak the book's language (`report.language`) is replaced by that language's default voice; the job and draft show the one used (D-043). `chapters` is a list of 1-based numbers, added to the book's one library entry (replacing those chapters, keeping the others; D-035). 400 for an empty, repeated or out-of-range list; 409 unless the draft is in review or done |
+| `POST /drafts/{id}/approve` | JSON `{voice?, speed?, chapters?}` (or no body: the voice and speed of the last approval or the upload, every chapter) → `{job_id}`. A voice that doesn't speak the book's language (`report.language`) is replaced by that language's default voice; the job and draft show the one used (D-043). `chapters` is a list of 1-based numbers, added to the book's one library entry (replacing those chapters, keeping the others; D-035); null or a list of every chapter means all, and is saved as null. 400 for an empty, repeated or out-of-range list; 409 unless the draft is in review or done |
 | `POST /drafts/{id}/cancel` | Cancel the draft's queued or running conversion → its `Job`; the draft goes back to review (D-038). 409 if it isn't converting |
 | `DELETE /drafts/{id}` | Discard a draft and its files; 409 while cleaning or converting |
-| `GET /jobs` | All conversion jobs (`Job`: queued/running/done/error/cancelled, `done`/`total` sentences, message, `draft_id`, `book_id`) |
+| `GET /jobs` | All conversion jobs (`Job`: queued/running/done/error/cancelled, `done`/`total` sentences, message, `draft_id`, `book_id`, `visible`, `actions: {cancel}`) |
 | `GET /jobs/{id}` | One job's progress |
 | `POST /jobs/{id}/cancel` | Stop a conversion → the `Job`. A queued job never starts; a running one stops at the next sentence. Finished chapters and cached sentences are kept, so approving the draft again resumes. 409 if the job has already ended (D-038) |
 | `GET /books` | Library summary (`BookSummary`: title, author, cover, chapters converted, `chapters_total`, duration, size, `complete` = all chapters converted, `converting` = a job for it is queued or running) |
@@ -59,6 +72,30 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 
 Book and draft IDs are validated against `^[a-z0-9\-]{1,80}$` (a draft id must also be a known draft), and file
 names reject `/`, `\`, and a leading `.` (path-traversal guard).
+
+### What can be done (D-057)
+
+The server works these out (`server/rules.py`), and its write routes check with the same functions. Clients show them
+and don't work them out from the status.
+
+| Draft `status` | `stage` | `actions` that are true |
+|---|---|---|
+| `cleaning` | `cleaning` | none |
+| `error` | `cleaning` | `discard` |
+| `review` | `ready` | `approve`, `review`, `discard`, and `convert` when `default_chapters` isn't empty |
+| `queued`, `converting` | `converting` | `cancel` when there is a `job_id` |
+| `done` | `converting` | `approve`, `review`, `discard`, and `listen` when there is a `book_id` |
+
+- `convert` is the one-step Convert, which sends `default_chapters`. `approve` allows any chapters, also ones
+  converted before.
+- `default_chapters`: the chapters not converted yet. After an interrupted or failed run (back in `review`), only the
+  ones that run was doing.
+- `start_voice` (detail only): the library book's voice, or its language's default when that voice isn't offered or
+  speaks another language. Null when there is no library book yet, no voice for the language, or the voice list can't
+  be fetched. The client then uses the voice it remembers for the language, else the language's `default_voice`.
+  `start_speed` is the library book's speed, or null.
+- A job's `actions.cancel` is true while it is `queued` or `running`. `visible` is true unless it is `done` or
+  `cancelled` and was queued more than 10 minutes ago, by the server's clock.
 
 ### Engine assets (D-052)
 
@@ -109,6 +146,9 @@ The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` 
 `/engines/{engine}/assets` routes (those are the web page's typed-address QR code, the Sigil round-trip and an
 engine's models and voices, which stay on the PC's page).
 
+Its Convert and Review screens need a draft's `actions` and `default_chapters` and a job's `actions` and `visible`.
+With a PC older than D-057 they ask the user to update it (android A-028). Older apps ignore the new fields.
+
 | Call | Used for |
 |---|---|
 | `GET /info` | Pairing check (`api_version`, PC name); the Language and Voice lists (`languages`, else `voices`), voice labels from `voice_details` (A-022) |
@@ -120,7 +160,7 @@ engine's models and voices, which stay on the PC's page).
 | `POST /drafts` (multipart: file, voice, speed, auto, ocr, ocr_lang) | Upload a book to clean (A-026: the scan language) |
 | `POST /drafts/cleaned` (multipart: file, voice, speed) | Upload an already-cleaned .std.epub; converts at once |
 | `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text; Convert's voice dialog: the book's voice and language, mixed-voice check (A-025) |
-| `POST /drafts/{id}/approve` (`{voice, speed, chapters}`; `null` = all) | Convert (from Review or the voice dialog) |
+| `POST /drafts/{id}/approve` (`{voice, speed, chapters}`, always the list of chapters) | Convert (from Review or the voice dialog) |
 | `GET /settings/tts`, `PUT /settings/tts` | Settings → Speech engine on the PC: show and switch the engine (A-025; 409 while converting or when fixed at start) |
 | `GET /voices/samples`, `DELETE /voices/samples` | Settings: the PC's saved samples and Delete samples on the PC (A-025) |
 | `POST /drafts/{id}/cancel`, `POST /jobs/{id}/cancel`, `DELETE /drafts/{id}` | Cancel, discard |
