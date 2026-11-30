@@ -155,7 +155,7 @@ manual cases.
 | ZHSCAN-03b | Pull quote | A small caption on the opener repeating a sentence of the chapter (with · for ，); a caption of its own | The repeat is removed and reported; the own caption stays | Automated `test_zhscan03_pull_quote_on_the_opener_read_once` |
 | ZHSCAN-04 | No running headers | Labelled titles, an unconfirmed large line; a book with no labels | Only the labels cut; with none: one chapter 全文 and a check, nothing removed | Automated `test_zhscan04_without_running_headers_only_chapter_labels_cut` |
 | ZHSCAN-05 | End to end | `normalize(ocr_lang="zh")` on a generated scanned PDF with a fake engine | The Chinese engine is asked for; report and book language `zh`; 版权页 removed as front matter; the method names PaddleOCR | Automated `test_zhscan05_normalize_chinese_scan` |
-| ZHSCAN-06 | OCR venv missing | `EPUB2EAR_OCR_ZH_PYTHON` pointing at nothing | `ValueError` naming `requirements-ocr-zh.txt` | Automated `test_zhscan06_missing_ocr_venv_explains_install` |
+| ZHSCAN-06 | OCR venv missing | `EPUB2EAR_OCR_ZH_PYTHON` pointing at nothing | `ValueError` naming Settings ▸ Chinese OCR ▸ Download and `requirements-ocr-zh.txt` | Automated `test_zhscan06_missing_ocr_venv_explains_install` |
 | ZHSCAN-07 | Rows | '第一章' and '基本的划分' on one row two characters apart; a line split with no gap; two columns far apart; '第一部分泛 论' | '第一章 基本的划分'; joined without a space; two lines; '第一部分 泛论' | Automated `test_zhscan07_boxes_on_one_row_are_one_line` |
 | ZHSCAN-08 | Notes | A footnote hanging left at a page's foot (two notes, one wrapped); a 注释 block running onto the next page; a mark '[1]' in the text | All notes removed (3 blocks reported), the sentence kept without its mark, both chapters found | Automated `test_zhscan08_footnotes_and_note_marks_not_read` |
 | ZHSCAN-08b | Body page after a notes page | A page ending in a footnote, then a page whose first line '18世纪末…' starts with a number at the body margin | The page is read as text: a continued notes page must hang its first number left of the text | Automated `test_zhscan08_body_page_starting_with_a_number_is_not_a_note` |
@@ -168,6 +168,27 @@ manual cases.
 | ZHSCAN-G01 | Vertical text | A scan set in right-to-left columns | **Gap:** not handled; lines come out in the wrong order (D-054) | Gap |
 | ZHSCAN-G02 | Note across a page | A footnote whose rest continues at the top of the next page without a number | **Gap:** the continued part is read as text | Gap (known limitation) |
 | ZHSCAN-G03 | CPU only | No CUDA GPU | **Gap:** works, but about 60 s a page | Gap (known limitation) |
+
+## Chinese OCR install from Settings (`ocr/zh_install.py`, `/ocr/zh`, `tests/test_ocr_zh_install.py`, D-055)
+
+No real venv or pip run: the folders live in `tmp_path` and the three steps are fakes that leave the files a real
+install leaves. The real install ran in the manual cases.
+
+| ID | Area | Preconditions / input | Expected | Automated / manual |
+|---|---|---|---|---|
+| OCRZH-01 | Status and build | Nothing installed; `nvidia-smi` found / not found | Not installed, managed, `gpu` with 4.2 GB / `cpu` with 1.2 GB; no `nvidia-smi` → no GPU | Automated `test_ocrzh01_status_not_installed_picks_the_build`, `test_ocrzh01_gpu_found_needs_nvidia_smi` |
+| OCRZH-02 | Install | Download, held in the packages step, then let go; no NVIDIA driver | While held: installing, step `packages`, bytes counted, a second install and a delete refused; then venv → packages (gpu) → models, installed `gpu`; again → refused (installed). Without a driver: the cpu requirements | Automated `test_ocrzh02_install_runs_three_steps_then_reports_installed`, `test_ocrzh02_cpu_build_without_nvidia` |
+| OCRZH-03 | Install fails | pip fails at packages; pip fails once, then succeeds; fails every time | Error names the step and ends with pip's output, venv removed; retried with cache and temp in the project's pip cache, cache deleted after success; gives up after 3 tries | Automated `test_ocrzh03_failed_step_shows_the_log_and_removes_the_half_made_venv`, `test_ocrzh03_pip_retried_with_a_cache_in_the_project` |
+| OCRZH-04 | Delete | Installed; a Chinese OCR worker open; a leftover pip cache | Refused while the worker runs; then venv, models and cache removed, not installed | Automated `test_ocrzh04_delete_removes_both_folders_and_waits_for_a_running_ocr` |
+| OCRZH-04b | While deleting | A delete held in its `rmtree` | Status says removing and not installed; install, a second delete and a new `ChineseEngine` refused; afterwards not installed | Automated `test_ocrzh04_while_deleting_install_and_new_ocr_are_refused` |
+| OCRZH-04c | Half-done install | `paddleocr` in the venv without a Paddle dist-info; then with `paddlepaddle-*.dist-info` | Not installed; then installed, CPU build | Automated `test_ocrzh04_paddleocr_without_paddle_is_not_installed` |
+| OCRZH-05 | Someone else's venv | `EPUB2EAR_OCR_ZH_PYTHON` set | `managed` false; install and delete refused | Automated `test_ocrzh05_a_venv_set_by_the_variable_is_left_alone` |
+| OCRZH-06 | API | GET / POST / DELETE `/ocr/zh` | 409 while installing, when installed, and for DELETE while a `zh` draft is cleaning; 400 when not managed | Automated `test_ocrzh06_api` |
+| OCRZH-07 | Missing OCR error | No venv | The error points to Settings ▸ Chinese OCR ▸ Download | Automated `test_ocrzh07_missing_ocr_points_to_settings`, `test_zhscan06_missing_ocr_venv_explains_install` |
+| OCRZH-M01 | Delete on this PC | Scratch server; GPU install from M13; Delete via the API | 83 s; `.venv-ocr-zh` and `models/paddlex` gone; uploading 蛤蟆先生 as 中文 fails with the Settings hint | Manual, pass (2026-11-30) |
+| OCRZH-M02 | Download on this PC | Then Download | First try: failed after 9 min on a broken 565 MB cuDNN wheel, error shown, venv removed (this led to the retries and the project pip cache). Second try with those: all 3 steps, about 26 min at 2–3 MB/s, installed GPU build (3.8 GB + 133 MB), pip cache gone; 蛤蟆先生 read to review again (19 chapters, 98 s) | Manual, pass (2026-11-30) |
+| OCRZH-M03 | Settings box and Clean hint | Headless Chrome: real status, then faked installing / missing / failed states; zh-TW page | Box first in Settings: "Installed · GPU build" + Delete; "Step 2 of 3: installing PaddleOCR… Downloading… 1580 of 4200 MB" without a button; "Not installed · about 4200 MB (GPU build)" + Download; red error line. Clean hint for a PDF with scan language 中文 when missing or installing, with Open Settings; none with OCR Never or when installed; zh-TW texts translated (10/10) | Manual, pass (2026-11-30) |
+| OCRZH-G01 | Gaps | — | **Gap:** no cancel during an install; a server restart mid-install leaves a half-made venv (counts as not installed; Download starts over); the CPU build has not been installed on a PC without a GPU, and its size is an estimate; a wheel cut off partway downloads again from its start | Gap (known limitation) |
 
 ## Language check (`core/language.py`)
 

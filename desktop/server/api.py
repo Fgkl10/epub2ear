@@ -114,6 +114,22 @@ class EngineAssets(BaseModel):
     groups: list[AssetGroup] = Field(description="Empty when the engine has nothing to manage (or isn't installed)")
 
 
+class OcrZh(BaseModel):
+    installed: bool
+    installing: bool
+    removing: bool = Field(description="A delete is running (a minute or two): install is refused meanwhile")
+    step: Optional[Literal["venv", "packages", "models"]] = Field(
+        description="While installing: 1 venv, 2 packages (pip), 3 models (the first OCR run downloads them)")
+    steps: int = Field(description="How many steps an install has (3)")
+    build: Literal["gpu", "cpu"] = Field(description="Installed: the build that is installed. Otherwise the build a "
+                                                     "Download picks: gpu when an NVIDIA driver is found")
+    done_bytes: int = Field(description="While installing: the venv and model folders' size so far")
+    total_bytes: int = Field(description="The build's size on disk, an estimate")
+    error: Optional[str] = Field(description="Why the last install failed, with the end of pip's output")
+    managed: bool = Field(description="False when EPUB2EAR_OCR_ZH_PYTHON points at another venv: no install or delete")
+    in_use: bool = Field(description="A Chinese scan is being read now")
+
+
 class TtsBackend(BaseModel):
     id: str
     name: str
@@ -348,6 +364,27 @@ def delete_asset(engine: str, asset: str) -> dict:
     """Delete a download, or untick a voice. 409 while a conversion uses one of its voices, 400 when the engine
     refuses (a language's last offered voice, a voice file the user put there)."""
     return service.delete_asset(engine, asset)
+
+
+@router.get("/ocr/zh", response_model=OcrZh, tags=["server"])
+def ocr_zh() -> dict:
+    """The Chinese OCR (D-054) for Settings: installed or not, which build, install progress (D-055)."""
+    return service.ocr_zh()
+
+
+@router.post("/ocr/zh", response_model=OcrZh, responses=ERRORS, tags=["server"])
+def install_ocr_zh() -> dict:
+    """Install the Chinese OCR in the background: a venv, pip packages (GPU build when an NVIDIA driver is found,
+    else CPU), then its models. Poll GET to follow it. 409 while installing or when installed, 400 when
+    EPUB2EAR_OCR_ZH_PYTHON points at another venv."""
+    return service.install_ocr_zh()
+
+
+@router.delete("/ocr/zh", response_model=OcrZh, responses=ERRORS, tags=["server"])
+def delete_ocr_zh() -> dict:
+    """Delete the Chinese OCR's venv and models. 409 while installing or while a Chinese scan is being cleaned, 400
+    when EPUB2EAR_OCR_ZH_PYTHON points at another venv."""
+    return service.delete_ocr_zh()
 
 
 @router.get("/settings/tts", response_model=TtsSetting, tags=["server"])

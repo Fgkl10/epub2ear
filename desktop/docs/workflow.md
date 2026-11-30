@@ -94,7 +94,31 @@ sequenceDiagram
         E->>E: keep lines with conf ≥ 0.5, one Word per line
     end
     E->>W: {"quit": true}
-    Note over E,W: no venv: ValueError naming requirements-ocr-zh.txt. Worker died: the tail of its log
+    Note over E,W: no venv: ValueError naming Settings and requirements-ocr-zh.txt. Worker died: the tail of its log
+```
+
+### 0d. Installing and deleting the Chinese OCR in Settings (`ocr/zh_install.py`, `/ocr/zh`, D-055)
+
+```mermaid
+sequenceDiagram
+    participant UI as Settings (web page)
+    participant S as server /ocr/zh
+    participant Z as zh_install.zh_ocr (thread)
+    UI->>S: GET (Settings opens, page load)
+    S-->>UI: installed, build (gpu when nvidia-smi runs), managed, in_use
+    UI->>S: POST (Download)
+    S->>Z: install(): 409 while installing or installed, 400 for EPUB2EAR_OCR_ZH_PYTHON
+    loop every 1.5 s while installing
+        UI->>S: GET → "Step n of 3" and MB so far
+    end
+    Z->>Z: 1 venv: python -m venv .venv-ocr-zh
+    Z->>Z: 2 packages: pip -r requirements-ocr-zh(-cpu).txt, cache and temp in models/pip-cache, up to 3 tries
+    Z->>Z: 3 models: ChineseEngine reads a blank page (models → models/paddlex)
+    Z->>Z: success: delete models/pip-cache. Failure: error with pip's last output, venv removed, cache kept
+    UI->>S: DELETE (confirmed)
+    S-->>UI: 409 while installing, a Chinese OCR worker runs, or a zh draft is cleaning
+    S->>Z: remove(): removing set, then .venv-ocr-zh, models/paddlex, models/pip-cache deleted
+    Note over UI,Z: while removing: every page shows Deleting…, install and new Chinese OCR workers refused
 ```
 
 ```mermaid

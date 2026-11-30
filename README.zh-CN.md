@@ -104,14 +104,15 @@ py -3.10 -m venv .venv
 # 可选：扫描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
 .venv\Scripts\pip install -r requirements-ocr.txt
 
-# 可选：中文扫描版 PDF 的 OCR（PaddleOCR，使用独立的虚拟环境，约 5 GB）
+# 可选：中文扫描版 PDF 的 OCR（PaddleOCR，使用独立的虚拟环境，约 4 GB）。
+# 更简单：在电脑端网页的 ⚙ 设置 ▸ 中文 OCR ▸ 下载（也可在那里删除）。手动安装：
 python -m venv .venv-ocr-zh
 .venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
 ```
 
 模型会在首次使用时下载到项目内的 `models/` 文件夹。设置 `HF_HOME` / `DOCTR_CACHE_DIR` 可以把它们放到别处。
 
-中文 OCR 在独立的虚拟环境 `.venv-ocr-zh` 中运行 PaddleOCR，因为它的依赖包与主环境冲突；服务器只在读取中文扫描版时才启动它。需要 NVIDIA 显卡（CUDA 12.6）才够快：每页约 1–3 秒，只用 CPU 时每页约一分钟（CPU 版的安装方法见 `requirements-ocr-zh.txt` 中的说明）。设置 `EPUB2EAR_OCR_ZH_PYTHON` 可以使用其他位置的 Python。
+中文 OCR 在独立的虚拟环境 `.venv-ocr-zh` 中运行 PaddleOCR，因为它的依赖包与主环境冲突；服务器只在读取中文扫描版时才启动它。需要 NVIDIA 显卡（CUDA 12.6）才够快：每页约 1–3 秒，只用 CPU 时每页约一分钟。“设置”中的下载在找到 NVIDIA 驱动时安装 GPU 版，否则安装 CPU 版（`requirements-ocr-zh-cpu.txt`）。设置 `EPUB2EAR_OCR_ZH_PYTHON` 可以使用其他位置的 Python，此时“设置”不会改动那个安装。
 
 **更好的中文声音（可选）。** 中文书无需额外安装，使用 Kokoro 自带的 8 个普通话声音即可朗读。想要明显更好的声音，打开网页右上角的 **⚙ 设置**，找到 **更好的中文声音（Kokoro v1.1-zh）**，点 **安装**（下载约 330 MB，也会多占一些显存）。之后中文声音列表会显示它的 100 个声音。点 **移除** 可以再删掉。
 
@@ -292,7 +293,7 @@ Android 系统，尤其是很多厂商定制系统，会为了省电停止后台
 | 书被判定为“不是英文或中文” | 目前只有英文和中文声音。如果书确实是其中一种语言，可在命令行使用 `--ignore-language` |
 | 熄屏后播放停止 | 见[后台播放](#后台播放) |
 | 扫描版 PDF 没有文字 | 安装 `requirements-ocr.txt`，并把 OCR 设为 **始终** |
-| 中文扫描版被拒绝或出现乱码 | 把扫描语言设为 **中文**，并安装中文 OCR（`requirements-ocr-zh.txt`） |
+| 中文扫描版被拒绝或出现乱码 | 把扫描语言设为 **中文**，并安装中文 OCR（⚙ 设置 ▸ 中文 OCR ▸ 下载） |
 | 转换很慢 | 检查 PyTorch 是否识别到显卡：`python -c "import torch; print(torch.cuda.is_available())"` |
 
 ## 项目结构

@@ -108,7 +108,8 @@ py -3.10 -m venv .venv
 # Optional: OCR for scanned PDFs (docTR; keeps the CUDA build of PyTorch)
 .venv\Scripts\pip install -r requirements-ocr.txt
 
-# Optional: OCR for scanned Chinese PDFs (PaddleOCR, in a venv of its own, about 5 GB)
+# Optional: OCR for scanned Chinese PDFs (PaddleOCR, in a venv of its own, about 4 GB).
+# Easier: the PC's page, ⚙ Settings ▸ Chinese OCR ▸ Download (and Delete). By hand:
 python -m venv .venv-ocr-zh
 .venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
 ```
@@ -118,8 +119,9 @@ somewhere else.
 
 Chinese OCR runs PaddleOCR in its own venv, `.venv-ocr-zh`, because its packages clash with the main one; the
 server starts it only while it reads a Chinese scan. It needs an NVIDIA GPU (CUDA 12.6 wheels) to be fast: about
-1–3 s a page, against about a minute a page on the CPU (see the comments in `requirements-ocr-zh.txt` for the CPU
-install). Set `EPUB2EAR_OCR_ZH_PYTHON` to use a Python somewhere else.
+1–3 s a page, against about a minute a page on the CPU. The Download in Settings picks the GPU build when it finds an
+NVIDIA driver and the CPU build (`requirements-ocr-zh-cpu.txt`) otherwise. Set `EPUB2EAR_OCR_ZH_PYTHON` to use a
+Python somewhere else; Settings then leaves that install alone.
 
 **Better Chinese voices (optional).** Chinese books work out of the box with Kokoro's 8 built-in Mandarin voices.
 For clearly better ones, open the web page's **⚙ Settings** (top right), find **Better Chinese voices (Kokoro v1.1-zh)** and click
@@ -336,7 +338,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | Playback stops with the screen off | See [Background playback](#background-playback) |
 | A scanned PDF has no text | Install `requirements-ocr.txt` and choose OCR **Always** |
-| A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (`requirements-ocr-zh.txt`) |
+| A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (⚙ Settings ▸ Chinese OCR ▸ Download) |
 | Conversion is slow | Check that PyTorch sees the GPU: `python -c "import torch; print(torch.cuda.is_available())"` |
 
 ## Project structure

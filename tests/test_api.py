@@ -28,6 +28,9 @@ EXPECTED_ROUTES = {
     ("GET", "/api/v1/engines/{engine}/assets"),
     ("POST", "/api/v1/engines/{engine}/assets/{asset}"),
     ("DELETE", "/api/v1/engines/{engine}/assets/{asset}"),
+    ("GET", "/api/v1/ocr/zh"),  # D-055
+    ("POST", "/api/v1/ocr/zh"),
+    ("DELETE", "/api/v1/ocr/zh"),
     ("GET", "/api/v1/settings/tts"),
     ("PUT", "/api/v1/settings/tts"),
     ("POST", "/api/v1/drafts"),

@@ -80,6 +80,7 @@ keyword, then read only that entry.
 | D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes | here |
 | D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
+| D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054 | here |
 
 ---
 
@@ -995,7 +996,8 @@ at the end).
   `ocr/paddle_worker.py` with that venv's Python (`EPUB2EAR_OCR_ZH_PYTHON` overrides the path) and talks JSON lines
   over stdin/stdout; page images go through `.npy` files in a temp folder. The worker's own output goes to stderr,
   whose tail is shown when it fails. Models are cached in `models/paddlex` (D-028). Without the venv, normalize
-  raises an error that names the install commands.
+  raises an error that names the install commands. *Since D-055 it is installed and removed from Settings, and the
+  error points there.*
 - **Scan detection** (D-021's rule) also counts a page whose largest image covers 50–85 % of it when the page has
   no text at all, so scans with white margins are read with OCR. OCR mode Never still turns OCR off.
 - **A rebuild of its own**, `ocr/scanned_zh.py` `rebuild_zh`, because the English rules don't apply to Chinese. Rules:
@@ -1035,3 +1037,53 @@ checked on both samples, and they cut too few rather than too many.
   one engine; a footnote that continues on the next page without a number at the top of that page is read as text;
   a pull quote that doesn't repeat the chapter's text closely enough is kept; cuDNN 9.5 prints a
   harmless warning (the GPU text equals the CPU text).
+
+## D-055 Chinese OCR installed and removed from Settings
+Status: Accepted · Extends D-054
+**Context:** The Chinese OCR (D-054) was installed by hand with two shell commands into `.venv-ocr-zh`. The user
+asked to download and delete it in Settings, like Kokoro v1.1-zh (D-044). It is 4.2 GB for the GPU build: a venv,
+pip packages (2.3 GB of CUDA libraries, 1.1 GB Paddle) and 0.14 GB of models. The user chose: the build is picked
+automatically, and the controls are on the PC's page only.
+**Decision:**
+- **Own module and routes, not the engine assets of D-052.** Those belong to TTS engines (found in `desktop/tts/`,
+  checked against voices before a delete, ENG-06 keeps engine names out of the server). OCR isn't a TTS engine, so
+  `desktop/ocr/zh_install.py` keeps the state (`zh_ocr`, like `tts/models.py` `ZhModel`) and the server has
+  `GET`/`POST`/`DELETE /ocr/zh`.
+- **Install:** three steps in a background thread:
+  1. `venv`: the server's Python runs `python -m venv .venv-ocr-zh`.
+  2. `packages`: pip installs `requirements-ocr-zh.txt` (GPU build) or the new `requirements-ocr-zh-cpu.txt`.
+  3. `models`: the OCR reads one blank page, which downloads its models, so the first scan doesn't wait.
+  The GPU build is picked when `nvidia-smi` runs (an NVIDIA driver); Settings says which build it is.
+- **Downloads that break:** the first real try failed after 9 minutes when a 565 MB cuDNN wheel arrived broken. So
+  pip runs with `--retries 10 --timeout 60` and the step is tried up to 3 times. pip's cache and temp folder are
+  `models/pip-cache` in the project (D-028), not the user's pip cache, so a retry takes the finished wheels from
+  there (checked: a second download of a wheel from Paddle's CDN printed "Using cached"). The cache is deleted after
+  success and kept after a failure, so the next Download resumes; Delete removes it too.
+- **Installed** means `paddleocr` and a `paddlepaddle` / `paddlepaddle_gpu` dist-info are both in the venv: pip may
+  unpack `paddleocr` first, and an install cut off there must not look installed (or look like the CPU build). A failed install shows the step and the end of pip's output, and removes the half-made venv.
+- **Progress:** the size of the venv or the pip cache (the larger: pip downloads, then unpacks), plus the models,
+  against an estimate (GPU 4.2 GB measured; CPU 1.2 GB estimated). With pip's temp folder inside the cache, the line
+  also moves while one large wheel downloads.
+- **Delete** removes the venv, the models and a leftover pip cache. It is refused (409) while installing, while a
+  Chinese OCR worker runs (`engine.zh_workers()`), or while a draft with `ocr_lang` `zh` is cleaning. Deleting about
+  25 000 files takes a minute or two. Meanwhile `removing` is set (the folders are deleted outside the lock): the
+  status says "Deleting…" to every page, also after a reload, and an install or a new Chinese OCR worker is refused,
+  so nothing is written into the folder being deleted.
+- **A venv set with `EPUB2EAR_OCR_ZH_PYTHON`** is the user's own: Settings shows "Installed elsewhere" and refuses
+  install and delete (400).
+- **Page:** the Chinese OCR box is first in Settings, as cleaning comes before converting and the speech engine's
+  lists below are long. The Clean form shows a hint with **Open Settings** when a PDF is to be read as Chinese and the
+  OCR isn't installed, or is still installing. The missing-OCR error names Settings ▸ Chinese OCR ▸ Download.
+**Why:** The user gets the OCR without a terminal, and gets the space back with one click. A slow or unreliable
+connection gets as far as it can, and a retry starts from there.
+**Consequences:**
+- Measured on this PC: Delete took 83 s. Download took about 26 minutes over a 2–3 MB/s link, then 蛤蟆先生 read as
+  before (19 chapters, 98 s).
+- **Gaps:**
+  - An install can't be cancelled.
+  - A server restart during an install leaves a half-made venv. It counts as not installed until both PaddleOCR and
+    Paddle are in it; Download starts over. A restart after Paddle and PaddleOCR are in but before the models step
+    counts as installed; the models then download on the first scan.
+  - The CPU build's size is an estimate, and its install has not been run on a PC without a GPU.
+  - pip resumes whole wheels only: a wheel cut off partway is downloaded again from its start.
+  - The phone app has no controls (A-026); its upload error names the PC's Settings.

@@ -228,6 +228,60 @@ async function engineAssets(method = 'GET', id = '') {
   engineAssets.last = { engine, have };
 }
 
+// ---------------- Chinese OCR (D-055): Download / Delete in Settings, from /ocr/zh. While it installs the box
+// refreshes; the Clean page says when a Chinese scan would need it.
+let ocrZhTimer = null;
+async function ocrZh(method = 'GET') {
+  const r = await fetch(`${API}/ocr/zh`, { method });
+  const err = r.ok ? '' : await errText(r);
+  const s = r.ok ? await r.json() : await (await fetch(`${API}/ocr/zh`)).json();
+  ocrZh.state = s;
+  const mb = (n) => Math.round(n / 1e6);
+  const build = s.build === 'gpu' ? t('ocr_zh.build_gpu') : t('ocr_zh.build_cpu');
+  let state, act = '';
+  if (s.installing) {
+    const steps = { venv: t('ocr_zh.step_venv'), packages: t('ocr_zh.step_packages'), models: t('ocr_zh.step_models') };
+    const n = Object.keys(steps).indexOf(s.step) + 1;
+    state = t('ocr_zh.step', { n, steps: s.steps, step: steps[s.step] || '' }) + ' ' +
+      (s.done_bytes ? t('assets.downloading', { done: mb(s.done_bytes), total: mb(s.total_bytes) }) : t('assets.downloading_start'));
+  } else if (s.removing) {  // a delete from another tab or before a reload: no button until it is done
+    state = t('ocr_zh.deleting');
+  } else if (!s.managed) {
+    state = t('ocr_zh.elsewhere');
+  } else if (s.installed) {
+    state = t('ocr_zh.installed', { build });
+    act = `<button type="button" id="ocrzhdel"${s.in_use ? ' disabled' : ''}>${esc(t('assets.delete'))}</button>`;
+  } else {
+    state = t('ocr_zh.not_installed', { build, mb: mb(s.total_bytes) });
+    act = `<button type="button" id="ocrzhget">${esc(t('assets.download'))}</button>`;
+  }
+  $('#ocrzhstate').textContent = state;
+  $('#ocrzhact').innerHTML = act;
+  const shownErr = err || s.error || '';
+  $('#ocrzherr').textContent = shownErr;
+  $('#ocrzherr').hidden = !shownErr;
+  $('#ocrzhget')?.addEventListener('click', () => ocrZh('POST'));
+  $('#ocrzhdel')?.addEventListener('click', (e) => {
+    if (!confirm(t('ocr_zh.confirm_delete'))) return;
+    e.target.disabled = true;  // about 25 000 files: it takes a minute or two
+    e.target.textContent = t('ocr_zh.deleting');
+    ocrZh('DELETE');
+  });
+  clearTimeout(ocrZhTimer);
+  if (s.installing || s.removing) ocrZhTimer = setTimeout(() => ocrZh(), 1500);
+  ocrZhHint();
+}
+// Under the Clean form: a PDF read as Chinese while the Chinese OCR is missing (or still installing).
+function ocrZhHint() {
+  const s = ocrZh.state;
+  const pdf = /\.pdf$/i.test($('#file').files[0]?.name || '');
+  const zh = pdf && $('#ocr').value !== 'never' && $('#ocrlang').value === 'zh';
+  const text = !s || !zh || s.installed ? '' : s.installing ? t('ocr_zh.hint_installing') : t('ocr_zh.hint_missing');
+  $('#ocrzhhinttext').textContent = text;
+  $('#ocrzhhint').hidden = !text;
+}
+$('#ocrzhopen').onclick = () => openSettings();
+
 // ---------------- the phone's address: the QR code can show any of the PC's addresses, or one typed by hand
 let addrs = [];  // [{address, adapter, url, pair_url, qr_svg}], the default first
 function pickAddress(i) {
@@ -276,7 +330,7 @@ const settingsDlg = $('#settings');
 let settingsPushed = false;  // opened with the button in this visit: closing goes back one step
 function syncSettings() {
   const want = location.hash === '#settings';
-  if (want && !settingsDlg.open) settingsDlg.showModal();
+  if (want && !settingsDlg.open) { settingsDlg.showModal(); ocrZh(); }
   if (!want && settingsDlg.open) { settingsDlg.close(); settingsPushed = false; }
 }
 function openSettings() {
@@ -500,9 +554,11 @@ function ocrForFile() {
   $('#ocr').disabled = !pdf;
   $('#ocrlang').disabled = !pdf || $('#ocr').value === 'never';
   $('#ocrhint').textContent = pdf ? '' : t('ocr.hint');
+  ocrZhHint();
 }
 $('#file').onchange = () => { ocrForFile(); formMsg('#cleanmsg', ''); };
 $('#ocr').onchange = ocrForFile;
+$('#ocrlang').onchange = ocrZhHint;
 
 $('#stdform').onsubmit = async (e) => {
   e.preventDefault();
@@ -733,5 +789,5 @@ $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidde
 
 showTab();
 loadStrings().then(() => {
-  $('#ocrlang').value = ocrLangDefault(); ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
+  $('#ocrlang').value = ocrLangDefault(); ocrForFile(); ocrZh(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });
