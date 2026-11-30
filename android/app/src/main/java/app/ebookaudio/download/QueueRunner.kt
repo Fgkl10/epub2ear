@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +38,7 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
     }
 
     private val lock = Mutex()
+    private val pauses = MutableStateFlow(0) // how many whenIdle() calls want the lock or have it
     private val activeState = MutableStateFlow<ActiveDownload?>(null)
     val active: StateFlow<ActiveDownload?> = activeState.asStateFlow()
 
@@ -46,17 +48,21 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
         var manifest: Book? = null
         while (true) {
             ensureActive()
+            pauses.first { it == 0 }
             lock.withLock {
+                if (pauses.value > 0) return@withLock // asked for since: let it have the lock first
                 val item = queue.next() ?: return@withContext Result.DONE
                 if (api == null) {
                     queue.fail(Failure.NOT_PAIRED)
                     return@withContext Result.DONE
                 }
                 try {
-                    manifest = download(item, Downloader(api, library), manifest, onProgress)
+                    download(item, Downloader(api, library), manifest, { manifest = it }, onProgress)
                 } catch (_: CancellationException) {
                     ensureActive() // the worker was stopped: the item stays waiting
-                    manifest = null // else the item was removed: go on with the next
+                    // Else the item was removed, or this is a pause. Removed: its part goes now, since discard() may
+                    // get the lock only after the next chapter. Still listed: continue it, with a fresh manifest.
+                    if (isQueued(item)) manifest = null else discardPart(item)
                 } catch (_: NotPaired) {
                     queue.fail(Failure.NOT_PAIRED)
                 } catch (e: ApiError) {
@@ -80,20 +86,27 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
         Result.DONE
     }
 
-    /** Downloads one item and returns the manifest it used. */
+    /** Downloads one item. [onManifest] gets a newly fetched manifest at once, so it's kept if the item is removed. */
     private suspend fun download(
         item: QueueItem,
         downloader: Downloader,
         cached: Book?,
+        onManifest: (Book) -> Unit,
         onProgress: (ActiveDownload) -> Unit,
-    ): Book = coroutineScope {
-        // Cancels the request when the item is removed or the worker is stopped: a blocked read can't notice by
-        // itself. UNDISPATCHED: it is already waiting when the download starts, so no removal is missed.
-        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                queue.items.first { list -> list.none { it.id == item.id } }
-            } finally {
-                downloader.cancel()
+    ) = coroutineScope {
+        // These cancel the request when the item is removed, a pause is asked for, or the worker is stopped: a
+        // blocked read can't notice by itself. UNDISPATCHED: they already wait when the download starts, so nothing
+        // is missed.
+        val watchers = listOf<suspend () -> Unit>(
+            { queue.items.first { list -> list.none { it.id == item.id } } },
+            { pauses.first { it > 0 } },
+        ).map { wait ->
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    wait()
+                } finally {
+                    downloader.cancel()
+                }
             }
         }
         try {
@@ -102,7 +115,7 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
                 book.id == item.bookId &&
                     book.chapters.any { it.number == item.number && item.sameVersion(it.sizeBytes, it.updatedMs) }
             }
-            val server = usable ?: downloader.book(item.bookId)
+            val server = usable ?: downloader.book(item.bookId).also(onManifest)
             if (server.chapters.any { it.number == item.number }) {
                 var last = 0L
                 downloader.download(item.bookId, setOf(item.number), server = server, progress = { done, total, _ ->
@@ -118,9 +131,8 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
             } else {
                 queue.fail(Failure.GONE) { it.id == item.id }
             }
-            server
         } finally {
-            watcher.cancel()
+            watchers.forEach { it.cancel() }
         }
     }
 
@@ -129,15 +141,31 @@ class QueueRunner(private val queue: DownloadQueue, private val library: LocalLi
         onProgress(active)
     }
 
-    /** Deletes the partial files of [removed] items, once a running one has stopped. Not if they were queued again. */
-    suspend fun discard(removed: List<QueueItem>) = whenIdle {
-        for (item in removed) {
-            if (queue.items.value.any { it.isFor(item.bookId, item.number) }) continue
-            // a bad name from the PC was never written
-            runCatching { Downloader.discardPart(library.file(item.bookId, item.audio)) }
-        }
+    private fun isQueued(item: QueueItem) = queue.items.value.any { it.isFor(item.bookId, item.number) }
+
+    private fun discardPart(item: QueueItem) {
+        // a bad name from the PC was never written
+        runCatching { Downloader.discardPart(library.file(item.bookId, item.audio)) }
     }
 
-    /** Runs [block] while no chapter is being downloaded. */
-    suspend fun whenIdle(block: () -> Unit) = withContext(Dispatchers.IO) { lock.withLock { block() } }
+    /**
+     * Deletes the partial files of [removed] items that weren't queued again. [run] does it for the one it was
+     * downloading; parts of the others (left by a failure or a stop) can wait for the current chapter.
+     */
+    suspend fun discard(removed: List<QueueItem>) = withContext(Dispatchers.IO) {
+        lock.withLock { removed.filterNot(::isQueued).forEach(::discardPart) }
+    }
+
+    /**
+     * Runs [block] while no chapter is being downloaded. Doesn't wait for the current chapter, of any book: it is
+     * paused, and continues from its part afterwards.
+     */
+    suspend fun whenIdle(block: () -> Unit) = withContext(Dispatchers.IO) {
+        pauses.update { it + 1 }
+        try {
+            lock.withLock { block() }
+        } finally {
+            pauses.update { it - 1 }
+        }
+    }
 }

@@ -47,7 +47,7 @@ class QueueRunnerTest {
 
     /** Chapter number → version on the PC, the same for every book. */
     @Volatile private var chapters = mapOf(1 to 1L, 2 to 1L, 3 to 1L)
-    @Volatile private var stalled: String? = null // "book/file": sent slowly, for over a minute
+    @Volatile private var stalled: String? = null // "book/file" or "book/": sent slowly, for over a minute
     @Volatile private var cutOff: String? = null
     @Volatile private var missing: String? = null
     private lateinit var library: LocalLibrary
@@ -98,7 +98,7 @@ class QueueRunnerTest {
                     response.setResponseCode(206)
                         .setHeader("Content-Range", "bytes $from-${bytes.size - 1}/${bytes.size}")
                 }
-                if (key == stalled) response.throttleBody(100_000, 60, TimeUnit.SECONDS)
+                if (stalled?.let { key.startsWith(it) } == true) response.throttleBody(100_000, 60, TimeUnit.SECONDS)
                 if (key == cutOff) response.setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
                 return response
             }
@@ -208,6 +208,42 @@ class QueueRunnerTest {
         assertFalse(part("book-a", 1).exists())
         assertFalse(file("book-a", name(1) + ".part-version").exists())
         assertEquals(listOf(2), library.book("book-a")!!.chapters.map { it.number })
+        assertTrue(queue.items.value.isEmpty())
+    }
+
+    @Test
+    fun aRemovedChaptersPartIsDeletedWhileTheNextChapterIsStillDownloading() = runBlocking {
+        stalled = "book-a/" // every chapter of the book
+        add("book-a", 1, 2)
+        val run = async(Dispatchers.IO) { runner.run(api) }
+        until("the first chapter started") { part("book-a", 1).length() > 0 }
+        queue.remove { it.number == 1 } // and no discard(): it can come after the next chapter has the lock
+        until("the next chapter started") { part("book-a", 2).length() > 0 }
+        assertFalse(part("book-a", 1).exists())
+        assertFalse(file("book-a", name(1) + ".part-version").exists())
+        assertEquals(1, paths().count { it == "book-a" }) // the next chapter doesn't wait for the manifest again
+        withTimeout(10_000) { run.cancelAndJoin() }
+    }
+
+    @Test
+    fun deletingABookDoesNotWaitForAnotherBooksChapterWhichThenContinues() = runBlocking {
+        add("book-a", 1)
+        runner.run(api)
+        stalled = "book-b/"
+        add("book-b", 1)
+        val run = async(Dispatchers.IO) { runner.run(api) }
+        until("the other book's chapter started") { part("book-b", 1).length() > 0 }
+        requests.clear()
+        withTimeout(5_000) { // less than the client's read timeout (10 s), which would also end the wait
+            runner.whenIdle {
+                stalled = null
+                library.delete("book-a")
+            }
+        }
+        assertFalse(library.dir("book-a").exists())
+        withTimeout(10_000) { assertEquals(Result.DONE, run.await()) }
+        assertTrue(requests.last().getHeader("Range")!!.startsWith("bytes="))
+        assertArrayEquals(audio(1, 1), file("book-b", name(1)).readBytes())
         assertTrue(queue.items.value.isEmpty())
     }
 
