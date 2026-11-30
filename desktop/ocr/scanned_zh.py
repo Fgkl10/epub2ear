@@ -179,16 +179,19 @@ def drop_notes(pages: list[Page], result: ScanResult) -> list[Page]:
     for page in pages:
         start = next((i for i, ln in enumerate(page) if _key(ln.text) in _NOTES), None)
         end = len(page)
-        if start is None and in_notes and page and _NOTE_START.match(page[0].text):
+        lefts = [ln.box[0] for ln in page if _chars(ln.text) >= 10 and not _NOTE_START.match(ln.text)]
+        margin = statistics.median(lefts) if lefts else None
+
+        def hangs(ln: Line) -> bool:  # a note number left of the body text ('18世纪末…' at the margin is text)
+            return (_NOTE_START.match(ln.text) is not None and _chars(ln.text) >= 4
+                    and (margin is None or ln.box[0] < margin - 1.5 * _char_width(page)))
+        if start is None and in_notes and page and hangs(page[0]):
             h = statistics.median(_height(ln) for ln in page)
             start = 0
             end = next((i for i, ln in enumerate(page) if _is_candidate(ln, h) and not _NOTE_START.match(ln.text)),
                        len(page))
-        lefts = [ln.box[0] for ln in page if _chars(ln.text) >= 10 and not _NOTE_START.match(ln.text)]
-        if start is None and lefts:
-            margin = statistics.median(lefts)
-            start = next((i for i, ln in enumerate(page) if i > 0 and _NOTE_START.match(ln.text)
-                          and _chars(ln.text) >= 4 and ln.box[0] < margin - 1.5 * _char_width(page)), None)
+        if start is None and margin is not None:
+            start = next((i for i, ln in enumerate(page) if i > 0 and hangs(ln)), None)
         in_notes = start is not None and end == len(page)
         if start is None:
             out.append(page)

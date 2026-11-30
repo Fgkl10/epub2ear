@@ -100,7 +100,7 @@ def test_zhscan08_footnotes_and_note_marks_not_read():
          zh_line("2 蜗牛：一种慢慢爬的小动物，背着", 0.82, hang), zh_line("一个壳。——译者", 0.84)],
         [*zh_body([ZH_RAIN, ZH_RAIN]), zh_line("注释", 0.60), zh_line("1 这一节写于雨季。", 0.63),  # end-notes
          zh_line("2 原文为英文。——译者", 0.66)],
-        [zh_line("3 一种旧式的窗。——译者", 0.075), zh_line("[4] 出自一首童谣。", 0.095),  # notes go on
+        [zh_line("3 一种旧式的窗。——译者", 0.075, hang), zh_line("[4] 出自一首童谣。", 0.095, hang),  # notes go on
          zh_line("第二章 晴天", 0.20, 0.40, h=0.022), *zh_body([ZH_RAIN], y=0.30)],
     ]
     result = rebuild_zh(pages)
@@ -110,6 +110,19 @@ def test_zhscan08_footnotes_and_note_marks_not_read():
     assert [c.title for c in result.chapters] == ["第一章 雨天", "第二章 晴天"]
     assert [k for k, _ in result.removed].count("notes (注释)") == 3
     assert "note marks removed ('[1]'): 1" in result.notes
+
+
+def test_zhscan08_body_page_starting_with_a_number_is_not_a_note():
+    hang = ZH_LEFT - 3 * 0.021
+    pages = [
+        [zh_line("第一章 雨天", 0.10, 0.40, h=0.022), *zh_body([ZH_RAIN], y=0.2),
+         zh_line("[1] 小猫：一只三岁的花猫。——译者", 0.86, hang)],  # notes to the end of the page
+        # the next page continues the text with a number at the body margin: not a note
+        [zh_line("18世纪末，这条街上还没有路灯，晚上很黑，", 0.075),
+         *zh_body([["人们提着灯笼走路，", "孩子们跟在大人后面数着星星。"]], y=0.094)],
+    ]
+    everything = "\n".join(c.text for c in rebuild_zh(pages).chapters)
+    assert "18世纪末" in everything and "花猫" not in everything
 
 
 def test_zhscan05_normalize_chinese_scan(tmp_path, monkeypatch):

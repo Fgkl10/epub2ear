@@ -1005,7 +1005,7 @@ at the end).
     The pages after the last numbered page go as the back cover.
   - Footnotes are not read (as D-027 for EPUB): a block starts at a 注释 line, or at a note number ('[11] …')
     hanging left of the body margin, and runs to the end of the page and on over the next pages while they start
-    with a note number. Note marks ('尚福尔[1]') are stripped (as D-026).
+    with a note number that hangs left of their other lines (a page opening with '18世纪末…' at the margin is text). Note marks ('尚福尔[1]') are stripped (as D-026).
   - Heading candidates are lines in large print (≥ 1.25× the body), at most 25 characters, not ending like running
     text (。；，、：」』）). A candidate is a chapter when a running header on its page or the next two names it,
     when the 目录 page lists it, or when it is a chapter label in large print (第N章, Chapter N; a small label needs
