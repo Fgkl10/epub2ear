@@ -790,5 +790,43 @@ def delete_asset(engine_id: str, asset_id: str) -> dict:
     return engine_assets(engine_id)
 
 
+# ---------------------------------------------------------------- Chinese OCR install (D-055)
+
+def ocr_zh() -> dict:
+    """The Chinese OCR's install state for Settings; poll it while an install runs."""
+    from ..ocr.zh_install import zh_ocr
+
+    return zh_ocr.status()
+
+
+def install_ocr_zh() -> dict:
+    """Start installing the Chinese OCR in the background (venv, packages, models)."""
+    from ..ocr.zh_install import zh_ocr
+
+    try:
+        zh_ocr.install()
+    except PermissionError as e:
+        raise Invalid(str(e)) from None
+    except (RuntimeError, FileExistsError) as e:
+        raise Conflict(str(e)) from None
+    return zh_ocr.status()
+
+
+def delete_ocr_zh() -> dict:
+    """Delete the Chinese OCR. Refused while it installs, or while a Chinese scan is being cleaned."""
+    from ..ocr.zh_install import zh_ocr
+
+    with drafts.lock:
+        if any(d["status"] == "cleaning" and d.get("ocr_lang") == "zh" for d in drafts.drafts.values()):
+            raise Conflict("A Chinese scan is being cleaned: wait for it or cancel it first")
+    try:
+        zh_ocr.remove()
+    except PermissionError as e:
+        raise Invalid(str(e)) from None
+    except RuntimeError as e:
+        raise Conflict(str(e)) from None
+    return zh_ocr.status()
+
+
 jobs = Jobs()
 drafts = Drafts(DRAFTS)

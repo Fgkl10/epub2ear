@@ -333,3 +333,5 @@ Consequences:
 - The choice isn't remembered; it follows the app's language each time.
 - The fixtures `info.json`, `draft.json` and `drafts.json` gained `ocr_langs` / `ocr_lang` by hand, because
   regenerating them from the server also changed unrelated local values.
+- The Chinese OCR is downloaded and deleted only on the PC's page (desktop D-055), like the other downloads (A-025).
+  Without it, a Chinese scan uploaded from the app fails with an error that names the PC's Settings.

@@ -65,6 +65,7 @@
         <button class="primary" type="submit" id="go" data-i18n="clean.go">Clean</button>
       </form>
       <div class="muted formmsg" id="ocrhint" data-i18n="ocr.hint">OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB and TXT files have their own text, so they need no OCR.</div>
+      <div class="formmsg" id="ocrzhhint" hidden><span id="ocrzhhinttext"></span> <button type="button" id="ocrzhopen" data-i18n="ocr_zh.open">Open Settings</button></div>
       <div class="muted formmsg" id="cleanmsg"></div>
       <h2 data-i18n="clean.list">Cleaning</h2>
       <div id="drafts"></div>
@@ -103,6 +104,16 @@
       <button type="button" id="settingsclose" class="dlgclose" aria-label="Close" title="Close"
               data-i18n-aria="settings.close" data-i18n-title="settings.close">✕</button>
     </div>
+      <!-- The Chinese OCR for scanned books (D-055): Download / Delete, drawn by ocrZh() in app.js from /ocr/zh.
+           First, as cleaning comes before converting; the speech engine's lists below can be long. -->
+      <div id="ocrzhbox">
+        <h2 data-i18n="ocr_zh.title">Chinese OCR (scanned books)</h2>
+        <div class="card settings">
+          <div class="muted" data-i18n="ocr_zh.about">Reads scanned Chinese PDFs (PaddleOCR). It installs into its own folder in the project and is only started while a Chinese scan is read.</div>
+          <div class="row"><span class="pvname" id="ocrzhstate"></span><span id="ocrzhact"></span></div>
+          <div id="ocrzherr" class="err" hidden></div>
+        </div>
+      </div>
       <div id="ttsbox">
         <h2 data-i18n="tts.summary">Speech engine</h2>
         <div class="card settings">

@@ -1,0 +1,7 @@
+# Chinese OCR for scanned PDFs, CPU build (D-054, D-055): for a PC without an NVIDIA GPU. About 20x slower than the
+# GPU build in requirements-ocr-zh.txt (~1 minute a page). Settings > Chinese OCR > Download picks this file by itself
+# when nvidia-smi is not found. By hand, in its OWN venv:
+#   python -m venv .venv-ocr-zh
+#   .venv-ocr-zh\Scripts\python -m pip install -r requirements-ocr-zh-cpu.txt
+paddlepaddle==3.3.1
+paddleocr==3.7.0

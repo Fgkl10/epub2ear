@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -24,7 +25,8 @@ from .. import MODELS, PROJECT, env
 
 INSTALL_HINT = ("This PDF is a scan, and reading it needs OCR. Install it once with:\n"
                 "  pip install -r requirements-ocr.txt")
-INSTALL_HINT_ZH = ("Reading a Chinese scan needs PaddleOCR in its own environment. Install it once with:\n"
+INSTALL_HINT_ZH = ("Reading a Chinese scan needs the Chinese OCR. Install it on the PC's page: Settings > Chinese OCR >"
+                   " Download. Or by hand, once:\n"
                    "  python -m venv .venv-ocr-zh\n"
                    "  .venv-ocr-zh\\Scripts\\python -m pip install -r requirements-ocr-zh.txt")
 ZH_ENGINE_NAME = "PaddleOCR PP-OCRv5"
@@ -144,6 +146,20 @@ class DoctrEngine:
             self._torch.cuda.empty_cache()
 
 
+_zh_workers = 0  # Chinese OCR workers running now: Settings may not delete the venv under them (D-055)
+_zh_lock = threading.Lock()
+
+
+def zh_workers() -> int:
+    return _zh_workers
+
+
+def _count_worker(n: int) -> None:
+    global _zh_workers
+    with _zh_lock:
+        _zh_workers += n
+
+
 def zh_python() -> Path:
     """The Python of the Chinese OCR venv: EPUB2EAR_OCR_ZH_PYTHON, else .venv-ocr-zh in the project."""
     value, _ = env("OCR_ZH_PYTHON")
@@ -161,6 +177,7 @@ class ChineseEngine:
         python = zh_python()
         if not python.exists():
             raise ValueError(INSTALL_HINT_ZH)
+        self._counted = False
         self._tmp = tempfile.TemporaryDirectory(prefix="epub2ear-ocr-")
         self._log = open(Path(self._tmp.name) / "worker.log", "w+", encoding="utf-8", errors="replace")
         environ = dict(os.environ, PYTHONIOENCODING="utf-8", PADDLE_PDX_CACHE_HOME=str(MODELS / "paddlex"),
@@ -169,6 +186,8 @@ class ChineseEngine:
             [str(python), "-I", str(Path(__file__).with_name("paddle_worker.py"))], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=self._log, env=environ, text=True, encoding="utf-8", bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _count_worker(1)
+        self._counted = True
         ready = self._read()
         if not ready.get("ready"):
             self.close()
@@ -210,6 +229,9 @@ class ChineseEngine:
             self._proc.kill()
         self._log.close()
         self._tmp.cleanup()
+        if self._counted:
+            self._counted = False
+            _count_worker(-1)
 
 
 def make_engine(lang: str = "en") -> Engine:
