@@ -448,12 +448,18 @@ def _pdf_page_paragraphs(page) -> list[str]:
     return out
 
 
+def meta_text(value: str | None) -> str:
+    """A metadata string without control characters: PDF tools leave a NUL at the end ('人生的智慧\\x00'), which XML
+    can't hold, so the EPUB writer would drop the title."""
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", value or "").strip()
+
+
 def _load_pdf(path: Path) -> Book:
     import fitz  # PyMuPDF
 
     doc = fitz.open(str(path))
     md = doc.metadata or {}
-    book = Book(title=(md.get("title") or "").strip() or path.stem, author=(md.get("author") or "").strip())
+    book = Book(title=meta_text(md.get("title")) or path.stem, author=meta_text(md.get("author")))
 
     toc = [(title, page) for level, title, page in doc.get_toc() if level == 1 and page >= 1]
     if len(toc) >= 2:

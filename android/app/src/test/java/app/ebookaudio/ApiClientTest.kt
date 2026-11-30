@@ -37,7 +37,7 @@ class ApiClientTest {
         ok("""{"draft_id": "d1"}""")
         val progress = mutableListOf<Long>()
         val created = api.upload(UploadFile("My Book.epub", bytes.size.toLong()) { bytes.inputStream() },
-            "bm_george", 1.25, auto = true, ocr = "never") { progress += it }
+            "bm_george", 1.25, auto = true, ocr = "never", ocrLang = "zh") { progress += it }
         assertEquals("d1", created.draftId)
         val r = server.takeRequest()
         assertEquals("POST", r.method)
@@ -46,7 +46,8 @@ class ApiClientTest {
         val body = r.body.readByteArray()
         val text = String(body, Charsets.ISO_8859_1)
         listOf("name=\"voice\"", "bm_george", "name=\"speed\"", "1.25", "name=\"auto\"", "true",
-            "name=\"ocr\"", "never", "filename=\"My Book.epub\"").forEach { assertTrue(it, it in text) }
+            "name=\"ocr\"", "never", "name=\"ocr_lang\"", "zh", "filename=\"My Book.epub\"")
+            .forEach { assertTrue(it, it in text) }
         // the file's bytes arrive unchanged
         val start = text.indexOf("\r\n\r\n", text.indexOf("filename=")) + 4
         assertTrue(bytes.contentEquals(body.copyOfRange(start, start + bytes.size)))

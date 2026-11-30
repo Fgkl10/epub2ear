@@ -44,16 +44,19 @@ and read with OCR (section 0b). The language check then runs on the OCR text.
 ## 0b. Scanned PDF: OCR and rebuild (`desktop/ocr/engine.py`, `desktop/ocr/scanned.py`, D-021/D-022)
 
 `normalize()` (core) imports these only when a PDF is read with OCR (D-033), so cleaning EPUB and TXT never loads
-the OCR package.
+the OCR package. The upload's OCR language (`ocr_lang`, D-054) picks the engine and the rebuild: English (below) or
+Chinese (section 0c).
 
 ```mermaid
 flowchart TD
     S([PDF]) --> MODE{"ocr mode"}
     MODE -- never --> T(["text PDF: load_book() as before"])
-    MODE -- always --> E
-    MODE -- auto --> D{"≥80% of pages are one image<br/>covering ≥85% of the page?"}
+    MODE -- always --> LG
+    MODE -- auto --> D{"≥80% of pages are one image covering ≥85%,<br/>or ≥50% on a page with no text (D-054)?"}
     D -- no --> T
-    D -- yes --> E{"docTR installed?<br/>(requirements-ocr.txt)"}
+    D -- yes --> LG{"ocr_lang"}
+    LG -- zh --> ZH(["section 0c"])
+    LG -- en --> E{"docTR installed?<br/>(requirements-ocr.txt)"}
     E -- no --> ERR(["ValueError with the install command"])
     E -- yes --> R["render each page at 200 dpi"]
     R --> G["two-page scan? split at the widest<br/>ink-free column band near the middle (gutter)"]
@@ -71,6 +74,46 @@ flowchart TD
     Q -- no --> BO["book order: quiz, Key to …, answers"]
     I --> W
     BO --> W["write .std.epub + report<br/>('Check by hand' first, then chapters, removed, notes)"]
+```
+
+## 0c. Chinese scanned PDF: PaddleOCR and the Chinese rebuild (`ocr/engine.py` `ChineseEngine`, `ocr/paddle_worker.py`, `ocr/scanned_zh.py`, D-054)
+
+PaddleOCR runs in its own venv (`.venv-ocr-zh`) as a child process; the server's Python never imports it.
+
+```mermaid
+sequenceDiagram
+    participant N as normalize (main venv)
+    participant E as ChineseEngine
+    participant W as paddle_worker.py (.venv-ocr-zh)
+    N->>E: ocr_pdf(path, progress, "zh")
+    E->>W: start with that venv's python -I (models in models/paddlex)
+    W-->>E: {"ready": true, "device": "gpu:0"}
+    loop each book page (rendered, split at the gutter)
+        E->>W: {"image": "<temp>/page.npy"}
+        W-->>E: {"lines": [{text, box 0..1, conf}]}
+        E->>E: keep lines with conf ≥ 0.5, one Word per line
+    end
+    E->>W: {"quit": true}
+    Note over E,W: no venv: ValueError naming requirements-ocr-zh.txt. Worker died: the tail of its log
+```
+
+```mermaid
+flowchart TD
+    P(["OCR lines of each page"]) --> R["boxes on one row with a small gap = one line<br/>('第一章' + '基本的划分')"]
+    R --> M["running headers/footers: a band at one height on ≥ half the pages,<br/>≥ 1.4× the line spacing from the text, page numbers,<br/>pages after the last numbered page = back cover"]
+    M --> NT["notes: from a 注释 line, or a note number hanging left of the text,<br/>to the end of the page and on while pages start with a number"]
+    NT --> H["headings: large print (≥ 1.25× body), ≤ 25 characters, no sentence end,<br/>confirmed by a running header (this page or the next 2), the 目录 page,<br/>or a 第N章 / Chapter N label. A header naming 版权页 starts a section"]
+    H --> F{"the book has 第…章 chapters?"}
+    F -- yes --> K["第…节 / 第…部分 / 卷 / 篇 stay in the text"]
+    F -- no --> PA
+    K --> PA["paragraphs: indent ≥ 0.8 character, gap ≥ 1.7× spacing,<br/>or another print size. Chinese lines joined without a space"]
+    PA --> Q["pull quote on an opener: ≥ half of its 4-character pieces<br/>recur later in the chapter → removed"]
+    Q --> MK["note marks '[1]' stripped"]
+    MK --> NO{"any heading?"}
+    NO -- no --> ONE["one chapter '全文' + a 'Check by hand' item"]
+    NO -- yes --> W["chapters, text before the first one removed as front matter"]
+    ONE --> OUT(["normalize: front matter (目录, 版权页) removed, language check, write .std.epub"])
+    W --> OUT
 ```
 
 ## 1. Convert a book (`build_book`)
@@ -147,7 +190,7 @@ selection (say chapters 3–6) still resumes from its cache after another select
 
 ```mermaid
 stateDiagram-v2
-    [*] --> cleaning: POST /api/v1/drafts (file, voice, speed, auto, ocr) · Clean page
+    [*] --> cleaning: POST /api/v1/drafts (file, voice, speed, auto, ocr, ocr_lang) · Clean page
     [*] --> queued: POST /api/v1/drafts/cleaned (a cleaned .std.epub) · Convert page
     cleaning --> error: normalize() fails (language, no text, OCR not installed)
     cleaning --> review: .std.epub + report.json written (moves to "Ready to convert", D-049)
@@ -176,16 +219,16 @@ sequenceDiagram
     participant Q as service.Jobs: queue + convert worker
     participant B as build_book
 
-    U->>UI: Clean tab: pick file, OCR, (skip review? then also language ▸ voice, speed, D-049) → Clean
+    U->>UI: Clean tab: pick file, OCR, scan language, (skip review? then also language ▸ voice, speed, D-049) → Clean
     UI->>API: POST /api/v1/drafts (multipart)
-    API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ext ∈ {epub,pdf,txt}
+    API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ocr_lang, ext ∈ {epub,pdf,txt}
     C->>C: drafts/<id>/ with the upload + draft.json, status=cleaning
     API-->>UI: {draft_id} (a refusal: 400 {"detail": "..."})
     loop every 2 s
         UI->>API: GET /api/v1/drafts, GET /api/v1/jobs (the app may poll GET /jobs/{id})
         UI->>API: GET /api/v1/books (when the job signature changes)
     end
-    C->>C: normalize(upload, drafts/<id>/book.std.epub, progress)
+    C->>C: normalize(upload, drafts/<id>/book.std.epub, progress, ocr, ocr_lang)
     C-->>UI: message "Reading scanned pages n/N" (OCR)
     C->>C: report.json, status=review (auto: approve at once)
     UI->>UI: the draft leaves the Clean tab's "Cleaning" list for "Ready to convert" on the Convert tab (count badge on the tab)

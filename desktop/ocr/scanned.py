@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from ..core.parse import Book, Chapter
+from ..core.parse import Book, Chapter, meta_text
 from .engine import Line, Page
 from .words import Lexicon, load_lexicon
 
@@ -49,6 +49,7 @@ class ScanResult:
     unconfirmed: list[str] = field(default_factory=list)  # contents entries never found as headings
     notes: list[str] = field(default_factory=list)  # per-chapter decisions (answer placement)
     checks: list[str] = field(default_factory=list)  # things to look at by hand (missed big first letters)
+    method: str = ""  # how the book was read, for the report
 
 
 def _key(text: str) -> str:
@@ -437,20 +438,29 @@ def rebuild(pages: list[Page], lex: Lexicon | None = None) -> ScanResult:
     return result
 
 
-def load_scanned_pdf(path: Path, progress=None) -> tuple[Book, ScanResult]:
-    """OCR a scanned PDF into a Book (title and author from metadata, or the file name)."""
+def load_scanned_pdf(path: Path, progress=None, lang: str = "en") -> tuple[Book, ScanResult]:
+    """OCR a scanned PDF into a Book (title and author from metadata, or the file name).
+    lang picks the OCR engine and the rebuild rules: "en" (docTR) or "zh" (D-054)."""
     import pymupdf
 
-    from .engine import ocr_pdf
+    from .engine import ZH_ENGINE_NAME, ocr_pdf
+    from .scanned_zh import rebuild_zh  # imports this module, so not at the top
 
     with pymupdf.open(str(path)) as doc:
         md = doc.metadata or {}
-    pages, cover = ocr_pdf(path, progress)
-    result = rebuild(pages, load_lexicon())
-    title = (md.get("title") or "").strip()
+    pages, cover = ocr_pdf(path, progress, lang)
+    if lang == "zh":
+        result = rebuild_zh(pages)
+        result.method = (f"scanned PDF read with Chinese OCR ({ZH_ENGINE_NAME}); chapters cut at chapter headings "
+                         "(D-054)")
+    else:
+        result = rebuild(pages, load_lexicon())
+        result.method = ("scanned PDF read with OCR (docTR), each two-page scan split at the gutter; chapters "
+                         "cut at headings confirmed by the book's contents page (D-021, D-022)")
+    title = meta_text(md.get("title"))
     if not title:  # file names from the internet carry "(Author) (site.com)" groups
         title = re.sub(r"\s*[(\[][^)\]]*[)\]]", "", path.stem).strip() or path.stem
-    book = Book(title=title, author=(md.get("author") or "").strip(), chapters=result.chapters)
+    book = Book(title=title, author=meta_text(md.get("author")), chapters=result.chapters)
     if cover:
         book.cover, book.cover_ext = cover, ".png"
     return book, result

@@ -182,6 +182,18 @@ def test_srv28_ocr_mode_reaches_normalize(api, monkeypatch):
     assert r.status_code == 400 and "OCR must be one of" in r.json()["detail"]
 
 
+def test_srv28_ocr_language_reaches_normalize(api, monkeypatch):
+    seen = []
+    real = service.normalize
+    monkeypatch.setattr(service, "normalize", lambda *a, **k: seen.append(k["ocr_lang"]) or real(*a, **k))
+    first = _upload(api, "story.txt", STORY.encode())
+    assert _wait(api, first, "review")["ocr_lang"] == "en"  # the default
+    draft_id = _upload(api, "story2.txt", STORY.encode(), ocr_lang="zh")
+    assert _wait(api, draft_id, "review")["ocr_lang"] == "zh" and seen == ["en", "zh"]
+    r = api.post(f"{V1}/drafts", files={"file": ("x.pdf", b"x")}, data={"ocr_lang": "ja"})
+    assert r.status_code == 400 and "OCR language must be one of" in r.json()["detail"]
+
+
 def test_srv29_upload_cleaned_book_converts_directly(api, tmp_path):
     plain = build_epub(tmp_path / "novel.epub", novel_spec()).read_bytes()
     draft_id = _upload(api, "story.txt", STORY.encode())

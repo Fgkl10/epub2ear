@@ -217,6 +217,7 @@
     <string name="ocr_auto">自动</string>
     <string name="ocr_always">始终</string>
     <string name="ocr_never">从不</string>
+    <string name="ocr_lang_title">扫描语言</string>
     <string name="ocr_hint">OCR 用于识别扫描版 PDF。EPUB 和 TXT 文件自带文字，无需 OCR。</string>
     <string name="cleaned_is_epub">已清理的书必须是 .epub（.std.epub）。</string>
     <string name="upload_convert">上传并转换</string>

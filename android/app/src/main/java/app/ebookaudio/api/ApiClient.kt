@@ -112,11 +112,11 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     suspend fun voiceSamples(): SampleCount = io { get("/voices/samples") }
     suspend fun deleteVoiceSamples(): SampleCount = io { delete("/voices/samples") }
 
-    /** Uploads a book to clean (POST /drafts); [auto] converts right after cleaning. */
+    /** Uploads a book to clean (POST /drafts); [auto] converts right after cleaning, [ocrLang] is a scan's language. */
     suspend fun upload(file: UploadFile, voice: String, speed: Double, auto: Boolean, ocr: String,
-                       progress: (Long) -> Unit = {}): DraftCreated =
+                       ocrLang: String = "en", progress: (Long) -> Unit = {}): DraftCreated =
         io { multipart("/drafts", file, progress, "voice" to voice, "speed" to speed.toString(),
-            "auto" to auto.toString(), "ocr" to ocr) }
+            "auto" to auto.toString(), "ocr" to ocr, "ocr_lang" to ocrLang) }
 
     /** Uploads an already-cleaned .std.epub (POST /drafts/cleaned); it converts right away. */
     suspend fun uploadCleaned(file: UploadFile, voice: String, speed: Double,

@@ -53,6 +53,8 @@
         <input type="file" id="file" accept=".epub,.pdf,.txt" required>
         <label data-i18n-title="ocr.title" title="PDF only. Auto: OCR when the PDF is a scan. Always: OCR every page (garbled text layer, partly scanned book). Never: the PDF's own text only.">
           <span data-i18n="ocr.label">OCR (PDF only)</span> <select id="ocr" disabled><option value="auto" data-i18n="ocr.auto">Auto</option><option value="always" data-i18n="ocr.always">Always</option><option value="never" data-i18n="ocr.never">Never</option></select></label>
+        <label data-i18n-title="ocr.lang_title" title="The language of the scanned book: OCR reads English and Chinese with different engines.">
+          <span data-i18n="ocr.lang">Scan language</span> <select id="ocrlang" disabled><option value="en" data-i18n="voice_lang.en">English</option><option value="zh" data-i18n="voice_lang.zh">Chinese</option></select></label>
         <label><input type="checkbox" id="auto"> <span data-i18n="clean.auto">Convert right after cleaning (skip review)</span></label>
         <!-- the voice only matters when the book converts straight away; otherwise it is picked on the Convert page -->
         <span class="row" id="autovoice" hidden>

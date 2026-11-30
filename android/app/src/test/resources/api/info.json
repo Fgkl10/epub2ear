@@ -306,5 +306,9 @@
     "auto",
     "always",
     "never"
+  ],
+  "ocr_langs": [
+    "en",
+    "zh"
   ]
 }

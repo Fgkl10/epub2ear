@@ -99,6 +99,8 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
     var speed by remember { mutableDoubleStateOf(1.0) }
     var auto by remember { mutableStateOf(false) }
     var ocr by remember { mutableStateOf("auto") }
+    // A scan's language starts as the app's: a Chinese interface most likely gets Chinese scans (desktop D-054).
+    var ocrLang by remember { mutableStateOf(if (appLanguage == "zh") "zh" else "en") }
     var cleaned by remember { mutableStateOf(false) }
     var sent by remember { mutableLongStateOf(-1L) } // -1: not uploading
     var message by remember { mutableStateOf<String?>(null) }
@@ -132,7 +134,9 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                 }
                 withContext(Dispatchers.IO) {
                     if (asCleaned) a.uploadCleaned(upload, voice, speed) { sent = it }
-                    else a.upload(upload, voice, speed, auto, if (ConvertRules.isPdf(f.name)) ocr else "auto") { sent = it }
+                    else a.upload(upload, voice, speed, auto, if (ConvertRules.isPdf(f.name)) ocr else "auto", ocrLang) {
+                        sent = it
+                    }
                 }
                 onUploaded()
             } catch (e: IOException) {
@@ -202,6 +206,20 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = ocr == mode, onClick = null, enabled = pdf)
+                            Text(stringResource(label))
+                        }
+                    }
+                }
+                val langEnabled = pdf && ocr != "never"
+                Text(stringResource(R.string.ocr_lang_title), style = MaterialTheme.typography.titleSmall)
+                Row {
+                    listOf("en" to R.string.voice_lang_en, "zh" to R.string.voice_lang_zh).forEach { (lang, label) ->
+                        Row(
+                            Modifier.selectable(selected = ocrLang == lang, enabled = langEnabled, role = Role.RadioButton,
+                                onClick = { ocrLang = lang }).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = ocrLang == lang, onClick = null, enabled = langEnabled)
                             Text(stringResource(label))
                         }
                     }

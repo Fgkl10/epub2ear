@@ -1,4 +1,5 @@
 .venv/
+.venv-ocr-zh/
 __pycache__/
 *.pyc
 /library/

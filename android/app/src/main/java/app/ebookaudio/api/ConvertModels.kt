@@ -22,6 +22,8 @@ data class Draft(
     val voice: String = "",
     val speed: Double = 1.0,
     val ocr: String = "auto",
+    /** The language the scan is read in, "en" or "zh" (desktop D-054). */
+    @SerialName("ocr_lang") val ocrLang: String = "en",
     val error: String? = null,
     val created: Double = 0.0,
     val chapters: Int = 0,

@@ -48,6 +48,7 @@ keyword, then read only that entry.
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
 | A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-053 | here |
 | A-025 | Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings | convert, settings, api | desktop D-049; amends A-011, A-021 | here |
+| A-026 | Scan language on upload | convert, api | desktop D-054 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -318,3 +319,17 @@ Consequences:
   again, as on the web page.
 - The PC's draft message ("Ready for review", English) is not shown for ready books (desktop UI-G01).
 - The A-021 consequence "the app doesn't remember the last voice per language" no longer holds.
+
+## A-026 Scan language on upload
+Status: Accepted · Milestone: M13 (Chinese scanned PDFs) · desktop D-054
+Context: The PC can now read scanned Chinese PDFs, but only when the upload says the scan is Chinese: the OCR engine
+is picked before reading, not guessed after (desktop D-054). The web page has a "Scan language" select next to OCR.
+Decision: Upload has a **Scan language** radio row (English / 中文) under the OCR modes. It starts on the app's
+language, is enabled only for a PDF whose OCR mode isn't Never (like the OCR row), and is sent as the `ocr_lang`
+form field (`ApiClient.upload(…, ocrLang)`). `Draft` reads `ocr_lang` (default `en`, so older PCs decode).
+Why: The same choice as on the PC's page, with the same default. A PC from before M13 ignores the unknown form
+field, so the app keeps working with it.
+Consequences:
+- The choice isn't remembered; it follows the app's language each time.
+- The fixtures `info.json`, `draft.json` and `drafts.json` gained `ocr_langs` / `ocr_lang` by hand, because
+  regenerating them from the server also changed unrelated local values.

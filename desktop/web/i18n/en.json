@@ -79,6 +79,8 @@
   "ocr.auto": "Auto",
   "ocr.always": "Always",
   "ocr.never": "Never",
+  "ocr.lang": "Scan language",
+  "ocr.lang_title": "The language of the scanned book: OCR reads English and Chinese with different engines.",
   "ocr.hint": "OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB and TXT files have their own text, so they need no OCR.",
   "clean.auto": "Convert right after cleaning (skip review)",
   "clean.go": "Clean",

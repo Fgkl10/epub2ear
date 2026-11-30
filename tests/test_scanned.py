@@ -147,6 +147,27 @@ def test_scan09_scan_detection(tmp_path):
     assert not ocr.is_scanned(tmp_path / "text.pdf")
 
 
+def _margined_pdf(path, text=""):
+    """Each page: one image over ~70% of the page (a page picture with wide margins), and maybe a text line."""
+    doc = pymupdf.open()
+    img = np.full((760, 520, 3), 255, dtype=np.uint8)  # the page's shape: insert_image keeps the aspect ratio
+    img[100:110, 40:480] = 0
+    pix = pymupdf.Pixmap(pymupdf.csRGB, img.shape[1], img.shape[0], img.tobytes(), False)
+    for _ in range(4):
+        page = doc.new_page(width=600, height=1000)
+        page.insert_image(pymupdf.Rect(40, 120, 560, 880), pixmap=pix)
+        if text:
+            page.insert_text((72, 60), text)
+    doc.save(str(path))
+    return path
+
+
+def test_scan09_page_image_with_margins_and_no_text_is_a_scan(tmp_path):
+    assert ocr.is_scanned(_margined_pdf(tmp_path / "margins.pdf"))  # D-054: 蛤蟆先生 covers 64-76 %
+    # the same layout with a real text layer is a born-digital page with a picture, not a scan
+    assert not ocr.is_scanned(_margined_pdf(tmp_path / "picture.pdf", "Chapter 1 has a picture below."))
+
+
 def _fake_engine(pages):
     queue = iter(pages)
 
@@ -156,7 +177,7 @@ def _fake_engine(pages):
 
 
 def test_scan10_normalize_scanned_pdf(tmp_path, monkeypatch):
-    monkeypatch.setattr(ocr, "make_engine", lambda: _fake_engine(quiz_book()))
+    monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(quiz_book()))
     out, report = normalize(_scanned_pdf(tmp_path / "game.pdf"))
     book = load_book(out)
     assert book.normalized and book.title == "The Word Game" and book.cover
@@ -169,7 +190,7 @@ def test_scan10_normalize_scanned_pdf(tmp_path, monkeypatch):
 def test_scan10_missed_big_letter_listed_first_in_report(tmp_path, monkeypatch):
     pages = quiz_book()
     pages[5][2] = line("ou come home late and the key is gone. Which thought comes", 0.29, 0.16)  # 'Y' not read
-    monkeypatch.setattr(ocr, "make_engine", lambda: _fake_engine(pages))
+    monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
     _, report = normalize(_scanned_pdf(tmp_path / "game.pdf"))
     assert report.checks == ["The Lost Key: first word of the text (big first letter not read?): "
                              "'ou come home late and the key is gone. W'"]
@@ -180,9 +201,11 @@ def test_scan10_missed_big_letter_listed_first_in_report(tmp_path, monkeypatch):
 def test_scan11_language_checked_on_ocr_text(tmp_path, monkeypatch):
     hu = [body([HU[i:i + 60] for i in range(0, len(HU), 60)] * 3, y=0.2)] * 4
     pages = [[line("ELSO FEJEZET", 0.16, 0.3)] + hu[0]] + hu[1:]
-    monkeypatch.setattr(ocr, "make_engine", lambda: _fake_engine(pages))
-    with pytest.raises(ValueError, match="doesn't look like English"):
+    monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
+    with pytest.raises(ValueError, match="doesn't look like English") as refused:
         normalize(_scanned_pdf(tmp_path / "hu.pdf"))
+    # read with English OCR, a refused scan points at the Chinese OCR language (a Chinese scan reads as noise)
+    assert "choose Chinese as the OCR language" in str(refused.value)
 
 
 def test_scan16_no_headings_keeps_text_as_one_chapter():
@@ -210,14 +233,14 @@ EN_TEXT = ("The river ran quietly past the old mill while the morning light grew
 
 def test_scan15_ocr_always_reads_a_text_pdf_with_ocr(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(ocr, "make_engine", lambda: calls.append(1) or _fake_engine(quiz_book()))
+    monkeypatch.setattr(ocr, "make_engine", lambda lang: calls.append(lang) or _fake_engine(quiz_book()))
     _, report = normalize(_text_pdf(tmp_path / "text.pdf"), ocr="always")
-    assert calls and "scanned PDF read with OCR" in report.method and "OCR forced on" in report.method
+    assert calls == ["en"] and "scanned PDF read with OCR" in report.method and "OCR forced on" in report.method
     assert report.chapters[0][0] == "A Morning Walk"  # the chapters come from the OCR text, not the text layer
 
 
 def test_scan15_ocr_never_uses_the_text_layer(tmp_path, monkeypatch):
-    def no_ocr():
+    def no_ocr(lang):
         raise AssertionError("OCR must not run")
     monkeypatch.setattr(ocr, "make_engine", no_ocr)
     _, report = normalize(_text_pdf(tmp_path / "text.pdf"), ocr="never")
@@ -230,6 +253,8 @@ def test_scan15_ocr_never_uses_the_text_layer(tmp_path, monkeypatch):
     assert "OCR" not in report.method
     with pytest.raises(ValueError, match="ocr must be one of"):
         normalize(txt, ocr="sometimes")
+    with pytest.raises(ValueError, match="ocr_lang must be one of"):
+        normalize(txt, ocr_lang="ja")
 
 
 def test_scan12_missing_ocr_package_explains_install(tmp_path, monkeypatch):
