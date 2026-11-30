@@ -1057,14 +1057,18 @@ automatically, and the controls are on the PC's page only.
 - **Downloads that break:** the first real try failed after 9 minutes when a 565 MB cuDNN wheel arrived broken. So
   pip runs with `--retries 10 --timeout 60` and the step is tried up to 3 times. pip's cache and temp folder are
   `models/pip-cache` in the project (D-028), not the user's pip cache, so a retry takes the finished wheels from
-  there. The cache is deleted after success and kept after a failure, so the next Download resumes; Delete removes it
-  too. A failed install shows the step and the end of pip's output, and removes the half-made venv.
+  there (checked: a second download of a wheel from Paddle's CDN printed "Using cached"). The cache is deleted after
+  success and kept after a failure, so the next Download resumes; Delete removes it too.
+- **Installed** means `paddleocr` and a `paddlepaddle` / `paddlepaddle_gpu` dist-info are both in the venv: pip may
+  unpack `paddleocr` first, and an install cut off there must not look installed (or look like the CPU build). A failed install shows the step and the end of pip's output, and removes the half-made venv.
 - **Progress:** the size of the venv or the pip cache (the larger: pip downloads, then unpacks), plus the models,
   against an estimate (GPU 4.2 GB measured; CPU 1.2 GB estimated). With pip's temp folder inside the cache, the line
   also moves while one large wheel downloads.
 - **Delete** removes the venv, the models and a leftover pip cache. It is refused (409) while installing, while a
   Chinese OCR worker runs (`engine.zh_workers()`), or while a draft with `ocr_lang` `zh` is cleaning. Deleting about
-  25 000 files takes a minute or two; the button says so meanwhile.
+  25 000 files takes a minute or two. Meanwhile `removing` is set (the folders are deleted outside the lock): the
+  status says "Deleting…" to every page, also after a reload, and an install or a new Chinese OCR worker is refused,
+  so nothing is written into the folder being deleted.
 - **A venv set with `EPUB2EAR_OCR_ZH_PYTHON`** is the user's own: Settings shows "Installed elsewhere" and refuses
   install and delete (400).
 - **Page:** the Chinese OCR box is first in Settings, as cleaning comes before converting and the speech engine's
@@ -1077,8 +1081,9 @@ connection gets as far as it can, and a retry starts from there.
   before (19 chapters, 98 s).
 - **Gaps:**
   - An install can't be cancelled.
-  - A server restart during an install leaves a half-made venv. It counts as not installed while `paddleocr` is
-    missing; Download starts over.
+  - A server restart during an install leaves a half-made venv. It counts as not installed until both PaddleOCR and
+    Paddle are in it; Download starts over. A restart after Paddle and PaddleOCR are in but before the models step
+    counts as installed; the models then download on the first scan.
   - The CPU build's size is an estimate, and its install has not been run on a PC without a GPU.
   - pip resumes whole wheels only: a wheel cut off partway is downloaded again from its start.
   - The phone app has no controls (A-026); its upload error names the PC's Settings.

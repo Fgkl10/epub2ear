@@ -152,6 +152,45 @@ def test_ocrzh04_delete_removes_both_folders_and_waits_for_a_running_ocr(ocr):
     assert not ocr.status()["installed"]
 
 
+def test_ocrzh04_while_deleting_install_and_new_ocr_are_refused(ocr, monkeypatch):
+    """A delete takes a minute or two: a reloaded page must not offer Download into the folder being deleted."""
+    ocr.install()
+    _until(lambda: not ocr.installing)
+    gate, real_rmtree = threading.Event(), zh_install.shutil.rmtree
+
+    def slow_rmtree(path, ignore_errors=False):
+        gate.wait(5)
+        real_rmtree(path, ignore_errors=ignore_errors)
+    monkeypatch.setattr(zh_install.shutil, "rmtree", slow_rmtree)
+    worker = threading.Thread(target=ocr.remove)
+    worker.start()
+    _until(lambda: ocr.removing)
+    try:
+        s = ocr.status()
+        assert s["removing"] and not s["installed"]
+        with pytest.raises(RuntimeError, match="being deleted"):
+            ocr.install()
+        with pytest.raises(RuntimeError, match="being deleted"):
+            ocr.remove()
+        with pytest.raises(ValueError, match="being deleted"):
+            engine.ChineseEngine()
+    finally:
+        gate.set()
+        worker.join(5)
+    assert not ocr.removing and not ocr.status()["installed"]
+
+
+def test_ocrzh04_paddleocr_without_paddle_is_not_installed(ocr):
+    """pip may unpack paddleocr before Paddle: an install cut off there (a server restart) is not installed."""
+    venv, _, python = ocr.paths
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"python")
+    (venv / "Lib" / "site-packages" / "paddleocr").mkdir(parents=True)
+    assert ocr.installed_build() is None
+    (venv / "Lib" / "site-packages" / "paddlepaddle-3.3.1.dist-info").mkdir()
+    assert ocr.installed_build() == "cpu"
+
+
 def test_ocrzh05_a_venv_set_by_the_variable_is_left_alone(ocr, monkeypatch, tmp_path):
     monkeypatch.setenv("EPUB2EAR_OCR_ZH_PYTHON", str(tmp_path / "elsewhere" / "python.exe"))
     assert ocr.status()["managed"] is False

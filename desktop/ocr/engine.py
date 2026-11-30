@@ -174,6 +174,10 @@ class ChineseEngine:
     back as one Word, since Chinese has no spaces to split words at."""
 
     def __init__(self) -> None:
+        from .zh_install import zh_ocr
+
+        if zh_ocr.removing:  # Settings is deleting the venv this worker would run from (D-055)
+            raise ValueError("The Chinese OCR is being deleted in Settings. " + INSTALL_HINT_ZH)
         python = zh_python()
         if not python.exists():
             raise ValueError(INSTALL_HINT_ZH)

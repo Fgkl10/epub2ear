@@ -117,6 +117,7 @@ class EngineAssets(BaseModel):
 class OcrZh(BaseModel):
     installed: bool
     installing: bool
+    removing: bool = Field(description="A delete is running (a minute or two): install is refused meanwhile")
     step: Optional[Literal["venv", "packages", "models"]] = Field(
         description="While installing: 1 venv, 2 packages (pip), 3 models (the first OCR run downloads them)")
     steps: int = Field(description="How many steps an install has (3)")

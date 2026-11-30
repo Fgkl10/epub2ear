@@ -71,6 +71,7 @@ class ZhOcr:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.installing = False
+        self.removing = False  # a delete takes a minute or two (about 25 000 files)
         self.step: str | None = None
         self.error: str | None = None
         self.build: str | None = None  # the build being installed
@@ -92,14 +93,19 @@ class ZhOcr:
         return python.parents[1]  # <venv>/Scripts/python.exe or <venv>/bin/python
 
     def installed_build(self) -> str | None:
-        """'gpu' / 'cpu' when PaddleOCR is installed in the venv, else None."""
+        """'gpu' / 'cpu' when PaddleOCR and Paddle are installed in the venv, else None. Both are needed: pip may
+        unpack paddleocr before Paddle, and an install cut off there must not look installed."""
         from .engine import zh_python
 
         if not zh_python().exists():
             return None
         for site in _site_packages(self.venv()):
-            if (site / "paddleocr").is_dir():
-                return "gpu" if any(site.glob("paddlepaddle_gpu-*.dist-info")) else "cpu"
+            if not (site / "paddleocr").is_dir():
+                continue
+            if any(site.glob("paddlepaddle_gpu-*.dist-info")):
+                return "gpu"
+            if any(site.glob("paddlepaddle-*.dist-info")):
+                return "cpu"
         return None
 
     def wanted_build(self) -> str:
@@ -108,13 +114,14 @@ class ZhOcr:
         return "gpu" if self._gpu else "cpu"
 
     def status(self) -> dict:
-        installed = None if self.installing else self.installed_build()
+        installed = None if self.installing or self.removing else self.installed_build()
         build = self.build if self.installing else installed or self.wanted_build()
         total = TOTAL_BYTES[build]
         # pip downloads into the cache first, then unpacks into the venv: the larger of the two, so nothing counts twice.
         done = (max(_folder_bytes(VENV), _folder_bytes(PIP_CACHE)) + _folder_bytes(MODELS_DIR)
                 if self.installing else 0)
-        return {"installed": installed is not None, "installing": self.installing, "step": self.step,
+        return {"installed": installed is not None, "installing": self.installing, "removing": self.removing,
+                "step": self.step,
                 "steps": len(STEPS), "build": build, "done_bytes": min(done, total), "total_bytes": total,
                 "error": self.error, "managed": self.managed(), "in_use": in_use()}
 
@@ -122,12 +129,14 @@ class ZhOcr:
 
     def install(self) -> None:
         """Start the install. Raises PermissionError for a venv set by EPUB2EAR_OCR_ZH_PYTHON, RuntimeError while an
-        install runs, FileExistsError when it is installed already."""
+        install or a delete runs, FileExistsError when it is installed already."""
         if not self.managed():
             raise PermissionError("The Chinese OCR is set by EPUB2EAR_OCR_ZH_PYTHON; install it there by hand")
         with self.lock:
             if self.installing:
                 raise RuntimeError("The Chinese OCR is being installed")
+            if self.removing:
+                raise RuntimeError("The Chinese OCR is being deleted: wait for it to finish")
             if self.installed_build():
                 raise FileExistsError("The Chinese OCR is installed already")
             self.installing, self.error, self.step, self.build = True, None, STEPS[0], self.wanted_build()
@@ -200,20 +209,26 @@ class ZhOcr:
 
     def remove(self) -> None:
         """Delete the venv and the models. Raises PermissionError for a venv set by EPUB2EAR_OCR_ZH_PYTHON,
-        RuntimeError while installing or reading a scan."""
+        RuntimeError while installing, deleting or reading a scan. The folders go outside the lock, with `removing`
+        set: meanwhile status() says so, install() and a new Chinese OCR worker (engine.ChineseEngine) are refused."""
         if not self.managed():
             raise PermissionError("The Chinese OCR is set by EPUB2EAR_OCR_ZH_PYTHON; remove it there by hand")
         with self.lock:
             if self.installing:
                 raise RuntimeError("The Chinese OCR is being installed")
+            if self.removing:
+                raise RuntimeError("The Chinese OCR is being deleted already")
             if in_use():
                 raise RuntimeError("The Chinese OCR is reading a scan: wait for it to finish")
+            self.removing, self.error = True, None
+        try:
             shutil.rmtree(VENV, ignore_errors=True)
             shutil.rmtree(MODELS_DIR, ignore_errors=True)
             shutil.rmtree(PIP_CACHE, ignore_errors=True)  # left by a failed install
-            self.error = None
-            if VENV.exists():  # Windows keeps a file that another program holds open
-                raise RuntimeError(f"Some files could not be deleted; close programs using {VENV} and try again")
+        finally:
+            self.removing = False
+        if VENV.exists():  # Windows keeps a file that another program holds open
+            raise RuntimeError(f"Some files could not be deleted; close programs using {VENV} and try again")
 
 
 def in_use() -> bool:

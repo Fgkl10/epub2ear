@@ -244,6 +244,8 @@ async function ocrZh(method = 'GET') {
     const n = Object.keys(steps).indexOf(s.step) + 1;
     state = t('ocr_zh.step', { n, steps: s.steps, step: steps[s.step] || '' }) + ' ' +
       (s.done_bytes ? t('assets.downloading', { done: mb(s.done_bytes), total: mb(s.total_bytes) }) : t('assets.downloading_start'));
+  } else if (s.removing) {  // a delete from another tab or before a reload: no button until it is done
+    state = t('ocr_zh.deleting');
   } else if (!s.managed) {
     state = t('ocr_zh.elsewhere');
   } else if (s.installed) {
@@ -266,7 +268,7 @@ async function ocrZh(method = 'GET') {
     ocrZh('DELETE');
   });
   clearTimeout(ocrZhTimer);
-  if (s.installing) ocrZhTimer = setTimeout(() => ocrZh(), 1500);
+  if (s.installing || s.removing) ocrZhTimer = setTimeout(() => ocrZh(), 1500);
   ocrZhHint();
 }
 // Under the Clean form: a PDF read as Chinese while the Chinese OCR is missing (or still installing).

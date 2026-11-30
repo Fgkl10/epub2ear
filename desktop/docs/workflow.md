@@ -117,7 +117,8 @@ sequenceDiagram
     Z->>Z: success: delete models/pip-cache. Failure: error with pip's last output, venv removed, cache kept
     UI->>S: DELETE (confirmed)
     S-->>UI: 409 while installing, a Chinese OCR worker runs, or a zh draft is cleaning
-    S->>Z: remove(): .venv-ocr-zh, models/paddlex, models/pip-cache
+    S->>Z: remove(): removing set, then .venv-ocr-zh, models/paddlex, models/pip-cache deleted
+    Note over UI,Z: while removing: every page shows Deleting…, install and new Chinese OCR workers refused
 ```
 
 ```mermaid
