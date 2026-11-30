@@ -83,11 +83,11 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
             info = a.info()
             val d = a.draft(draftId)
             draft = d
-            picked = ConvertRules.defaultPicks(d)
+            picked = d.defaultChapters.toSet()
             // the book's voice, else the one last picked for its language; not the one sent at upload (A-025)
             val saved = graph.settings.convertVoice()
             voice = ConvertRules.startVoiceFor(d, info?.languages.orEmpty(), saved.voices)
-            speed = d.bookSpeed ?: saved.speed
+            speed = d.startSpeed ?: saved.speed
         } catch (e: IOException) {
             error = res.errorText(e)
         }
@@ -102,11 +102,10 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
 
     fun approve() {
         val a = api ?: return
-        val d = draft ?: return
         busy = true
         scope.launch {
             try {
-                a.approve(draftId, voice, speed, ConvertRules.approveChapters(d, picked))
+                a.approve(draftId, voice, speed, picked.sorted())
                 onApproved()
             } catch (e: IOException) {
                 error = res.errorText(e)

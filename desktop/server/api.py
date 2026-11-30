@@ -1,8 +1,9 @@
 """The JSON API, version 1 (D-032): every book operation, for the web page and the Android app alike.
 
 Routes are thin: they read the request, call the app's context (context.py: drafts, jobs, library, ...) and return the
-models below, which are the written contract (served as /openapi.json and /docs). Errors are always JSON
-{"detail": "..."} with the status code.
+models below, which are the written contract (served as /openapi.json and /docs). Refusals are always JSON
+{"detail": "...", "code": "..."} with the status code: clients check the code and only show the text (D-057). FastAPI's
+own 422 (a missing or wrong field) has a list as its detail and no code.
 Uploads are multipart; every other body is JSON. A breaking change goes into a new /api/v2, never into v1.
 Every route needs the pairing token unless the request comes from the PC itself (D-037, server/auth.py).
 """
@@ -20,15 +21,20 @@ from ..core.normalize import OCR_LANGS, OCR_MODES
 from . import auth, network
 from .context import AppContext, Ctx
 from .errors import ServiceError
+from .status import DraftStage, DraftStatus, ErrorCode, JobStatus
 
 API_VERSION = 1
 PREFIX = f"/api/v{API_VERSION}"
 
-router = APIRouter(prefix=PREFIX, dependencies=[Depends(auth.require_pairing)],
-                   responses={401: {"description": "Not paired: no or wrong token from another device"}})
 
-DraftStatus = Literal["cleaning", "review", "queued", "converting", "done", "error"]
-JobStatus = Literal["queued", "running", "done", "error", "cancelled"]
+class Error(BaseModel):
+    detail: str = Field(description="What went wrong, in English, to show to the user")
+    code: ErrorCode = Field(description="What a client checks (D-057)")
+
+
+router = APIRouter(prefix=PREFIX, dependencies=[Depends(auth.require_pairing)],
+                   responses={401: {"model": Error,
+                                    "description": "Not paired: no or wrong token from another device"}})
 
 
 # ---------------------------------------------------------------- models
@@ -159,6 +165,16 @@ class Report(BaseModel):
     checks: list[str] = Field(description="Things to look at by hand before converting")
 
 
+class DraftActions(BaseModel):
+    """What can be done with the draft now: the buttons to show. The routes check the same rules (rules.py)."""
+    convert: bool = Field(description="Convert in one step, with default_chapters: ready, and something is new")
+    approve: bool = Field(description="POST …/approve with any chapters, also ones converted before")
+    cancel: bool
+    review: bool
+    listen: bool = Field(description="Open its library book, book_id")
+    discard: bool
+
+
 class Draft(BaseModel):
     # Defaults cover draft.json files written by older versions (e.g. no "ocr" before D-030).
     id: str
@@ -182,12 +198,22 @@ class Draft(BaseModel):
     source_sha1: str = ""
     last_chapters: Optional[list[int]] = Field(None, description="The chapters of the last approval (null = all)")
     converted: list[int] = Field([], description="1-based chapters already in the library book with this text")
+    stage: DraftStage = Field(description="The list to show it in: cleaning (or failed), ready (to convert), or "
+                                          "converting (also converted)")
+    default_chapters: list[int] = Field(description="The 1-based chapters a conversion takes unless the user picks "
+                                                    "others: the ones not converted yet; after an interrupted or "
+                                                    "failed run, only those it was doing. Send them to …/approve")
+    actions: DraftActions
 
 
 class DraftDetail(Draft):
     report: Optional[Report] = Field(description="The cleaning report; null until cleaned")
     book_voice: Optional[str] = Field(None, description="The library book's voice (latest conversion), or null")
     book_speed: Optional[float] = None
+    start_voice: Optional[str] = Field(description="The voice to start the picker on: the library book's, or its "
+                                                   "language's default when that one can't read it. null: the "
+                                                   "client's remembered voice for the language, else its default")
+    start_speed: Optional[float] = Field(description="The library book's speed; null: the client's remembered speed")
 
 
 class DraftCreated(BaseModel):
@@ -214,11 +240,15 @@ class ApproveRequest(BaseModel):
     speed: Optional[float] = Field(None, description="0.5 to 2.0; defaults to the speed chosen at upload")
     chapters: Optional[list[int]] = Field(
         None, description="1-based chapter numbers to convert into the book's library entry, replacing those chapters "
-                          "and keeping the others; null converts every chapter")
+                          "and keeping the others; null, or all of them, converts every chapter")
 
 
 class JobCreated(BaseModel):
     job_id: str
+
+
+class JobActions(BaseModel):
+    cancel: bool
 
 
 class Job(BaseModel):
@@ -234,6 +264,8 @@ class Job(BaseModel):
     error: Optional[str]
     created: float
     draft_id: Optional[str]
+    visible: bool = Field(description="Worth showing: not ended, failed, or queued in the last 10 minutes")
+    actions: JobActions
 
 
 class BookSummary(BaseModel):
@@ -294,15 +326,11 @@ class Ok(BaseModel):
     ok: bool = True
 
 
-class Error(BaseModel):
-    detail: str
-
-
-ERRORS = {400: {"model": Error}, 404: {"model": Error}, 409: {"model": Error}}
+ERRORS ={400: {"model": Error}, 404: {"model": Error}, 409: {"model": Error}}
 
 
 async def service_error(_request: Request, exc: ServiceError) -> JSONResponse:
-    return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+    return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=exc.status)
 
 
 def _upload_name(file: UploadFile) -> str:

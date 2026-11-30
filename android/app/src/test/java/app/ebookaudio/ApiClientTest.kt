@@ -2,7 +2,9 @@ package app.ebookaudio
 
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.ApiError
+import app.ebookaudio.api.ErrorCodes
 import app.ebookaudio.api.NotPaired
+import app.ebookaudio.api.ServerTooOld
 import app.ebookaudio.api.UploadFile
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -10,6 +12,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -84,21 +87,37 @@ class ApiClientTest {
     }
 
     @Test
-    fun approveSendsNullChaptersForAll() = runBlocking {
+    fun approveSendsTheChapters() = runBlocking {
         ok("""{"job_id": "j"}""")
-        ok("""{"job_id": "k"}""")
-        api.approve("d 1", "af_heart", 1.0, null)
         api.approve("d 1", "af_heart", 0.9, listOf(2, 5))
-        val all = server.takeRequest()
-        assertEquals("/api/v1/drafts/d%201/approve", all.path)
-        assertEquals("application/json; charset=utf-8", all.getHeader("Content-Type"))
-        assertEquals("""{"voice":"af_heart","speed":1.0,"chapters":null}""", all.body.readUtf8())
-        assertEquals("""{"voice":"af_heart","speed":0.9,"chapters":[2,5]}""", server.takeRequest().body.readUtf8())
+        val r = server.takeRequest()
+        assertEquals("/api/v1/drafts/d%201/approve", r.path)
+        assertEquals("application/json; charset=utf-8", r.getHeader("Content-Type"))
+        assertEquals("""{"voice":"af_heart","speed":0.9,"chapters":[2,5]}""", r.body.readUtf8())
+    }
+
+    @Test
+    fun aPcThatIsTooOldIsNamed() = runBlocking { // AND-08d: what a PC before desktop D-057 sends (A-028)
+        val draft = """{"id": "d", "file": "story.txt", "status": "review", "chapters": 2, "converted": [],
+            "last_chapters": null, "voice": "af_heart", "speed": 1.0, "report": null}"""
+        val job = """{"id": "j", "file": "story.txt", "voice": "af_heart", "speed": 1.0, "status": "done", "done": 3,
+            "total": 3, "message": "Done", "book_id": "b", "error": null, "created": 1.0, "draft_id": "d"}"""
+        ok("[$draft]"); ok(draft); ok("[$job]")
+        val calls = listOf<suspend () -> Any>({ api.drafts() }, { api.draft("d") }, { api.jobs() })
+        calls.forEach { call ->
+            try {
+                call(); throw AssertionError("expected ServerTooOld")
+            } catch (_: ServerTooOld) {
+            }
+        }
+        // the library doesn't need the new fields
+        ok("""[{"id": "b", "title": "Story"}]""")
+        assertEquals("Story", api.books().single().title)
     }
 
     @Test
     fun cancelDiscardDelete() = runBlocking {
-        val job = """{"id": "j", "status": "cancelled"}"""
+        val job = """{"id": "j", "status": "cancelled", "visible": true, "actions": {"cancel": false}}"""
         ok(job); ok(job); ok("""{"ok": true}"""); ok("""{"ok": true}""")
         api.cancelDraft("d")
         api.cancelJob("j")
@@ -141,11 +160,32 @@ class ApiClientTest {
         } catch (e: ApiError) {
             assertEquals(409, e.code)
             assertEquals("The book is being converted", e.message)
+            assertNull(e.errorCode) // a PC before desktop D-057
         }
         try {
             api.drafts(); throw AssertionError("expected 401")
         } catch (_: NotPaired) {
         }
+    }
+
+    @Test
+    fun errorsCarryTheServersCode() = runBlocking { // AND-08e
+        // the real server's answer to a book that isn't cleaned (fixture, AND-01)
+        server.enqueue(MockResponse().setResponseCode(400)
+            .setBody(javaClass.classLoader!!.getResource("api/error_not_cleaned.json")!!.readText()))
+        // a 422: its detail is a list, and it has no code
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"detail": [{"msg": "Field required"}]}"""))
+        val file = UploadFile("novel.epub", 5) { "hello".byteInputStream() }
+        val errors = (1..2).map {
+            try {
+                api.uploadCleaned(file, "af_heart", 1.0); throw AssertionError("expected an error")
+            } catch (e: ApiError) {
+                e
+            }
+        }
+        assertEquals(listOf(400, 422), errors.map { it.code })
+        assertEquals(listOf(ErrorCodes.NOT_CLEANED, null), errors.map { it.errorCode })
+        assertEquals("The PC answered 422", errors[1].message)
     }
 
     @Test

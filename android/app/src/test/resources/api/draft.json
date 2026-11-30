@@ -1,5 +1,5 @@
 {
-  "id": "6745d3ac42d3",
+  "id": "4889d7843c82",
   "file": "story.txt",
   "source": "story.txt",
   "status": "done",
@@ -12,10 +12,10 @@
   "ocr": "auto",
   "ocr_lang": "en",
   "error": null,
-  "created": 1795856626.68664,
+  "created": 1796081439.0340195,
   "chapters": 2,
   "checks": 0,
-  "job_id": "ba8442d6168b",
+  "job_id": "0bb8a3a7a291",
   "book_id": "story-63e1f08d",
   "source_sha1": "63e1f08d09f9a7ad48f0e9afe5de949b59601495",
   "last_chapters": null,
@@ -23,6 +23,16 @@
     1,
     2
   ],
+  "stage": "converting",
+  "default_chapters": [],
+  "actions": {
+    "convert": false,
+    "approve": true,
+    "cancel": false,
+    "review": true,
+    "listen": true,
+    "discard": true
+  },
   "report": {
     "source": "story.txt",
     "method": ".txt repackaged with the current parser (no cleaning yet)",
@@ -43,5 +53,7 @@
     "checks": []
   },
   "book_voice": "af_heart",
-  "book_speed": 1.0
+  "book_speed": 1.0,
+  "start_voice": "af_heart",
+  "start_speed": 1.0
 }

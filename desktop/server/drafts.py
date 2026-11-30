@@ -22,10 +22,12 @@ from ..core.normalize import OCR_LANGS, OCR_MODES, normalize, write_std_epub
 from ..core.parse import Book, load_book
 from ..paths import DataPaths
 from ..tts.build import chapter_number, chapter_text_sha1, make_book_id, select_chapters
-from .errors import Conflict, Invalid, NotFound
+from .errors import Conflict, Invalid, NotCleaned, NotFound
 from .jobs import Jobs
 from .library import ID_RE, Library
+from .rules import can_approve, can_cancel_draft, can_discard, draft_fields, start_voice
 from .speech import Speech
+from .status import DraftStatus, JobStatus
 from .worker import Worker
 
 CANCELLED_MESSAGE = "Cancelled: approve again to resume (finished chapters and sentences are kept)."
@@ -81,12 +83,13 @@ class Drafts:
             for key, value in _DRAFT_DEFAULTS.items():  # fields added since an older version wrote the file
                 draft.setdefault(key, value)
             # Work that was running when the server stopped did not finish.
-            if draft["status"] == "cleaning":
-                draft.update(status="error", error="Interrupted by a server restart: upload the book again.",
-                             message="Failed")
-            elif draft["status"] in ("queued", "converting"):
-                draft.update(status="review", message="The server restarted before the conversion finished: "
-                                                      "approve again to resume (finished sentences are kept).")
+            if draft["status"] == DraftStatus.CLEANING:
+                draft.update(status=DraftStatus.ERROR, message="Failed",
+                             error="Interrupted by a server restart: upload the book again.")
+            elif draft["status"] in (DraftStatus.QUEUED, DraftStatus.CONVERTING):
+                draft.update(status=DraftStatus.REVIEW,
+                             message="The server restarted before the conversion finished: "
+                                     "approve again to resume (finished sentences are kept).")
             self.drafts[draft["id"]] = draft
             _write_json(d / "draft.json", draft)
 
@@ -95,14 +98,14 @@ class Drafts:
         draft_id, status = job["draft_id"], job["status"]
         if not draft_id:
             return
-        if status == "running":
-            self.update(draft_id, status="converting", message="Converting")
-        elif status == "done":
-            self.update(draft_id, status="done", book_id=job["book_id"], message="Converted")
-        elif status == "cancelled":
-            self.update(draft_id, status="review", message=CANCELLED_MESSAGE)
-        elif status == "error":
-            self.update(draft_id, status="review", error=job["error"], message="Conversion failed")
+        if status == JobStatus.RUNNING:
+            self.update(draft_id, status=DraftStatus.CONVERTING, message="Converting")
+        elif status == JobStatus.DONE:
+            self.update(draft_id, status=DraftStatus.DONE, book_id=job["book_id"], message="Converted")
+        elif status == JobStatus.CANCELLED:
+            self.update(draft_id, status=DraftStatus.REVIEW, message=CANCELLED_MESSAGE)
+        elif status == JobStatus.ERROR:
+            self.update(draft_id, status=DraftStatus.REVIEW, error=job["error"], message="Conversion failed")
 
     def dir(self, draft_id: str) -> Path:
         if not ID_RE.match(draft_id) or draft_id not in self.drafts:
@@ -125,7 +128,8 @@ class Drafts:
     def busy_scans(self) -> set[str]:
         """The scan languages of the books being cleaned now: their OCR may not be deleted (D-055)."""
         with self.lock:
-            return {d["ocr_lang"] for d in self.drafts.values() if d["status"] == "cleaning" and d.get("ocr_lang")}
+            return {d["ocr_lang"] for d in self.drafts.values()
+                    if d["status"] == DraftStatus.CLEANING and d.get("ocr_lang")}
 
     def create(self, upload: BinaryIO, filename: str, auto: bool = False, voice: str | None = None,
                speed: float = 1.0, ocr: str = "auto", ocr_lang: str = "en") -> dict:
@@ -153,7 +157,8 @@ class Drafts:
         with source.open("wb") as out:
             shutil.copyfileobj(upload, out)
         draft = {
-            "id": draft_id, "file": filename, "source": source.name, "status": "cleaning", "message": "Waiting",
+            "id": draft_id, "file": filename, "source": source.name,
+            "status": DraftStatus.CLEANING, "message": "Waiting",
             "done": 0, "total": 0, "auto": auto, "voice": voice, "speed": speed, "ocr": ocr, "ocr_lang": ocr_lang,
             "error": None,
             "created": time.time(), "chapters": 0, "checks": 0, "job_id": None, "book_id": None,
@@ -180,9 +185,10 @@ class Drafts:
             book = None
         if book is None or not book.normalized:
             shutil.rmtree(d, ignore_errors=True)
-            raise Invalid("Not a cleaned book (.std.epub): clean it on the Clean page first.")
+            raise NotCleaned("Not a cleaned book (.std.epub): clean it on the Clean page first.")
         draft = {
-            "id": draft_id, "file": filename, "source": STD, "status": "review", "message": "Uploaded cleaned book",
+            "id": draft_id, "file": filename, "source": STD,
+            "status": DraftStatus.REVIEW, "message": "Uploaded cleaned book",
             "done": 0, "total": 0, "auto": True, "voice": voice, "speed": speed, "ocr": "auto", "ocr_lang": "en",
             "error": None,
             "created": time.time(), "chapters": 0, "checks": 0, "job_id": None, "book_id": None,
@@ -203,16 +209,17 @@ class Drafts:
     def public(self) -> list[dict]:
         with self.lock:
             drafts = [dict(d) for d in sorted(self.drafts.values(), key=lambda d: d["created"], reverse=True)]
-        for d in drafts:  # for "converted 3 of 12" on the list
-            d["converted"] = self.library_state(d["id"])[0]
-        return drafts
+        return [{**d, **draft_fields(d, self.library_state(d["id"])[0])} for d in drafts]
 
     def detail(self, draft_id: str) -> dict:
-        """The draft plus its cleaning report (None until cleaned)."""
-        draft = self.get(draft_id)
-        report = self.report(draft_id) if draft["status"] != "cleaning" and draft["chapters"] else None
+        """The draft plus its cleaning report (None until cleaned) and what a conversion starts with."""
+        with self.lock:
+            draft = dict(self.get(draft_id))  # a copy: every field below is worked out from the same status
+        report = self.report(draft_id) if draft["status"] != DraftStatus.CLEANING and draft["chapters"] else None
         converted, book_voice, book_speed = self.library_state(draft_id) if report is not None else ([], None, None)
-        return {**draft, "report": report, "converted": converted, "book_voice": book_voice, "book_speed": book_speed}
+        voice = start_voice(self.speech.backend(), book_voice, report.get("language") or "en") if book_voice else None
+        return {**draft, **draft_fields(draft, converted), "report": report,
+                "book_voice": book_voice, "book_speed": book_speed, "start_voice": voice, "start_speed": book_speed}
 
     def library_state(self, draft_id: str) -> tuple[list[int], str | None, float | None]:
         """(chapters of this cleaned book already in its library book, that book's voice, its speed). A chapter edited
@@ -220,7 +227,7 @@ class Drafts:
         Cached per draft by the cleaned file's and book.json's mtimes: the draft list asks every 2 s."""
         draft = self.drafts.get(draft_id)
         std = self.root / draft_id / STD
-        if not draft or not draft["chapters"] or draft["status"] == "cleaning" or not std.exists():
+        if not draft or not draft["chapters"] or draft["status"] == DraftStatus.CLEANING or not std.exists():
             return [], None, None
         std_key = std.stat().st_mtime_ns
         cached = self._book_info.get(draft_id)
@@ -246,7 +253,7 @@ class Drafts:
     def cancel(self, draft_id: str) -> dict:
         """Stop this draft's conversion (queued or running); the draft goes back to review."""
         draft = self.get(draft_id)
-        if draft["status"] not in ("queued", "converting") or not draft["job_id"]:
+        if not can_cancel_draft(draft["status"], draft["job_id"]):
             raise Conflict(f"Nothing to cancel: the draft is {draft['status']}")
         return self.jobs.cancel(draft["job_id"])
 
@@ -288,7 +295,7 @@ class Drafts:
         """Replace the cleaned book with a version edited in Sigil. Rewritten with the draft's source hash, so the
         markers survive an editor that drops them and the book keeps its id (and its sentence cache)."""
         draft = self.get(draft_id)
-        if draft["status"] not in ("review", "done", "error") or not draft["chapters"]:
+        if draft["status"] not in (DraftStatus.REVIEW, DraftStatus.DONE, DraftStatus.ERROR) or not draft["chapters"]:
             raise Conflict(f"Cannot replace the book while it is {draft['status']}")
         d = self.dir(draft_id)
         tmp = d / "edited.epub"
@@ -306,25 +313,27 @@ class Drafts:
         report["notes"].append(f"edited .std.epub uploaded ({time.strftime('%Y-%m-%d %H:%M')}): the chapters above "
                                "are the edited ones; the removed list is from the first cleaning")
         self.set_report(draft_id, report)
-        self.update(draft_id, status="review", error=None, message="Edited version ready for review",
+        self.update(draft_id, status=DraftStatus.REVIEW, error=None, message="Edited version ready for review",
                     last_chapters=None)
         return len(book.chapters)
 
     def approve(self, draft_id: str, voice: str | None = None, speed: float | None = None,
                 chapters: list[int] | None = None) -> dict:
         """Queue the cleaned book for conversion; voice and speed default to the ones chosen at upload.
-        chapters: 1-based numbers to convert into the book's library entry (D-035); None converts them all."""
+        chapters: 1-based numbers to convert into the book's library entry (D-035); None, or a list of them all,
+        converts them all."""
         draft = self.get(draft_id)
         backend = self.speech.backend()
         if not voice and draft["voice"] in backend.voice_ids():
             voice = draft["voice"]  # the upload's voice, unless that backend or model is no longer in use
         speed = speed or draft["speed"]
         self.speech.check_options(voice, speed)
-        if draft["status"] not in ("review", "done"):
+        if not can_approve(draft["status"]):
             raise Conflict(f"Cannot convert a draft that is {draft['status']}")
         book = self._std_book(draft_id)
         try:
-            select_chapters(chapters, len(book.chapters))
+            if len(select_chapters(chapters, len(book.chapters))) == len(book.chapters):
+                chapters = None  # saved the same way, whichever way the client says "all"
         except ValueError as e:
             raise Invalid(str(e)) from None
         std = self.root / draft_id / STD
@@ -339,14 +348,14 @@ class Drafts:
             f"Waiting to convert, with {picked}: {voice} does not speak this book's language"
         job = self.jobs.make(std, draft["file"], picked, speed, draft_id=draft_id, chapters=chapters, book_id=book_id)
         # Before submit(): the worker may start the job at once, and its "converting" must not be overwritten by this.
-        self.update(draft_id, status="queued", voice=picked, speed=speed, job_id=job["id"], error=None,
+        self.update(draft_id, status=DraftStatus.QUEUED, voice=picked, speed=speed, job_id=job["id"], error=None,
                     message=message, book_id=book_id, last_chapters=chapters)
         self.jobs.submit(job)
         return job
 
     def delete(self, draft_id: str) -> None:
         d = self.dir(draft_id)
-        if self.drafts[draft_id]["status"] in ("cleaning", "queued", "converting"):
+        if not can_discard(self.drafts[draft_id]["status"]):
             raise Conflict("Wait until cleaning or converting has finished")
         with self.lock:
             del self.drafts[draft_id]
@@ -366,9 +375,9 @@ class Drafts:
             _std, report = normalize(d / draft["source"], d / STD, progress=progress,
                                      ocr=draft.get("ocr", "auto"), ocr_lang=draft.get("ocr_lang", "en"))
             self.set_report(draft_id, asdict(report))
-            self.update(draft_id, status="review", message="Ready for review")
+            self.update(draft_id, status=DraftStatus.REVIEW, message="Ready for review")
             if draft["auto"]:
                 self.approve(draft_id, draft["voice"], draft["speed"])
         except Exception as e:  # noqa: BLE001 - report any failure to the client
             traceback.print_exc()
-            self.update(draft_id, status="error", error=str(e), message="Failed")
+            self.update(draft_id, status=DraftStatus.ERROR, error=str(e), message="Failed")

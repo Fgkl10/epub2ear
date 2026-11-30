@@ -14,9 +14,10 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 
 from ..paths import DataPaths
+from .errors import NotPaired
 
 TOKEN_FILE = "server-token"
 PAIR_MESSAGE = "Pair this device: scan the QR code shown on the PC"
@@ -80,4 +81,4 @@ def require_pairing(request: Request) -> None:
     tokens: TokenStore = request.app.state.ctx.tokens  # not context.get_context: context.py imports this module
     if given and secrets.compare_digest(given.encode(), tokens.token().encode()):
         return
-    raise HTTPException(status_code=401, detail=PAIR_MESSAGE)
+    raise NotPaired(PAIR_MESSAGE)

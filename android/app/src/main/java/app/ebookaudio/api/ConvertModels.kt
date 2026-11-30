@@ -6,14 +6,37 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/** The conversion side of the API (desktop/server/api.py: drafts and jobs), used by the Convert tab (M4b). */
+/*
+ * The conversion side of the API (desktop/server/api.py: drafts and jobs), used by the Convert tab (M4b).
+ * The fields with no default (actions, default_chapters, visible) came with desktop D-057: a PC without them is too
+ * old for the Convert tab, and ApiClient throws ServerTooOld (A-028).
+ */
+
+/** What can be done with a draft now, worked out by the PC: the buttons to show. */
+@Serializable
+data class DraftActions(
+    /** One-tap Convert: ready, with something new to convert. */
+    val convert: Boolean,
+    /** Review's Approve, for any chapters. */
+    val approve: Boolean,
+    val cancel: Boolean,
+    val review: Boolean,
+    val listen: Boolean,
+    val discard: Boolean,
+)
+
+@Serializable
+data class JobActions(val cancel: Boolean)
 
 @Serializable
 data class Draft(
     val id: String,
     val file: String = "",
-    /** cleaning, review, queued, converting, done, error */
-    val status: String,
+    val status: DraftStatus = DraftStatus.UNKNOWN,
+    val stage: DraftStage = DraftStage.UNKNOWN,
+    val actions: DraftActions,
+    /** The chapters (1-based) a conversion takes unless the user picks others. */
+    @SerialName("default_chapters") val defaultChapters: List<Int>,
     val message: String = "",
     /** Progress while cleaning (scanned pages read). */
     val done: Int = 0,
@@ -30,8 +53,6 @@ data class Draft(
     val checks: Int = 0,
     @SerialName("job_id") val jobId: String? = null,
     @SerialName("book_id") val bookId: String? = null,
-    /** The chapters of the last approval (null = all). */
-    @SerialName("last_chapters") val lastChapters: List<Int>? = null,
     /** 1-based chapters already in the library book with this text. */
     val converted: List<Int> = emptyList(),
 )
@@ -62,16 +83,20 @@ data class Report(
 data class DraftDetail(
     val id: String,
     val file: String = "",
-    val status: String,
+    val status: DraftStatus = DraftStatus.UNKNOWN,
+    val actions: DraftActions,
+    @SerialName("default_chapters") val defaultChapters: List<Int>,
     val voice: String = "",
     val speed: Double = 1.0,
     @SerialName("book_id") val bookId: String? = null,
-    @SerialName("last_chapters") val lastChapters: List<Int>? = null,
     val converted: List<Int> = emptyList(),
     val report: Report? = null,
     /** The library book's voice and speed (latest conversion), or null. */
     @SerialName("book_voice") val bookVoice: String? = null,
     @SerialName("book_speed") val bookSpeed: Double? = null,
+    /** Where the voice picker starts; null: the voice and speed remembered on this phone. */
+    @SerialName("start_voice") val startVoice: String? = null,
+    @SerialName("start_speed") val startSpeed: Double? = null,
 )
 
 @Serializable
@@ -83,8 +108,10 @@ data class Job(
     val file: String = "",
     val voice: String = "",
     val speed: Double = 1.0,
-    /** queued, running, done, error, cancelled */
-    val status: String,
+    val status: JobStatus = JobStatus.UNKNOWN,
+    val actions: JobActions,
+    /** Worth showing: not ended, failed, or recent (by the PC's clock). */
+    val visible: Boolean,
     /** Sentences made so far, of [total] (0 until known). */
     val done: Int = 0,
     val total: Int = 0,
@@ -102,4 +129,4 @@ data class DraftCreated(@SerialName("draft_id") val draftId: String, @SerialName
 data class JobCreated(@SerialName("job_id") val jobId: String)
 
 @Serializable
-data class ApproveRequest(val voice: String, val speed: Double, val chapters: List<Int>?)
+data class ApproveRequest(val voice: String, val speed: Double, val chapters: List<Int>)

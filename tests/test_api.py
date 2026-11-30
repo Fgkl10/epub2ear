@@ -210,7 +210,7 @@ def test_api11_job_progress_until_done(api):  # noqa: F811
     assert job["draft_id"] == draft_id and job["book_id"] and "_path" not in job
     assert [j["id"] for j in api.get(f"{V1}/jobs").json()] == [job_id]
     r = api.get(f"{V1}/jobs/nope")
-    assert r.status_code == 404 and r.json() == {"detail": "No such job"}
+    assert r.status_code == 404 and r.json() == {"detail": "No such job", "code": "not_found"}
 
 
 # ---------------------------------------------------------------- library
@@ -534,9 +534,9 @@ def test_api15_errors_are_json_detail(api):  # noqa: F811
                          ("get", "/voices/nope/sample"), ("delete", "/books/nope")):
         r = getattr(api, method)(V1 + path)
         assert r.status_code == 404 and r.headers["content-type"] == "application/json"
-        assert isinstance(r.json()["detail"], str), path
-    r = api.post(f"{V1}/drafts")  # no file: FastAPI's own validation error, same "detail" key
-    assert r.status_code == 422 and isinstance(r.json()["detail"], list)
+        assert isinstance(r.json()["detail"], str) and r.json()["code"] == "not_found", path
+    r = api.post(f"{V1}/drafts")  # no file: FastAPI's own validation error, same "detail" key and no code
+    assert r.status_code == 422 and isinstance(r.json()["detail"], list) and "code" not in r.json()
 
 
 def test_api17_older_files_still_serve(tmp_path):

@@ -76,7 +76,7 @@ def test_net03_typed_address_gets_a_qr(api):  # noqa: F811
 def test_auth01_other_devices_need_the_token(api):  # noqa: F811
     phone, token = remote(api), api.ctx.tokens.token()
     r = phone.get(f"{V1}/books")
-    assert r.status_code == 401 and r.json() == {"detail": auth.PAIR_MESSAGE}
+    assert r.status_code == 401 and r.json() == {"detail": auth.PAIR_MESSAGE, "code": "not_paired"}
     for path in ("/info", "/drafts", "/jobs", "/qr?address=10.0.0.1"):
         assert phone.get(V1 + path).status_code == 401, path
     assert phone.delete(f"{V1}/books/nope").status_code == 401  # refused before anything else happens

@@ -2,6 +2,8 @@ package app.ebookaudio.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.MissingFieldException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -23,8 +25,14 @@ import java.util.concurrent.TimeUnit
 /** The PC answered 401: the token is missing, wrong or was replaced with --new-token (D-037). */
 class NotPaired : IOException("This phone isn't paired with the PC: scan the QR code on the PC's page again")
 
-/** Any other refusal, with the server's {"detail": "..."} message. */
-class ApiError(val code: Int, message: String) : IOException(message)
+/** The PC's answer lacks fields the Convert tab needs: it runs an epub2ear older than desktop D-057 (A-028). */
+class ServerTooOld : IOException("Update epub2ear on the PC")
+
+/**
+ * Any other refusal, with the server's {"detail": "...", "code": "..."}: the message to show, and [errorCode] to check
+ * ([ErrorCodes]; null from a PC older than desktop D-057). [code] is the HTTP status.
+ */
+class ApiError(val code: Int, message: String, val errorCode: String? = null) : IOException(message)
 
 /** A book file to upload, streamed from [open] (a ContentResolver stream: never held in memory, A-012). Each call
  * of [open] must return a fresh stream from the start: a retry reads the file again. */
@@ -80,26 +88,30 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     private suspend inline fun <reified T> io(crossinline block: () -> String): T =
         withContext(Dispatchers.IO) { JSON.decodeFromString<T>(block()) }
 
+    /** [io] for drafts and jobs: a missing field means the PC is too old for the Convert tab. */
+    @OptIn(ExperimentalSerializationApi::class)
+    private suspend inline fun <reified T> convertIo(crossinline block: () -> String): T =
+        try { io<T>(block) } catch (_: MissingFieldException) { throw ServerTooOld() }
+
     suspend fun info(): Info = io { get("/info") }
     suspend fun books(): List<BookSummary> = io { get("/books") }
     suspend fun book(id: String): Book = withContext(Dispatchers.IO) { bookBlocking(id) }
     fun bookBlocking(id: String): Book = JSON.decodeFromString(get("/books/${enc(id)}"))
     suspend fun deleteBook(id: String) { io<Ok> { delete("/books/${enc(id)}") } }
 
-    suspend fun drafts(): List<Draft> = io { get("/drafts") }
-    suspend fun draft(id: String): DraftDetail = io { get("/drafts/${enc(id)}") }
+    suspend fun drafts(): List<Draft> = convertIo { get("/drafts") }
+    suspend fun draft(id: String): DraftDetail = convertIo { get("/drafts/${enc(id)}") }
     suspend fun draftChapter(id: String, index: Int): DraftChapter = io { get("/drafts/${enc(id)}/chapters/$index") }
-    suspend fun jobs(): List<Job> = io { get("/jobs") }
+    suspend fun jobs(): List<Job> = convertIo { get("/jobs") }
 
-    /** Converts the chosen chapters (1-based), or all when [chapters] is null. */
-    suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>?): JobCreated = io {
-        // the default Json writes "chapters": null, which the server reads as "all"
+    /** Converts the chosen chapters (1-based). */
+    suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>): JobCreated = io {
         post("/drafts/${enc(id)}/approve", Json.encodeToString(ApproveRequest.serializer(),
             ApproveRequest(voice, speed, chapters)))
     }
-    suspend fun cancelDraft(id: String): Job = io { post("/drafts/${enc(id)}/cancel") }
+    suspend fun cancelDraft(id: String): Job = convertIo { post("/drafts/${enc(id)}/cancel") }
     suspend fun discardDraft(id: String) { io<Ok> { delete("/drafts/${enc(id)}") } }
-    suspend fun cancelJob(id: String): Job = io { post("/jobs/${enc(id)}/cancel") }
+    suspend fun cancelJob(id: String): Job = convertIo { post("/jobs/${enc(id)}/cancel") }
 
     /** The PC's speech engine (Settings, A-025). */
     suspend fun ttsSettings(): TtsSettings = io { get("/settings/tts") }
@@ -163,14 +175,14 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
         /** Throws [NotPaired] for 401 and [ApiError] for any other error status. */
         fun check(r: Response) {
             if (r.code == 401) throw NotPaired()
-            if (!r.isSuccessful && r.code != 416) throw ApiError(r.code, detail(r))
+            if (!r.isSuccessful && r.code != 416) throw error(r)
         }
 
-        private fun detail(r: Response): String {
-            val body = runCatching { r.peekBody(16_384).string() }.getOrDefault("")
-            val detail = runCatching { JSON.parseToJsonElement(body).jsonObject["detail"]?.jsonPrimitive?.content }
-                .getOrNull()
-            return detail ?: "The PC answered ${r.code}"
+        private fun error(r: Response): ApiError {
+            val body = runCatching { JSON.parseToJsonElement(r.peekBody(16_384).string()).jsonObject }.getOrNull()
+            // a 422's detail is a list: not a message to show
+            fun text(key: String) = runCatching { body?.get(key)?.jsonPrimitive?.content }.getOrNull()
+            return ApiError(r.code, text("detail") ?: "The PC answered ${r.code}", text("code"))
         }
     }
 }

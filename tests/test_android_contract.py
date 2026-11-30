@@ -73,10 +73,13 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F81
     monkeypatch.setattr(network, "phone_addresses", lambda override=None: [
         {"address": "192.0.2.10", "adapter": "Wi-Fi"}, {"address": "198.51.100.7", "adapter": "ZeroTier Virtual Port"}])
 
+    refused = api.post(f"{V1}/drafts/cleaned", files={"file": ("story.txt", STORY.encode())})
+    assert refused.status_code == 400
     draft_id = _upload(api, "story.txt", STORY.encode())
     _wait(api, draft_id, "review")
     book_id = _approve(api, draft_id)["book_id"]
     live = {
+        "error_not_cleaned.json": refused.json(),  # a refusal's code (D-057)
         "info.json": api.get(f"{V1}/info").json(),
         "books.json": api.get(f"{V1}/books").json(),
         "book.json": api.get(f"{V1}/books/{book_id}").json(),
