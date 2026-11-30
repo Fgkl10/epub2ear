@@ -347,29 +347,44 @@ Decision:
   chapter is in it once, waiting or failed; a downloaded one leaves it. Failures are kinds, shown in the app's
   language. Each queuing has a new id, so a removed and re-added chapter isn't taken for the old one.
 - **Work:** one unique job, `downloads`, runs `QueueRunner`: one chapter at a time across all books, under a lock. A
-  bad chapter (gone, server error, bad data) fails alone. A network failure retries the job (linear 10 s backoff);
-  a chapter's fifth one fails everything waiting. Not paired fails everything waiting. The manifest is reused for
-  chapters of the same book in a row, unless the queued version differs.
+  bad chapter (gone, server error, bad data) fails alone. A network failure retries the job (linear 10 s backoff).
+  The fifth in a row that downloaded nothing more of the chapter fails everything waiting; a try that downloaded more
+  sets the count back to 0. Not paired fails everything waiting. The manifest is kept as soon as it is loaded, and
+  reused for chapters of the same book in a row, unless the queued version differs.
 - **Scheduling:** the list is saved first, then the job is scheduled. While one runs, another is appended (unless one
   already follows); otherwise the job is replaced, so it starts now instead of after its backoff. Opening the app
   also schedules it if chapters are waiting.
-- **Stopping:** removing a chapter cancels its request at once, even a stalled one, and deletes its partial file
-  unless it was queued again. A worker stopped by Android keeps the partial file and the item.
+- **Stopping:** removing a chapter cancels its request at once, even a stalled one. The runner deletes its partial
+  file, unless it was queued again, before it starts the next chapter. Partial files of other removed chapters can
+  wait for the current one. A worker stopped by Android keeps the partial file and the item.
 - **Versions:** `<audio>.part-version` holds the `size_bytes` and `updated_ms` a `.part` belongs to. A part with
   another or no version is deleted, not resumed. If a newer version is queued during a download, the item stays and
   is downloaded again.
-- **Deleting:** "Delete from phone" and "Delete all downloads" first take the books off the list and wait for the
-  running chapter to stop.
+- **Deleting:** "Delete from phone" and "Delete all downloads" first take the books off the list, then pause the
+  running chapter, of any book (`QueueRunner.whenIdle`), and delete the files. A chapter that is still listed then
+  continues from its part.
 - **Screens:** a Downloads screen (icon with a count on Library and the book screen); several chapters picked by long
   press or Select chapters; "Download all converted" on the book screen, and an icon on each On the PC row. These
   queue what is converted now; the user chose this over following a conversion. The book screen reloads the PC's
-  chapters on resume and when the book's downloads end.
-- **Update:** a job queued by an older app (`download-<id>`) moves its chapters to the list.
+  chapters on opening, on resume and when the book's downloads end, not when one starts. Until they are loaded it
+  shows how many chapters are on the phone, with no total, and that it is loading. (It showed "5 of 5" for a book
+  with more chapters on the PC.) The notification shows the number left before the title, which can be cut off.
+- **Update:** a job queued by an older app (`download-<id>`) moves its chapters to the list (`OldDownloads`). Until
+  then they are only in that job, so it ignores the attempt count, which includes the older app's, and keeps trying
+  on a network failure or a server error. It gives up only on a 404, not paired or bad data.
 Why: `Downloader` reads and rewrites a book's `book.json`, so parallel downloads of one book would lose chapters; one
 at a time also suits a slow VPN. `KEEP` would lose chapters added while the job is ending. Exponential backoff could
 grow to hours, because one job can live through many chapters. Resuming a part after the PC converted the chapter
-again would have mixed two recordings in one file that passes the size check.
+again would have mixed two recordings in one file that passes the size check. At first every network failure counted,
+so a long chapter on an unsteady connection could fail the whole list while each try downloaded more. The phone test
+showed a short network loss using up a try.
 Consequences:
+- WorkManager's backoff doesn't start over when the count does: each retry of one job waits about 10 s longer than
+  the last. Adding a chapter or Retry during the wait starts a new job at once. With the PC off, the list took almost
+  7 minutes to fail on the K60E, because that job had already retried.
+- If moving an older app's job gives up, its chapters are lost without a message. They can be queued again. An old
+  job keeps its exponential backoff, so a move can come late.
+- Turning the phone loads the PC's chapters again (2.6 MB for a 38-chapter book).
 - A conversion in progress isn't followed: tap again for newer chapters.
 - The On the PC icon also shows for books that are complete on the phone: the book summary doesn't say whether a
   chapter changed.

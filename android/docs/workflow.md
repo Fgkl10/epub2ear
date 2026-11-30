@@ -50,13 +50,27 @@ flowchart TD
   A[Downloading a chapter] --> B{What happened?}
   B -- "gone from the PC, server error, bad data" --> F1[This chapter fails] --> N[Next waiting chapter]
   B -- "not paired (401)" --> F2[Everything waiting fails]
-  B -- "network failure" --> C{Its 5th?}
-  C -- no --> R[Keep the .part, the job retries: 10 s, 20 s, …] --> A
+  B -- "network failure" --> G{Downloaded more<br/>in this try?}
+  G -- "yes: count = 0" --> R[Keep the .part, the job retries: 10 s, 20 s, …] --> A
+  G -- "no: count + 1" --> C{5 in a row?}
+  C -- no --> R
   C -- yes --> F3[Everything waiting fails]
   B -- "removed, Stop download or Cancel all" --> X[Cancel the request] --> Y[Delete the .part unless queued again] --> N
-  B -- "book deleted from the phone" --> Z[Cancel the request, wait for it to stop] --> V[Delete the files] --> N
+  B -- "any book deleted from the phone" --> Z[Pause: cancel the request, wait for it to stop] --> V[Delete that book's files] --> W{Is this chapter<br/>still listed?}
+  W -- "yes: continue from its .part" --> A
+  W -- no --> N
   B -- "Android stops the job" --> K[Keep the item and the .part] --> M[The job runs again, or the app is opened] --> A
   F1 & F2 & F3 --> T[Retry on the Downloads or book screen,<br/>or queue it again] --> S[Waiting again, the job is scheduled] --> A
+```
+
+### A download queued before A-027
+
+```mermaid
+flowchart TD
+  J["Old job download-&lt;id&gt; runs after the update"] --> O["OldDownloads.move: GET /books/{id}"]
+  O -- "answered" --> Q[Queue its chapters, schedule the new job]
+  O -- "network failure, or a server error other than 404" --> R[Retry, however often it was tried before] --> O
+  O -- "404, not paired, bad data" --> X[Give up, with no message]
 ```
 
 ## Playback and resume
