@@ -509,4 +509,6 @@ Why: Android's own list of types has the MOBI type but none for `.azw3`, so AZW3
 Consequences:
 - An older PC refuses these files with its own message. The API has no new fields, so its version didn't change.
 - A book with DRM uploads normally, then shows the PC's reason as the draft's error, in English like other PC messages.
-- Not run on a phone yet (AND-M58).
+- On the Redmi K60E, Android gave the `.mobi` the Mobipocket type, and the `.azw3` and `.azw` files
+  `application/octet-stream`. Picking, "Open with" (`.mobi`) and Share (`.azw3`) work there (AND-M58). Refusing an
+  `.azw3` as an already-cleaned book wasn't confirmed on the phone (AND-M59). No file came with an Amazon type.
