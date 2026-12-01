@@ -64,6 +64,21 @@ Status legend: Automated · Manual · Gap
 | AND-G03 | Delete from PC while converting | Delete a book whose conversion runs | The 409 message on the book screen | Gap (409 mapping covered by AND-08, not run on the phone) |
 | AND-G04 | Leaving the Upload screen during an upload | Press Back while uploading | The upload is cancelled (A-012) | Gap (known limitation, not tested) |
 
+## Screen state (A-029)
+
+AND-20 to AND-22 use fakes and virtual time (`ViewModelFakes.kt`). Like a blocking request, a fake one that was held
+isn't stopped by cancelling it.
+
+| ID | Case | Steps / input | Expected | Status |
+|---|---|---|---|---|
+| AND-20 | Convert: polling | Resume, pause, resume; two screens at once, the old one leaving last; a stalled request, then a new screen | Every 2 s while resumed, only one loop; a stalled request doesn't hold up the next screen | Automated `ConvertViewModelTest` (`pollsOnlyWhileResumed`, `onlyOneLoopRuns`, `aStalledRequestDoesNotHoldUpTheNextScreen`) |
+| AND-20b | Convert: answers and errors | A late answer; no connection; an older PC, then a replaced token, then neither; a refused Convert; pairing with another PC while the dialog and a question are open and a request is on its way | The newest answer stays; the lists stay during an error, which clears after it; nothing of the old PC is left | Automated `ConvertViewModelTest` (`aLateAnswerDoesNotReplaceANewerOne`, `errorsKeepTheListsAndClear`, `anOldPcAndAReplacedTokenRecover`, `aRefusedConvertCanBeTriedAgain`, `pairingAgainDropsTheOldPc`) |
+| AND-20c | Convert: dialogs and actions | Pick a voice with "Convert anyway?" open, then a new screen; convert or confirm with the screen gone; tap Yes twice; the book is converted elsewhere; `/info` after a resume | The picks, voice list and question stay; each action runs once and the list is read again; the dialog closes; the voices are read again | Automated `ConvertViewModelTest` (`theDialogSurvivesANewScreen`, `convertFinishesWithNoScreen`, `confirmDoesTheActionOnce`, `theDialogClosesWhenItsBookCantBeConverted`, `theVoicesAreReadAgainAfterAResume`) |
+| AND-21 | Library | The tab after process death; one request per resume or Refresh; a late answer; no connection, 401, another PC, not paired; downloads while shown and hidden; "download all" with no screen | The tab is kept; the newest answer counts; no books of the old PC; the phone's books are read only while shown, and on coming back; each message is delivered once | Automated `LibraryViewModelTest` |
+| AND-22 | Book | Recreate the screen, also after an error; come back from elsewhere; downloads end while shown, hidden or being recreated; the selection after process death; download, stop, retry; both deletes, with a 409 and a late answer; another PC | A recreated screen doesn't load the manifest again, except after an error or when the downloads ended; coming back loads it once; picks that can't be downloaded any more go; a deleted book doesn't come back | Automated `BookViewModelTest` |
+| AND-G13 | Screen state on the phone | Turn the phone with the voice dialog open (also with "Convert anyway?") and with chapters selected; turn it on a large book and watch the PC's log; switch tabs during a conversion; go to the background and return; pair again; change the language with an error shown | As in AND-20 to AND-22: nothing closes, no second `GET /books/{id}`, and the error is in the new language | Gap (not run on the phone yet). How the screens use the ViewModels, and `isChangingConfigurations` at pause, have no automated test |
+| AND-G14 | A failed action on Convert | Cancel a conversion that has just ended, with the PC in reach | The 409 message stays long enough to read | Gap (known, older than A-029: the list is read again at once, which clears the message) |
+
 ## Pairing
 
 | ID | Case | Steps / input | Expected | Status |

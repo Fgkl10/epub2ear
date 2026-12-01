@@ -51,6 +51,7 @@ keyword, then read only that entry.
 | A-026 | Scan language on upload | convert, api | desktop D-054 | here |
 | A-027 | One saved download list, worked through by one job | download, library, settings | amends A-006 | here |
 | A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
+| A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone) | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -389,7 +390,8 @@ Consequences:
   connection that always drops before it is loaded, the list still fails after 5 tries (not seen in testing).
 - If moving an older app's job gives up, its chapters are lost without a message. They can be queued again. An old
   job keeps its exponential backoff, so a move can come late.
-- Turning the phone loads the PC's chapters again (2.6 MB for a 38-chapter book).
+- Turning the phone loaded the PC's chapters again (2.6 MB for a 38-chapter book). Since A-029 it doesn't, except
+  after an error.
 - A conversion in progress isn't followed: tap again for newer chapters.
 - The On the PC icon also shows for books that are complete on the phone: the book summary doesn't say whether a
   chapter changed.
@@ -425,3 +427,42 @@ Consequences:
   after the first upload.
 - With an older PC, an upload that isn't a cleaned book shows the PC's message without the offer to clean it, because
   that PC sends no code.
+
+## A-029 ViewModels for the Convert, Library and Book screens
+Status: Accepted · Uses A-003 · Amends A-027 (turning the phone)
+Context: These screens kept their state and their requests in the composition. Turning the phone or changing the
+language recreates the activity (the manifest has no `configChanges`). That closed open dialogs and loaded everything
+again. Leaving a tab dropped its state too.
+Decision:
+- **One ViewModel per screen**, each with one `StateFlow` of an immutable state. `ui/ViewModels.kt` makes them from
+  `AppGraph`, with no DI framework (A-003). They hold no Context, Resources or `MediaController`.
+- **Convert and Library belong to the activity.** `toTab()` drops Convert's navigation entry. Navigation's
+  `saveState` / `restoreState` would keep it, but would also bring Review back after an approval. A book's ViewModel
+  belongs to its navigation entry.
+- **Small interfaces** (`ConvertApi`, `LibraryApi`, `DownloadActions`, `VoiceMemory`), implemented by `ApiClient`,
+  `AppDownloads` and `Settings`. The tests use fakes on virtual time.
+- **Requests follow the screen.** `resume()` returns the coroutine it starts and the screen cancels it on pause, so an
+  old screen can't stop a newer one's work. Convert polls every 2 s, one loop at a time. Actions run in
+  `viewModelScope`, so they finish while the screen is recreated or on another tab.
+- **Only newer answers count.** Requests are numbered and a late answer is dropped. There is no lock around a refresh:
+  a blocking OkHttp call can't be cancelled, so a stalled one would hold up the next screen.
+- **Pairing is read on every refresh.** `AppGraph.api()` returns the same client until the pairing changes. With
+  another one, the old PC's data and Convert's dialogs go, and its late answers are ignored.
+- **Book loads the manifest** on opening, on coming back, and when its downloads end while it is shown. A recreated
+  screen (`isChangingConfigurations` at pause) loads it again only after an error.
+- **Errors are values** (`UiError`, `PcDelete`, `LibraryMessage`), turned into text on screen, so they follow a
+  language change. Library's snackbars go through a buffered channel, which keeps a message while no screen collects.
+- **`SavedStateHandle`** keeps the Library tab and Book's selection through process death, as `rememberSaveable` did.
+  Dialogs survive the activity being recreated, but not process death.
+- **Convert's voice dialog keeps its own voice list**, since `/info` is read again on resume. It can now stay open for
+  long, so it closes when a refresh shows that its book has no one-tap Convert any more.
+- Playback and the voice sample player stay in the screens, and so do the open ⋮ menu and the scroll position. Upload,
+  Review, Downloads, Settings and Pair are unchanged.
+Why: The state outlives the screen that shows it, and polling, late answers and pairing again can be tested without a
+phone.
+Consequences:
+- If the voice dialog was still loading when the user left the tab, it opens when they come back.
+- Library messages that arrive on another screen show on returning to Library.
+- A sample that is playing stops when the phone is turned.
+- As before, after a failed action on Convert the list is read again, which clears the error if it works. The error
+  may be too brief to read (AND-G14).

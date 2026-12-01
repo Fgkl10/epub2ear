@@ -16,6 +16,29 @@ flowchart TD
   I -- api_version 1 --> V[Save baseUrl, token, PC name] --> L
 ```
 
+## A screen's state when it is hidden or recreated (A-029)
+
+Convert, Library and Book. Turning the phone or changing the language recreates the activity.
+
+```mermaid
+sequenceDiagram
+  participant S as Screen
+  participant VM as ViewModel
+  participant PC as PC server
+  S->>VM: resume() → the coroutine it starts
+  VM->>VM: read the pairing (another PC: drop the old one's data)
+  VM->>PC: Convert: GET /jobs, /drafts every 2 s<br/>Library: GET /books once<br/>Book: GET /books/{id} on opening or coming back
+  PC-->>VM: answer (dropped if late, or from the PC paired before)
+  VM-->>S: StateFlow: lists, dialogs, errors as values
+  S->>VM: a tap, such as Convert
+  VM->>PC: the request runs in viewModelScope
+  Note over S: the phone is turned
+  S->>VM: the old screen cancels its coroutine<br/>Book: pause(recreating = true)
+  Note over VM: the state stays and the request finishes
+  S->>VM: the new screen calls resume()<br/>Book: asks the PC again only after an error
+  VM-->>S: the same state, with an open dialog still open
+```
+
 ## Library and download
 
 ```mermaid
