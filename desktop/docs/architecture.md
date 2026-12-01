@@ -15,7 +15,10 @@ venv:
 Nothing imports `server` or `web`. `desktop/__init__.py` only sets the model cache folders and `PROJECT`.
 `tests/test_layers.py` enforces these rules.
 
-Three commands, installed into the venv once with `pip install -e .` (`pyproject.toml`):
+`install.ps1` makes or updates `.venv`, and `start.bat` starts the server in it and opens the page (D-064, workflow
+4d).
+
+Three commands, installed into the venv once with `pip install -e .` (`pyproject.toml`), which `install.ps1` runs:
 
 - `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/AZW3/MOBI/PDF/TXT into
   `<name>.std.epub` plus `<name>.std.report.txt` for manual review (D-019). `--ignore-language` skips the language
@@ -27,7 +30,7 @@ Three commands, installed into the venv once with `pip install -e .` (`pyproject
   - A voice that doesn't speak the book's language gives way to that language's default voice (D-043).
   - `--chapters 3` / `2-4` / `1,3,5-6` converts only those chapters (1-based, after front matter is skipped) into
     `library/<book_id>-ch<spec>/`. That is a separate folder, so test conversions never touch the full book.
-- `epub2ear-server [--port 8000]` (`desktop.server.app:main`, also `python -m desktop.server`): one process with three
+- `epub2ear-server [--port 8000] [--open]` (`desktop.server.app:main`, also `python -m desktop.server`): one process with three
   layers (D-032):
   - the backend: one module per job (`speech`, `jobs`, `drafts`, `library`, `samples`, `assets`), made and connected
     by `AppContext` (`server/context.py`, D-056);
@@ -195,7 +198,7 @@ flowchart LR
 | `server/api.py` | The JSON API v1 (`APIRouter(prefix="/api/v1")`): thin routes that take the context (`Ctx`), call its parts and return Pydantic models, which are the written contract for the web page and the Android app. Uploads are multipart and every other body is JSON. Every refusal is `{"detail", "code"}` (D-057). Every route depends on `auth.require_pairing` (D-037). | `router`, `API_VERSION`, models `Draft`, `DraftDetail`, `Job`, `BookSummary`, `Book`, `Info`, `Address`, `ApproveRequest`, `Error` |
 | `server/auth.py` | The pairing token (D-037), kept in `<data>/server-token`. Lets a request through from the PC's own page or with the token (`Authorization: Bearer` or `?token=`); otherwise 401. The exact local-page rule is in D-037; the flow in `workflow.md` 4b. | `TokenStore(paths)` (`path`, `token(new=False)`; the context owns it), `require_pairing(request)`, `is_local(request)` |
 | `server/network.py` | The PC's addresses for the phone (D-037), with no HTTP. It lists IPv4 addresses with adapter names (`ifaddr`, no loopback or link-local) and picks the default (`--advertise`, else `EPUB2EAR_ADVERTISE`, else the default-route address). It also checks a typed address and builds the `#token=` URL and its QR SVG. | `phone_addresses(override)`, `preferred_address()`, `parse_address(text, port)`, `pair_url()`, `qr_svg()` |
-| `server/app.py` | Makes the FastAPI app for a context (there is no global `app`, D-056); its lifespan starts the context: includes the router, maps `ServiceError` to its status, serves `/` and `/static` (from `desktop/web/`), advertises mDNS on every IPv4 address (`path=/api/v1`) and prints the page and docs URLs at startup (no phone addresses: a phone scans the QR code on the page, which holds the token). Options: `--port`, `--advertise <address>`, `--new-token`. No domain logic. | `create_app(ctx)`, `advertise()`, `main()` |
+| `server/app.py` | Makes the FastAPI app for a context (there is no global `app`, D-056); its lifespan starts the context: includes the router, maps `ServiceError` to its status, serves `/` and `/static` (from `desktop/web/`), advertises mDNS on every IPv4 address (`path=/api/v1`) and prints the page and docs URLs at startup (no phone addresses: a phone scans the QR code on the page, which holds the token). Options: `--port`, `--open` (opens the page once the server listens, D-064), `--advertise <address>`, `--new-token`, `--tts`. No domain logic. | `create_app(ctx)`, `advertise()`, `main()` |
 | `web/` | `index.html` (markup), `app.css`, `app.js`: plain files with no build step. They display data and call only `/api/v1`; they don't clean or convert anything (checked by `test_api03`). Single-page UI with three tabs and a **⚙ Settings** button at the top right (D-030, D-049): **Clean** (upload with OCR mode, clean or clean & convert; the voice shows only for clean & convert; "Cleaning" list), **Convert** (one card with the shared voice picker and the cleaned `.std.epub` upload, "Ready to convert" with a one-click Convert, "Converting & converted", conversion progress; the tab shows how many books are ready), **Library**; the button opens **Settings** as a pop-up `<dialog>` over the tab (Chinese OCR Download / Delete with progress, first (D-055); speech engine, saved samples, Kokoro v1.1-zh, Piper voices while Piper is the engine (D-050); ✕ / Esc / Back close it). Also: review page (check-by-hand list, chapters and their text with a checkbox each to choose what to convert, removed parts, approve / Sigil download and upload / discard), conversion progress, library grid, reader with sentence highlighting and tap-to-seek, previous/next sentence buttons and a text size control kept in `localStorage` (D-039). Home: the QR code, a button for each PC address to switch it, and a field for a typed address (D-037). A token from `#token=` is kept and sent with every API call. Draft and job cards have **Cancel**, and draft cards show "converted N of M" (D-038). Every voice choice is a **Language ▸ Voice** pair (D-043), and a "Better Chinese voices" box in Settings installs or removes Kokoro v1.1-zh (D-044). Text in English, Simplified or Traditional Chinese from `i18n/en.json`, `zh-Hans.json`, `zh-Hant.json`: `data-i18n*` attributes in the markup, `t(key, vars)` in the script; the language follows the browser or the language dropdown at the top (English / 简体中文 / 繁體中文) (`localStorage` `ebookAudioLang`, D-040). Server messages stay English. | served at `/`; `i18n/` at `/static/i18n/` |
 
 ### Adding a TTS engine (D-052)
@@ -358,8 +361,20 @@ G2P) and `opencc-python-reimplemented` (Traditional → Simplified for pronuncia
 `pymupdf`, `pysbd`, `fastapi`, `uvicorn`, `python-multipart`, `zeroconf`, `qrcode`, `ifaddr` (the PC's addresses), and
 **ffmpeg on PATH**.
 
-`mobi` (KindleUnpack, GPL-3.0-only) unpacks AZW3 and MOBI. It is pinned to 0.4.1 in `requirements.txt` and
-`requirements-ci.txt` (D-061). The unpacked book is in the system's temp folder (`epub2ear-kindle-*`) only while it is
+Where they are listed (D-064). `constraints.txt` pins the exact version of each, also of what they need:
+
+```mermaid
+flowchart LR
+  BASE["requirements-base.txt"] --> FULL["requirements.txt<br/>+ Kokoro"]
+  BASE --> CI["requirements-ci.txt<br/>+ numpy, httpx"]
+  FULL & CI & PIPER["requirements-piper.txt"] --> IN["constraints.in<br/>+ torch, torchvision, docTR"]
+  IN -- "uv pip compile<br/>(options in pyproject.toml)" --> PINS["constraints.txt<br/>without the torch packages"]
+  PINS -. "-c" .-> BASE & PIPER & OCR["requirements-ocr.txt<br/>torch+cu124, docTR"]
+  FULL --> INSTALL["install.ps1<br/>PyTorch first"]
+```
+
+`mobi` (KindleUnpack, GPL-3.0-only) unpacks AZW3 and MOBI. It is pinned to 0.4.1 in `requirements-base.txt`, because
+`kindle.py` calls its internals (D-061). The unpacked book is in the system's temp folder (`epub2ear-kindle-*`) only while it is
 read. A process that is killed meanwhile leaves that folder behind.
 
 `pip install -e .` builds the package with `setuptools-scm`, which takes its version from the git tags (D-063). pip

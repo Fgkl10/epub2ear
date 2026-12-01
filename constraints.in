@@ -8,6 +8,6 @@
 torch==2.6.0
 torchvision==0.21.0
 python-doctr==1.0.1
-# spacy, thinc and (on Python 3.12) torch need setuptools. 82 and later may not have pkg_resources (84.2.1 doesn't),
-# which jieba uses when it is there. Nothing here has been tested without it.
-setuptools<82
+# spacy, thinc and (on Python 3.12) torch need setuptools. jieba uses its pkg_resources when it is there: 81.0.0 shows
+# a warning about that, 80.8.0 doesn't, and 84.2.1 no longer has it (jieba can do without, but that wasn't tested).
+setuptools<80.9

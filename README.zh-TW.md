@@ -92,19 +92,34 @@ flowchart LR
 
 ## 安裝（電腦）
 
+請先安裝 Python 和 ffmpeg（見[系統需求](#系統需求)），然後在 PowerShell 中執行：
+
 ```powershell
 git clone https://github.com/Fgkl10/epub2ear.git
 cd epub2ear
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
 
+`install.ps1` 會先檢查電腦，在做任何變更之前告訴你缺少什麼。接著把所有內容安裝到此資料夾的 `.venv` 中：PyTorch（有 NVIDIA 顯示卡時約 2.5 GB，否則安裝較小的 CPU 版），以及 `constraints.txt` 中固定版本的相依套件。`-CheckOnly` 只檢查不安裝，`-Cpu` 選擇 CPU 版。`-ExecutionPolicy Bypass` 只對這一次執行有效。
+
+**更新：** 先停止伺服器，執行 `git pull`，然後再次執行同一條 `install.ps1` 指令。
+
+不使用 `install.ps1`，手動安裝（Python 3.10、3.11 或 3.12）：
+
+```powershell
 py -3.10 -m venv .venv
-.venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # 先安裝支援 CUDA 的 PyTorch
+.venv\Scripts\pip install torch==2.6.0+cu124 --index-url https://download.pytorch.org/whl/cu124   # 先安裝支援 CUDA 的 PyTorch
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\pip install -e .            # 安裝 epub2ear-server、epub2ear-normalize 和 epub2ear-convert 指令
+```
 
-# 選用：掃描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
+選用部分：
+
+```powershell
+# 掃描版 PDF 的 OCR（docTR，保留 CUDA 版 PyTorch）
 .venv\Scripts\pip install -r requirements-ocr.txt
 
-# 選用：中文掃描版 PDF 的 OCR（PaddleOCR，使用獨立的虛擬環境，約 4 GB）。
+# 中文掃描版 PDF 的 OCR（PaddleOCR，使用獨立的虛擬環境，約 4 GB）。
 # 更簡單：在電腦端網頁的 ⚙ 設定 ▸ 中文 OCR ▸ 下載（也可在那裡刪除）。手動安裝：
 python -m venv .venv-ocr-zh
 .venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
@@ -140,12 +155,14 @@ epub2ear-server
 
 ## 快速上手
 
+按兩下 **`start.bat`**，它會啟動伺服器並在瀏覽器中開啟 <http://localhost:8000>。使用期間請保持它的視窗開啟，在視窗中按 Ctrl+C 可停止伺服器。也可以在終端機中啟動，並加上需要的參數：
+
 ```powershell
 .venv\Scripts\activate
-epub2ear-server
+epub2ear-server --open
 ```
 
-開啟 <http://localhost:8000>，依序使用各個分頁：
+然後依序使用各個分頁：
 
 1. **清理**：上傳一本書。它會被清理並分割章節，完成後會移到「轉換」分頁。勾選「略過審閱」（並選好語音）則清理後立即轉換。
 2. **轉換**：選擇語言和語音（▶ 可試聽）和速度，然後按已清理的書旁邊的 **轉換**。想先查看報告和各章文字或挑選章節，按 **審閱**。進度即時顯示，可以取消，之後再繼續。
@@ -169,13 +186,13 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 
 | 指令 | 主要參數 |
 |---|---|
-| `epub2ear-server` | `--port`（預設 8000）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
+| `epub2ear-server` | `--port`（預設 8000）、`--open`（開啟網頁）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
 | `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ocr-lang en\|zh`（掃描語言）、`--ignore-language` |
 | `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
 
 本專案原名 Ebook Audio。舊的指令名稱（`ebook-server`、`ebook-normalize`、`ebook-convert`）和環境變數
 （`EBOOK_AUDIO_DATA`、`EBOOK_AUDIO_ADVERTISE`、`EBOOK_AUDIO_TTS`）仍然可用；新舊變數同時設定時，以新的為準。
-更新程式碼後請重新執行一次 `pip install -e .`，才會裝上新指令。
+更新程式碼後請重新執行一次 `install.ps1`（或 `pip install -e .`），才會裝上新指令。
 
 **升級舊書庫：** 如果伺服器提示有書是舊格式，請在專案資料夾中執行 `.venv\Scripts\python -m desktop.tts.migrate_library`
 查看會有哪些變更，然後加上 `--apply` 再執行一次。它會先把每個 `book.json` 備份到資料資料夾的 `backups/` 中，不會更動音訊。
@@ -297,7 +314,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 書被判定為「不是英文或中文」 | 目前只有英文和中文語音。如果書確實是其中一種語言，可在命令列使用 `--ignore-language` |
 | 關閉螢幕後播放停止 | 請見[背景播放](#背景播放) |
 | AZW3 或 MOBI 書被拒絕 | 不支援有 DRM 保護的書、KFX 格式和 Print Replica（固定版面）的書 |
-| 更新後顯示「No module named 'mobi'」 | 重新執行 `.venv\Scripts\pip install -r requirements.txt` |
+| 更新後顯示「No module named 'mobi'」 | 停止伺服器，重新執行 `install.ps1`（或 `.venv\Scripts\pip install -r requirements.txt`） |
 | 掃描版 PDF 沒有文字 | 安裝 `requirements-ocr.txt`，並把 OCR 設為 **一律** |
 | 中文掃描版被拒絕或出現亂碼 | 把掃描語言設為 **中文**，並安裝中文 OCR（⚙ 設定 ▸ 中文 OCR ▸ 下載） |
 | 轉換很慢 | 檢查 PyTorch 是否偵測到顯示卡：`python -c "import torch; print(torch.cuda.is_available())"` |

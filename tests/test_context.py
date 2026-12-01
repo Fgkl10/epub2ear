@@ -90,7 +90,7 @@ def test_ctx03_leftovers_and_token_come_before_the_workers(monkeypatch, tmp_path
                     "advertise": "my-pc.example", "port": 8799}
 
 
-def test_ctx09_open_only_with_the_option(monkeypatch, tmp_path):
+def test_ctx10_open_only_with_the_option(monkeypatch, tmp_path):
     started = []
     monkeypatch.setattr(server_app, "run_and_open", lambda app, url, **kw: started.append((url, kw)))
     monkeypatch.setattr("webbrowser.open", lambda url: pytest.fail("opened"))
@@ -102,7 +102,7 @@ def test_ctx09_open_only_with_the_option(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("result", [True, False, OSError("no browser")])
-def test_ctx10_the_page_opens_once_the_server_listens(monkeypatch, capsys, result):
+def test_ctx11_the_page_opens_once_the_server_listens(monkeypatch, capsys, result):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -135,7 +135,7 @@ def test_ctx10_the_page_opens_once_the_server_listens(monkeypatch, capsys, resul
     assert ("Couldn't open the browser" in capsys.readouterr().out) == (result is not True)
 
 
-def test_ctx11_nothing_opens_when_the_port_is_taken(monkeypatch):
+def test_ctx12_nothing_opens_when_the_port_is_taken(monkeypatch):
     monkeypatch.setattr(server_app, "open_page", lambda url: pytest.fail("opened"))
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
