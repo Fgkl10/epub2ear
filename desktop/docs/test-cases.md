@@ -9,7 +9,7 @@ Run the automated cases with: `.venv\Scripts\python -m pytest tests/`
 CI (`.github/workflows/ci.yml`) runs ruff, mypy (D-060) and the automated cases on each PR into `master`
 and each push to `master`: on Ubuntu and Windows, each with Python 3.10 and 3.12 (D-062), with ffmpeg,
 `requirements-ci.txt` and `requirements-dev.txt`. ruff runs once and mypy only with 3.10. Cases for Windows only run
-on Windows. A case that needs an optional package (Piper's) is skipped. The `test` check passes only if all four
+on Windows. TTS-37 is skipped in CI, because `opencc` isn't in `requirements-ci.txt`. The `test` check passes only if all four
 combinations do, and it must pass before a PR can merge. Cases that need the real Kokoro model (TTS-*) stay manual, because CI does not install it.
 
 Status legend: Automated · Manual · Gap

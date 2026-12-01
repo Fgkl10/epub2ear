@@ -1333,8 +1333,9 @@ has another name for each combination, so turning `test` into a matrix would hav
   stop the others. ffmpeg comes from apt, and on Windows from Chocolatey.
 - A last job keeps the name `test`. It always runs, and passes only if the result of `python` is `success`. Branch
   protection is unchanged. `android` is still not required.
-- ruff runs once (Ubuntu, 3.10). mypy runs on both systems with 3.10, its target. Packages installed for 3.12 can be
-  newer ones, with types that mypy can't read for 3.10.
+- ruff runs once (Ubuntu, 3.10). mypy runs on both systems with 3.10, its target. It isn't run with 3.12, where pip
+  can install newer packages (such as a numpy that needs 3.12) whose types may not suit that target. Whether it would
+  fail there wasn't tried.
 **Why:** 3.10 and 3.12 are the oldest and newest supported versions, so they are the likeliest to differ. Without
 `if: always()`, a failed matrix would skip `test`, and GitHub counts a skipped required check as passed.
 **Consequences:**
