@@ -1630,6 +1630,8 @@ became garbage with no error:
 - A wrong reading gives rare characters. The example has 8 common ones as Big5, and none as GB18030.
 - Python's `big5` can't read 裏, 恒 or 碁, so books with them would still be garbage. `cp950` (Windows' Big5) can. Hong
   Kong's characters (嘅, 喺) need `big5hkscs`, which reads some punctuation differently, so it comes second.
+- The whole text is counted, because the start of a Chinese file can be in English. `Counter` does it in one pass
+  without a list of every match. A 14 MB Big5 file takes about 1 s and 41 MB (with lists: 14 s and 510 MB).
 - Step 3 needs both conditions. A short Chinese text can have no common character ("早晨"), and an English text can
   quote Chinese.
 - **Checked on the samples' text**, saved in these encodings and cut into pieces of 10 to 20,000 characters. From 40

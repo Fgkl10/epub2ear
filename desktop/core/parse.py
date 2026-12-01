@@ -8,6 +8,7 @@ from __future__ import annotations
 import posixpath
 import re
 import warnings
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -410,7 +411,6 @@ _COMMON_HAN = frozenset(
     "无無情己面最女但现現前些所同日手又行意动動方期它頭头經经長长兒儿回位分愛爱老因很给給名法間间斯知世什兩两次"
     "使身者被高已親亲其進进此话話常與与活正感")
 _HAN = re.compile(f"[{CJK}]")
-_ASCII_LETTER = re.compile(r"[A-Za-z]")
 _MIN_COMMON_SHARE = 0.1  # of the Chinese characters; only asked of a text that is mostly Latin letters
 
 
@@ -424,8 +424,8 @@ def _try_decode(raw: bytes, *encodings: str) -> str | None:
     return None
 
 
-def _common_han(text: str) -> int:
-    return sum(c in _COMMON_HAN for c in text)
+def _common_han(counts: Counter[str]) -> int:
+    return sum(counts[c] for c in _COMMON_HAN)
 
 
 def _decode_chinese(raw: bytes) -> str | None:
@@ -437,11 +437,15 @@ def _decode_chinese(raw: bytes) -> str | None:
     # Python's "big5" lacks 裏, 恒 and others that cp950 (Windows' Big5) has. big5hkscs adds Hong Kong's characters,
     # but reads some punctuation differently.
     big5 = _try_decode(raw, "cp950", "big5hkscs")
-    if big5 is not None and _common_han(big5) > _common_han(text):
-        text = big5
+    counts = Counter(text)  # how often each character occurs: one pass and little memory, for books of many MB
+    if big5 is not None:
+        big5_counts = Counter(big5)
+        if _common_han(big5_counts) > _common_han(counts):
+            text, counts = big5, big5_counts
     # "It’s" in cp1252 is valid GB18030 too ("It抯"): a few rare characters among many Latin letters
-    han = len(_HAN.findall(text))
-    if len(_ASCII_LETTER.findall(text)) > han and _common_han(text) < _MIN_COMMON_SHARE * han:
+    han = sum(n for c, n in counts.items() if _HAN.match(c))
+    letters = sum(n for c, n in counts.items() if c.isascii() and c.isalpha())
+    if letters > han and _common_han(counts) < _MIN_COMMON_SHARE * han:
         return None
     return text
 
