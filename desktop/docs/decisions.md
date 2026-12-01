@@ -1399,7 +1399,8 @@ pinned, so an install from today could differ from the one that was tested. `req
 - **`install.ps1`** (Windows PowerShell 5.1) checks Python, ffmpeg, the GPU, the existing `.venv` and what runs from
   it, lists every problem at once, and stops before changing anything.
   - It installs PyTorch first: `2.6.0+cu124` with an NVIDIA GPU (the same rule as `gpu_found()`), else 2.6.0 from the
-    CPU index. An installed CUDA build satisfies that, so a failed `nvidia-smi` doesn't replace it.
+    CPU index. An installed CUDA build of 2.6.0 satisfies that, so a failed `nvidia-smi` doesn't replace it. A CUDA
+    build of another version is replaced.
   - It stops at the first step that fails. At the end it checks that PyTorch is still the same build, runs `pip check`
     and the server command, and says whether PyTorch can use the GPU.
   - It reads `py -0p` instead of running `py -3.12`, because a newer `py` may install the version it is asked for.

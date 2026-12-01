@@ -136,9 +136,11 @@ if ($Cpu -and $hasCuda) {
     $Problems.Add("-Cpu: this .venv already has the CUDA build of PyTorch ($torchBefore). Run this without -Cpu.")
 }
 $useCuda = $gpu -and -not $Cpu
+# Without a GPU, pip keeps only a CUDA build of this same version: another one is replaced by the CPU build
+$keepCuda = -not $useCuda -and $torchBefore -like "$TorchVersion+cu*"
 if ($useCuda) {
     Write-Host '  GPU:     NVIDIA, so PyTorch with CUDA (a download of about 2.5 GB if it is not installed yet)'
-} elseif ($hasCuda) {
+} elseif ($keepCuda) {
     Write-Host '  GPU:     not found or not used. The CUDA build of PyTorch that is installed stays'
 } else {
     Write-Host '  GPU:     not found or not used, so PyTorch for the CPU. Converting is much slower'
@@ -148,7 +150,7 @@ if ($useCuda) {
 if ($visionBefore) {
     if ($useCuda) {
         $visionFits = $visionBefore -eq "$TorchvisionVersion+$CudaBuild"
-    } elseif ($hasCuda) {
+    } elseif ($keepCuda) {
         $visionFits = $visionBefore -eq ("$TorchvisionVersion+" + $torchBefore.Split('+')[1])
     } else {
         $visionFits = @($TorchvisionVersion, "$TorchvisionVersion+cpu") -contains $visionBefore
