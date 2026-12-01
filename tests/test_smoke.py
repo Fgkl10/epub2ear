@@ -13,6 +13,7 @@ from tests import smoke
 from tests.helpers import FakeTTS
 
 PER_SECOND = {"en": 15, "zh": 5}
+NO_GPU = types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: False))  # stands in for torch
 
 
 class ToneTTS(FakeTTS):
@@ -85,16 +86,25 @@ def test_smk04_skipped_without_a_gpu(monkeypatch, capsys):
 
     monkeypatch.setattr(smoke, "convert", no_conversion)
     monkeypatch.setitem(sys.modules, "torch", None)  # importing it raises ModuleNotFoundError
-    assert smoke.main([]) == smoke.SKIPPED
-    assert "PyTorch isn't installed" in capsys.readouterr().out
-    cuda = types.SimpleNamespace(is_available=lambda: False)
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    for args in ([], ["--cpu"]):
+        assert smoke.main(args) == smoke.SKIPPED
+        assert "PyTorch isn't installed" in capsys.readouterr().out
+    monkeypatch.setitem(sys.modules, "torch", NO_GPU)
     assert smoke.main([]) == smoke.SKIPPED
     assert "can't use a GPU" in capsys.readouterr().out
 
 
+def test_smk06_a_broken_pytorch_is_not_skipped(monkeypatch, tmp_path):
+    (tmp_path / "torch.py").write_text("import a_package_that_is_missing\n", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for args in ([], ["--cpu"]):
+        with pytest.raises(ModuleNotFoundError, match="a_package_that_is_missing"):  # Python exits with 1
+            smoke.main(args)
+
+
 def test_smk05_exit_codes_and_cleanup(monkeypatch, capsys):
-    """--cpu doesn't ask PyTorch for a GPU. The temporary folder is deleted, also after a failure."""
+    """--cpu works with a PyTorch that can't use a GPU. The temporary folder is deleted, also after a failure."""
     roots, devices, rate = [], [], PER_SECOND["en"]
 
     def fake_kokoro(paths, device):
@@ -102,7 +112,7 @@ def test_smk05_exit_codes_and_cleanup(monkeypatch, capsys):
         devices.append(device)
         return ToneTTS(paths, rate)
 
-    monkeypatch.setitem(sys.modules, "torch", None)
+    monkeypatch.setitem(sys.modules, "torch", NO_GPU)
     monkeypatch.setattr(smoke, "KokoroBackend", fake_kokoro)
     assert smoke.main(["--cpu"]) == smoke.PASSED
     assert "PASSED: en" in capsys.readouterr().out

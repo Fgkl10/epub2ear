@@ -450,7 +450,7 @@ so nothing is installed, and the tests check that it makes and removes no files.
 
 ## Smoke test (`tests/smoke.py`, `tests/test_smoke.py`, D-065)
 
-SMK-01 to SMK-05 use the real ffmpeg and a tone as the voice. SMK-M01 to SMK-M03 are the script itself, with the real
+SMK-01 to SMK-03 and SMK-05 use the real ffmpeg and a tone as the voice. SMK-M01 to SMK-M03 are the script itself, with the real
 Kokoro.
 
 | ID | Case | Steps / input | Expected | Status |
@@ -458,8 +458,9 @@ Kokoro.
 | SMK-01 | A good book | The English and the Chinese book, with a tone as long as a voice would take | No problems; at least 6 sentences each | Automated `test_smk01_a_good_book_passes` |
 | SMK-02 | Bad speech | Sentence 3 is silent; 100 characters per second; 3 per second | Each is found, and nothing else | Automated `test_smk02_bad_speech_is_found` |
 | SMK-03 | A bad `book.json` | Not complete, two chapters, wrong language, a missing sentence, wrong file size, wrong duration, wrong sentence times | Each is found | Automated `test_smk03_a_bad_manifest_is_found` |
-| SMK-04 | Skipped | No PyTorch; a PyTorch that can't use a GPU | Exit code 77 with the reason, nothing converted | Automated `test_smk04_skipped_without_a_gpu` |
-| SMK-05 | Exit codes and clean-up | `--cpu` without a GPU check, with good and then bad speech | 0, then 1; the CPU is used; the temporary folder is gone both times | Automated `test_smk05_exit_codes_and_cleanup` |
+| SMK-04 | Skipped | No PyTorch, also with `--cpu`; a PyTorch that can't use a GPU | Exit code 77 with the reason, nothing converted | Automated `test_smk04_skipped_without_a_gpu` |
+| SMK-05 | Exit codes and clean-up | `--cpu` with a PyTorch that can't use a GPU, with good and then bad speech | 0, then 1; the CPU is used; the temporary folder is gone both times | Automated `test_smk05_exit_codes_and_cleanup` |
+| SMK-06 | Broken PyTorch | PyTorch is there, but a package it imports is missing; also with `--cpu` | The error isn't caught, so Python exits with 1: not skipped | Automated `test_smk06_a_broken_pytorch_is_not_skipped` |
 | SMK-M01 | English on the GPU | `python -m tests.smoke` | Exit code 0 | Manual, pass (2026-12-01, RTX 4060 Laptop GPU, `HF_HUB_OFFLINE=1`): `af_heart`, 7 sentences, 30.6 s of audio in 47 s, temporary folder gone |
 | SMK-M02 | Chinese on the GPU | `python -m tests.smoke --lang zh` | Exit code 0 | Manual, pass (2026-12-01, the same PC): `zf_001` (v1.1-zh), 7 sentences, 35.9 s of audio in 48 s, temporary folder gone. Not run with v1.0's Chinese voices |
 | SMK-M03 | English on the CPU | `python -m tests.smoke --cpu` | Exit code 0 | Manual, pass (2026-12-01, the same PC, with the CUDA build): 30.6 s of audio in 66 s, temporary folder gone |

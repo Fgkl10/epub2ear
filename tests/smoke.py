@@ -6,9 +6,9 @@
 
 It cleans and converts a made-up one-chapter book in a temporary folder, checks the result and deletes the folder. It
 never touches the library, drafts or settings. Models come from the project's cache. What is missing is downloaded, as
-in a normal conversion.
+in a normal conversion: the first English one can also install spaCy's en_core_web_sm into the venv.
 
-Exit codes: 0 = passed, 1 = failed (an exception too), 77 = skipped: no PyTorch, or it can't use a GPU.
+Exit codes: 0 = passed, 1 = failed (an exception too), 77 = skipped: no PyTorch, or it can't use a GPU (without --cpu).
 """
 from __future__ import annotations
 
@@ -112,15 +112,15 @@ def convert(lang: str, backend: Backend, paths: DataPaths) -> tuple[Path, list[s
     return build_book(cleaned, backend=backend, paths=paths), expected
 
 
-def why_skipped() -> str | None:
-    """A broken PyTorch isn't a reason to skip: its error is shown, and the test fails."""
+def why_skipped(cpu: bool) -> str | None:
+    """A broken PyTorch isn't a reason to skip: its error is shown, and the test fails. `cpu`: no GPU is needed."""
     try:
         import torch
     except ModuleNotFoundError as e:
         if e.name != "torch":
             raise
         return "PyTorch isn't installed"
-    return None if torch.cuda.is_available() else "PyTorch can't use a GPU (--cpu runs it without one)"
+    return None if cpu or torch.cuda.is_available() else "PyTorch can't use a GPU (--cpu runs it without one)"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cpu", action="store_true", help="run on the CPU")
     args = ap.parse_args(argv)
 
-    reason = None if args.cpu else why_skipped()
+    reason = why_skipped(args.cpu)
     if reason:
         print(f"SKIPPED: {reason}")
         return SKIPPED

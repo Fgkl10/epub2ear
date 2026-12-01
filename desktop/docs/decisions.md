@@ -1437,12 +1437,13 @@ such as a new package version, passes them all.
 **Decision:** `python -m tests.smoke` cleans and converts a made-up one-chapter book with the real Kokoro and ffmpeg,
 in English, or in Chinese with `--lang zh`.
 - It uses a temporary folder as its data folder and deletes it at the end. So it never touches the library, drafts or
-  settings. Models come from the project's cache, and missing ones are downloaded as usual.
+  settings. Models come from the project's cache, and missing ones are downloaded as usual. In a new `.venv`, the first
+  English run also installs spaCy's `en_core_web_sm` there (D-064).
 - **What it checks:** `book.json` has the cleaned book's sentences, and their times follow each other and span the
   chapter. It decodes the audio and compares its length with `book.json`. The number of characters per second must be
   plausible, and no sentence may be silent.
-- **Exit codes:** 0 passed, 1 failed, 77 skipped (no PyTorch, or it can't use a GPU). `--cpu` runs it without a GPU. A
-  PyTorch that is installed but can't be imported is a failure, not a skip.
+- **Exit codes:** 0 passed, 1 failed, 77 skipped (no PyTorch, or it can't use a GPU). `--cpu` runs it without a GPU,
+  but still needs PyTorch. A PyTorch that is installed but can't be imported is a failure, not a skip.
 - pytest doesn't collect `tests/smoke.py`. `tests/test_smoke.py` tests its checks and exit codes in CI, with a tone
   instead of a voice.
 **Why:** "The file exists" would also pass for silence. It is in `tests/` because a new top-level folder would be a
