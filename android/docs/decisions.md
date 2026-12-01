@@ -588,9 +588,13 @@ Status: Accepted · Desktop D-070 · Uses A-027 and A-029
 Context: Nothing on the phone said that a conversion had finished. There is no push service (no Google services), so
 the app has to ask the PC.
 Decision:
-- **One job, `conversions`:** it asks for `/drafts`, then `/jobs`, about every 30 s until nothing is watched. It's a
-  `dataSync` foreground job if Android allows it, with silent progress. The user chose this over rarer checks with no
-  progress (2026-12-01). `UniqueJob` has A-027's scheduling rules, for this job and the download job.
+- **One job, `conversions`:** it asks for `/drafts`, then `/jobs`, until nothing is watched: every 10 s in the first 2
+  minutes after one is added, else about every 30 s. It's a `dataSync` foreground job if Android allows it, with
+  silent progress ("Checking the PC…" until the first answer). The user chose this over rarer checks with no progress
+  (2026-12-01). `UniqueJob` has A-027's scheduling rules, for this job and the download job.
+- **The open Convert screen's answers** (every 2 s) are used at once, between the job's own checks. Only the job posts
+  notices, so none comes twice. These answers don't count misses, because the screen asks for the jobs first. The
+  quick checks and this were added after the phone check: a short conversion was over while it said 0%.
 - **What is watched:** conversions started from Convert, Review or an upload that converts at once, and what an open
   Convert screen sees queued, running or being cleaned to convert. Jobs are followed by id. "Clean & convert" is
   followed by its draft until that has a job. Opening the app starts the job again if something is still watched.
@@ -600,8 +604,8 @@ Decision:
 - **The saved list** (`conversions.json`) belongs to one PC's address, and goes on unpairing, a 401, a PC that is too
   old, or pairing at another address. An item leaves it only after its notice is posted. The latest 50 notified ids
   are kept, so a late answer can't add one again.
-- **PC out of reach:** the job keeps checking, and the fifth failure in a row ends it until a later try (linear 30 s
-  backoff). After 24 hours with no answer, the next failed check drops the list.
+- **PC out of reach:** the job keeps checking, and the fifth failure in a row (not counting those in the first 2 minutes)
+  ends it until a later try (linear 30 s backoff). After 24 hours with no answer, the next failed check drops the list.
 - **Notices:** "finished" opens the book and has **Download**. "Failed" opens Convert. They have their own channel at
   normal importance. `MainActivity` takes its own actions, not `ACTION_VIEW` (a file to upload), and checks the book id.
 - **Download** sends a broadcast to `NoticeDownloadReceiver`, which isn't exported. It saves a job with the book and
@@ -628,5 +632,14 @@ Consequences:
 - The PC can go back to sleep 30 minutes after the last conversion, even during a download (desktop D-070).
 - Without the notification permission there are no notices. Converting still works.
 - The notice shows the file name, as the Convert screen does. A posted notice keeps the language it was posted in.
-- The rules, the saved list and the checking loop are unit-tested (AND-24, AND-25). The job, the notices, the taps and
-  Download need the phone check (AND-M62 to AND-M64).
+- **Download's retry can wait until the app is opened.** On the K60E, it waited 12 minutes after a short loss of the
+  PC. Android had marked the job as restricted. Its overheating level was 3 (severe), but it still ran at that level
+  once the app was opened. The level matched an old saved reading: minutes later, the live sensor was normal, and a
+  restart reset the level. This may be why, but it isn't proven. Trying again for about a minute within the job was
+  offered, and the user chose to only document this (2026-12-01).
+- **On the K60E, the "finished" notices made no sound,** though their channel has one and the user found sound on.
+  The cause isn't known, and the user chose to only note it (2026-12-01).
+- **In the background, a short conversion can still end before its progress changes.** Progress counts sentences, so it
+  can stay at 99% for minutes while the PC makes a very long chapter's audio file.
+- The rules, the saved list and the checking loop are unit-tested (AND-24, AND-25). The user ended the phone check
+  early (2026-12-02): AND-M62 was partly run, and AND-M63 (except one tap) and AND-M64 weren't.

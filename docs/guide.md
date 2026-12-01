@@ -175,8 +175,8 @@ adb install -r path\to\epub2ear.apk
   failed. **Download** on the "finished" notice gets just the chapters that were converted. (If the whole book was
   converted, or the PC runs an older version, it gets every chapter that is missing or changed on the phone.) The app
   follows conversions you start in it, and others it sees while the **Convert** screen is open. Allow notifications
-  for the app. To save battery, the phone may delay the notice or stop the checks (see below). Opening the app starts
-  them again. If the PC's server restarts during a conversion, there is no notice.
+  for the app. The phone may delay the notice or the download, or stop the checks, for example to save battery (see
+  below). Opening the app can start them again. If the PC's server restarts during a conversion, there is no notice.
 - **Player:** shows the chapter text with the current sentence highlighted. Tap a sentence to play from it. There are
   previous/next sentence buttons, text size, a cover view and a **sleep timer** (15–60 minutes, any number of
   minutes, or the end of the chapter, with a 10-second fade-out). The screen stays on while the text is shown.

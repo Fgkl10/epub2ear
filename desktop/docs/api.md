@@ -162,7 +162,7 @@ With a PC older than D-057 they ask the user to update it (android A-028). Older
 | `GET /books/{id}` | Book screen, downloads, version check, Download all from the On the PC tab (A-027) |
 | `GET /books/{id}/files/{name}` | Audio and covers: download (with `Range`) and streaming |
 | `DELETE /books/{id}` | Delete from PC (A-014; 409 while converting) |
-| `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible). While a conversion is followed, also about every 30 s in the background, drafts first. A job's `chapters` are what its notice downloads (an older PC doesn't send them: all chapters) (A-036) |
+| `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible). While a conversion is followed, also by the app's background job, drafts first: every 10 s in the first 2 minutes after one is added, else about every 30 s. A job's `chapters` are what its notice downloads (an older PC doesn't send them: all chapters) (A-036) |
 | `POST /drafts` (multipart: file, voice, speed, auto, ocr, ocr_lang) | Upload a book to clean (A-026: the scan language) |
 | `POST /drafts/cleaned` (multipart: file, voice, speed) | Upload an already-cleaned .std.epub; converts at once |
 | `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text; Convert's voice dialog: the book's voice and language, mixed-voice check (A-025) |

@@ -200,11 +200,12 @@ flowchart TD
   G -- "not paired (401), PC too old" --> C
   G -- "no usable answer" --> F{"None for 24 hours?"}
   F -- yes --> C
-  F -- no --> F5{"5th failure in a row?"}
+  F -- no --> F5{"5th failure in a row, not counting<br/>those in the first 2 minutes?"}
   F5 -- no --> W
   F5 -- "yes: end, and try again later" --> L
   G -- ok --> E{Each watched one}
-  E -- "cleaning, queued, running" --> R[Silent progress] --> W["Wait 30 s"] --> L
+  E -- "cleaning, queued, running" --> R[Silent progress] --> W["Wait 10 s (an item under 2 minutes old) or 30 s"] --> L
+  W -- "the open Convert screen's answer<br/>(misses aren't counted)" --> E
   E -- "cancelled, or missing twice in a row" --> X[Leaves the list] --> L
   E -- "done or failed" --> N["Post its notice,<br/>then take it off the list"] --> L
   N -. "tap" .-> T["Done: the book. Failed: Convert"]
