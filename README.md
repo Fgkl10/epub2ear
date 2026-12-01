@@ -245,7 +245,8 @@ your downloads and settings.
 
 The newest build of `master`, from after the last release, is under
 [Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml): open the latest run and
-download the artifact (a zip with the APK inside; it requires signing in to GitHub).
+download the artifact (a zip with the APK inside; it requires signing in to GitHub). Its version, such as
+`0.8.0-3-gabc1234`, means 3 commits after 0.8.0, built from commit `abc1234`.
 
 Or build it yourself:
 

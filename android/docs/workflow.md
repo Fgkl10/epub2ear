@@ -200,7 +200,7 @@ flowchart TD
   T["Push tag vX.Y.Z"] -- "create event" --> A
   A --> K{"ANDROID_KEYSTORE_BASE64 secret set?"}
   K -- no --> F["Fail: nothing published"]
-  K -- yes --> B["assembleRelease, signed with the release key,<br/>versionCode = commit count, versionName = tag"]
+  K -- yes --> B["assembleRelease, signed with the release key,<br/>versionCode = commit count, versionName = tag or git describe"]
   B --> V["apksigner: certificate is CN=Ebook Audio"]
   V --> AR["Artifact epub2ear-….apk (90 days)"]
   V -- "tag only" --> R["GitHub Release with epub2ear-X.Y.Z.apk"]

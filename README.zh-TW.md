@@ -213,6 +213,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 
 上次發布之後 `master` 的最新建置在
 [Actions → APK](https://github.com/Fgkl10/epub2ear/actions/workflows/apk.yml)：開啟最近一次執行，下載其中的建置成品（一個內含 APK 的 zip，需要登入 GitHub）。
+它的版本號（例如 `0.8.0-3-gabc1234`）表示 0.8.0 之後的第 3 個提交，由提交 `abc1234` 建置。
 
 也可以自己編譯：
 
