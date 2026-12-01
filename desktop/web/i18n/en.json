@@ -3,6 +3,7 @@
   "app.tagline": "Convert ebooks to audiobooks with local Kokoro or Piper, or Azure TTS. Phone app connects to:",
   "app.unpaired": "This device isn't paired: scan the QR code shown on the PC's page.",
   "app.not_paired": "not paired",
+  "app.version": "epub2ear version: {version}",
   "lang.label": "Language",
 
   "addr.summary": "Other addresses (pick the one your phone can reach, e.g. ZeroTier)",

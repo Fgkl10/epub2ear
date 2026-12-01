@@ -131,6 +131,11 @@
     <!-- settings -->
     <string name="settings_pc">PC</string>
     <string name="pc_at">%1$s at %2$s</string>
+    <string name="pc_version">PC version: %1$s</string>
+    <string name="app_version">App version: %1$s</string>
+    <string name="version_loading">checking…</string>
+    <string name="version_failed">couldn\'t check</string>
+    <string name="version_unknown">unknown</string>
     <string name="not_paired">Not paired</string>
     <string name="pair_again">Pair again</string>
     <string name="unpair">Unpair</string>

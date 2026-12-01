@@ -71,6 +71,7 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):
     monkeypatch.setattr(api_module.socket, "gethostname", lambda: "my-pc")
     monkeypatch.setattr(network, "phone_addresses", lambda override=None: [
         {"address": "192.0.2.10", "adapter": "Wi-Fi"}, {"address": "198.51.100.7", "adapter": "ZeroTier Virtual Port"}])
+    monkeypatch.setattr(api.ctx, "version", "0.8.0-9-g1234abc")  # made up too (D-063)
 
     refused = api.post(f"{V1}/drafts/cleaned", files={"file": ("story.txt", STORY.encode())})
     assert refused.status_code == 400

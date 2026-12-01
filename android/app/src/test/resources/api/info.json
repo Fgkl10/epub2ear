@@ -1,5 +1,6 @@
 {
   "api_version": 1,
+  "version": "0.8.0-9-g1234abc",
   "name": "my-pc",
   "url": "http://192.0.2.10:8000",
   "qr_svg": "<svg/>",

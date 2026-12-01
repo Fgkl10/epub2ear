@@ -25,7 +25,7 @@ starts passing, pytest reports XPASS as a failure, and you remove the marker and
 | ID | Case | Steps / input | Expected | Status |
 |---|---|---|---|---|
 | LAY-01 | Dependencies go one way | Read every import in `desktop/core`, `ocr`, `tts`, `server` (ast, including imports inside functions) | `core` imports no other package (except `normalize()`'s import of `desktop.ocr` inside the function); `ocr` and `tts` import only `core`; `server` may import all three | Automated `test_lay01_dependencies_go_one_way` |
-| LAY-02 | Nothing imports server or web | Same scan over `core`, `ocr`, `tts`; the modules at the `desktop` root (`__init__.py`, `paths.py`); `desktop/web` | No import of `desktop.server` / `desktop.web`; the root modules import no package (D-056); `web` holds no Python | Automated `test_lay02_nothing_imports_server_or_web` |
+| LAY-02 | Nothing imports server or web | Same scan over `core`, `ocr`, `tts`; the modules at the `desktop` root (`__init__.py`, `paths.py`, `version.py`); `desktop/web` | No import of `desktop.server` / `desktop.web`; the root modules import no package (D-056); `web` holds no Python | Automated `test_lay02_nothing_imports_server_or_web` |
 | LAY-03 | No web or GPU code where it doesn't belong | Same scan | No fastapi/starlette/uvicorn/pydantic/zeroconf/qrcode outside `server`; `core` never imports torch/kokoro/doctr/misaki; `ocr` and `tts` import them only inside functions | Automated `test_lay03_no_web_code_outside_server_and_no_gpu_imports_at_load` |
 | LAY-04 | OCR stays optional | In a fresh process: import `desktop.core.normalize`, clean a TXT | No `desktop.ocr`, `desktop.server`, `desktop.tts`, `desktop.core.kindle`, mobi, fastapi, torch or doctr module is loaded | Automated `test_lay04_cleaning_without_ocr_never_loads_it` |
 | LAY-06 | No private names from other modules (D-060) | Read every file in `desktop/` and `tests/` (ast). Then run the same check on sample code with each kind of use, and with allowed names | No import, attribute (except on `self`, `cls`, `super()`) or `setattr()`/`getattr()` name starts with one `_`. In the sample, all 7 kinds are found, and the allowed names (`__future__`, `__name__`, its own names) aren't | Automated `test_lay06_no_private_names_from_other_modules`, `test_lay06_finds_every_kind_of_use` |
@@ -415,6 +415,22 @@ Tests: `tests/test_desktop.py` (one case in `tests/test_parse_epub.py`)
 | CTX-09 | A new data folder (D-059) | Upgrade dry run, then `main()`, on a data folder that doesn't exist | "Nothing to upgrade" and no folder made; the server then starts and makes `library/` | Automated `test_ctx09_a_new_data_folder_starts` |
 | CTX-07 | A failed item | A worker handles an item that raises, then a good one; `start()` is called twice | The error is printed, and the next item runs | Automated `test_ctx07_one_failed_item_does_not_end_the_worker` |
 | CTX-M01 | Whole flow with real Kokoro | Scratch server and data folder, a made-up 2-chapter book: clean, approve chapter 1, cancel after a few sentences, approve again, fetch its audio and a voice sample, discard the draft, delete the book. Also `--help` of the three commands with a data folder that doesn't exist | Each step gives the expected status, only chapter 1 is converted, and nothing is left in the lists; `--help` makes no folder | Manual, pass (2026-12-01) |
+
+## Version (`desktop/version.py`, `pyproject.toml`, `tests/test_version.py`, D-063)
+
+| ID | Case | Steps / input | Expected | Status |
+|---|---|---|---|---|
+| VER-01 | From git | `git describe` (faked) gives a tag, a commit after one, or only a commit | Shown without the `v`; the right command, folder and time limit | Automated `test_ver01_from_git_without_the_v` |
+| VER-02 | Same form as the app | Compare the command with the one in `android/app/build.gradle.kts` | The same | Automated `test_ver02_same_command_as_the_android_app` |
+| VER-03 | git can't be used | git fails, gives nothing, is missing or too slow; `.git` is a file | The package's version; `unknown` when that is `0+unknown` or not installed | Automated `test_ver03_the_package_when_git_fails` |
+| VER-04 | No repository | No `.git` | git isn't run; the package's version | Automated `test_ver04_git_is_not_asked_without_a_repository` |
+| VER-05 | Real git | A tag, a commit after it, tags that aren't releases; a folder with a broken `.git` inside that repository | The release tag counts; the parent folder's version is never used | Automated `test_ver05_real_git_and_never_a_parent_folders_repository` |
+| VER-06 | `/info` | A context with a version; a new one without | `/info` gives it; `api_version` and the OpenAPI version are still 1. Making a context doesn't run git | Automated `test_ver06_info_and_a_new_context` |
+| VER-07 | Package settings | Read `pyproject.toml` | No fixed version; its fallback and tag pattern match `desktop/version.py` | Automated `test_ver07_the_package_version_comes_from_the_tags` |
+| VER-08 | Both versions after an install | `pip install -e .` with all the tags | The server's is `git describe` without the `v`; the package's starts with the same release | Automated in CI, as a step on all four combinations (D-062) |
+| VER-M01 | Built package | `pip wheel` in scratch copies: 15 commits after v0.8.0 with a change, on a tag, and without `.git` inside this repository's folder | `0.8.0.post1.dev15+g….d…`, exactly the tag, `0+unknown`. The web files and `voice_traits.json` are in it, and `desktop/docs/` isn't | Manual, pass (2026-12-01) |
+| VER-M03 | Only release tags count for the package | In a scratch clone after v0.8.0, add the tag `9.9.9` (no `v`) to the last commit, then `pip wheel -v` | `0.8.0.post1.dev16+g…`, though git's default pattern gives `9.9.9`: the `describe_command` setting is used. No warnings in the log | Manual, pass (2026-12-01) |
+| VER-M02 | Start-up text and footer | A separate server, in headless Chrome: three languages, the three tabs, phone width, the player open, and an address that isn't paired | The same version as `git describe` in the start-up text, `/info` and the footer. The footer causes no sideways scroll, isn't behind the player, and is empty and hidden when unpaired (401) | Manual, pass (2026-12-01, 10/10) |
 
 ## Server API v1 (`server/api.py` + the backend modules in `server/`, D-032, D-056)
 

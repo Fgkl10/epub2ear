@@ -27,6 +27,7 @@ class ModelsTest {
     fun info() {
         val info = JSON.decodeFromString<Info>(fixture("info.json"))
         assertEquals(1, info.apiVersion)
+        assertEquals("0.8.0-9-g1234abc", info.version) // made up in tests/test_android_contract.py (A-033)
         assertTrue("af_heart" in info.voices)
         // voices by language (desktop D-043): English and Chinese, each with its default among its voices
         assertEquals(listOf("en", "zh"), info.languages.map { it.code })
@@ -45,6 +46,12 @@ class ModelsTest {
             val pairing = PairUrl.parse(u.jsonObject["pair_url"]!!.jsonPrimitive.content)!!
             assertEquals(u.jsonObject["url"]!!.jsonPrimitive.content, pairing.baseUrl)
         }
+    }
+
+    @Test
+    fun infoFromAPcWithoutAVersion() {
+        // before desktop D-063: Settings shows "unknown"
+        assertEquals("", JSON.decodeFromString<Info>("""{"api_version":1,"name":"my-pc"}""").version)
     }
 
     @Test

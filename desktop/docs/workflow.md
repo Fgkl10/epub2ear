@@ -354,7 +354,9 @@ sequenceDiagram
     participant P as Phone
 
     Note over M: importing the server starts, reads and writes nothing (D-056)
-    M->>M: parse the arguments, AppContext(DataPaths.from_env(), …): nothing started or written yet
+    M->>M: parse the arguments
+    M->>M: app_version(): git describe, else the installed package's version, else unknown.<br/>Read once, shown at start, in /info and in the page's footer (D-063)
+    M->>M: AppContext(DataPaths.from_env(), version, …): nothing started or written yet
     M->>M: check --tts and --advertise: a bad one exits here, with no data changed
     M->>M: old_books(): a book.json in an old format exits here too, and prints the upgrade commands (D-059, 4c)
     M->>M: create library/ if missing

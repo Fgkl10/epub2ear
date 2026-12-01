@@ -12,8 +12,8 @@ from desktop import PROJECT
 
 DESKTOP = PROJECT / "desktop"
 PACKAGES = ("core", "ocr", "tts", "server")
-# What each package may import from the others (besides itself and the `desktop` root: __init__.py and paths.py, which
-# only say where things are and import no package, see LAY-02).
+# What each package may import from the others (besides itself and the `desktop` root: __init__.py, paths.py and
+# version.py, which import no package, see LAY-02).
 ALLOWED = {"core": set(), "ocr": {"core"}, "tts": {"core"}, "server": {"core", "ocr", "tts"}}
 # The one deliberate exception: normalize() imports OCR inside the function, only for a PDF.
 LAZY_ALLOWED = {("core/normalize.py", "ocr")}

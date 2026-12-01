@@ -58,7 +58,7 @@ keyword, then read only that entry.
 | D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029; extended by D-054 | [archive](decisions-archive.md) |
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
-| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names) | [archive](decisions-archive.md) |
+| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names), D-063 (the package's version) | [archive](decisions-archive.md) |
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
@@ -81,13 +81,14 @@ keyword, then read only that entry.
 | D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
-| D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh` | here |
+| D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh`; extended by D-063 (`desktop/version.py`) | here |
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 | D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
 | D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060 | here |
+| D-063 | One version number, from the git tags | server, web, CI | Extends D-033 (`pyproject.toml`), D-056 (`desktop/version.py`); android A-033 | here |
 
 ---
 
@@ -1344,3 +1345,36 @@ has another name for each combination, so turning `test` into a matrix would hav
   workflow wouldn't have proved it.
 - Python 3.11 isn't tested. CI still has no Kokoro, PyTorch or GPU (D-013).
 - The check takes about as long as its slowest combination, which was Windows: about 2.5 minutes, up from about 1.5.
+
+## D-063 One version number, from the git tags
+Status: Accepted · Extends D-033, D-056 · Android A-033
+**Context:** `pyproject.toml` said 0.1.0 while the releases were at v0.8.0, and the server didn't say what it runs. The
+app's version already comes from `git describe` (A-031).
+**Decision:**
+- **Package:** `setuptools-scm` (10.x) makes the version from the `v…` tags when the package is built.
+  - `no-guess-dev`: after 0.8.0 comes 0.8.0.post1.dev9, never a 0.8.1 that doesn't exist.
+  - Without git, such as from a ZIP download, the version is `0+unknown`, which can't look like a release.
+  - `include-package-data = false`, because `setuptools-scm` otherwise adds every file in git to the package. It added
+    `desktop/docs/`.
+- **Running server:** `desktop/version.py` `app_version()` runs the same `git describe` as the app (VER-02). An
+  editable install keeps the version from when it was installed, which is wrong after a `git pull`.
+  - It asks git only when the project has a `.git`, and `GIT_CEILING_DIRECTORIES` stops git from using a parent
+    folder's repository when that `.git` is broken.
+  - If git is missing, fails or takes over 5 s, it uses the package's version, else `unknown`. It never stops the
+    server.
+  - `main()` reads it once and gives it to `AppContext`. A `git pull` doesn't change what a running server reports.
+- **Where it shows:** the start-up text, `/info` (`version`), a footer on the page's three tabs and the app's Settings.
+  `/info` needs pairing, so other devices don't see it. It is only for people: clients check `api_version`, which is
+  still 1, and the OpenAPI version is still the API's.
+**Why:** A version that is updated by hand gets forgotten. The PC and the app show the same form, so they can be
+compared on the phone.
+**Consequences:**
+- **Two forms:** Python needs its own form, so the package says `0.8.0.post1.dev9+gc1eb469…` where the server and the app
+  say `0.8.0-9-gc1eb469`. The server shows Python's form only when git can't be used. On a clean checkout of a release
+  tag both are `0.8.0`.
+- Uncommitted changes aren't in the server's version, but they are in the package's (a date at the end).
+- A clone without the newest tag counts from an older one, as for the app. CI fetches all the tags and checks both
+  versions. The `android` job doesn't, as before.
+- An install from before this still says 0.1.0 until `pip install -e .` is run again. The server shows git's version
+  anyway, so this matters only without git.
+- Building the package downloads `setuptools-scm`. It isn't installed into the venv.

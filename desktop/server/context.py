@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from ..paths import DataPaths
+from ..version import UNKNOWN
 from .assets import Assets
 from .auth import TokenStore
 from .drafts import Drafts
@@ -21,13 +22,15 @@ from .speech import Speech
 
 
 class AppContext:
-    """tts: --tts. port and advertise: what the pairing QR codes point at."""
+    """tts: --tts. port and advertise: what the pairing QR codes point at. version: main() reads it once at start, so
+    a `git pull` doesn't change what a running server reports (D-063)."""
 
     def __init__(self, paths: DataPaths, tts: str | None = None, port: int = 8000,
-                 advertise: str | None = None) -> None:
+                 advertise: str | None = None, version: str = UNKNOWN) -> None:
         self.paths = paths
         self.port = port
         self.advertise = advertise
+        self.version = version
         self.tokens = TokenStore(paths)
         self.speech = Speech(paths, tts, busy=lambda: self.jobs.busy())  # jobs is made next, and needs speech
         self.jobs = Jobs(paths, self.speech)

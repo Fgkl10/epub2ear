@@ -69,6 +69,8 @@ class VoiceLanguage(BaseModel):
 
 class Info(BaseModel):
     api_version: int
+    version: str = Field(description="The version of epub2ear this server started with, such as 0.8.0 or "
+                                     "0.8.0-9-gc1eb469, or \"unknown\" (D-063). Only to show: check api_version")
     name: str = Field(description="The PC's host name")
     url: str = Field(description="The address the phone connects to by default (the local one, or --advertise)")
     qr_svg: str | None = Field(description="QR code to pair a phone at url (holds the token), or null")
@@ -349,7 +351,7 @@ def _address(ctx: AppContext, host: str, adapter: str, port: int) -> dict:
 def info(ctx: Ctx) -> dict:
     """Server facts for the page and the app. Holds the pairing token (in each QR code), so it needs pairing too."""
     urls = [_address(ctx, a["address"], a["adapter"], ctx.port) for a in network.phone_addresses(ctx.advertise)]
-    return {"api_version": API_VERSION, "name": socket.gethostname(), "url": urls[0]["url"],
+    return {"api_version": API_VERSION, "version": ctx.version, "name": socket.gethostname(), "url": urls[0]["url"],
             "qr_svg": urls[0]["qr_svg"], "urls": urls,
             "ocr_modes": list(OCR_MODES), "ocr_langs": list(OCR_LANGS), "ocr_assets": ctx.assets.ocr_owners(),
             **ctx.speech.voices()}
