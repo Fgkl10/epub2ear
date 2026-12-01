@@ -109,6 +109,58 @@ def test_zh05_txt_in_gb18030_one_paragraph_per_line(tmp_path):
     assert b.chapters[0].text.split("\n") == ["第一章 早晨", ZH, ZH]
 
 
+def txt_text(tmp_path, raw: bytes) -> str:
+    """The text load_book() reads from a TXT file with these bytes."""
+    src = tmp_path / "book.txt"
+    src.write_bytes(raw)
+    return "\n".join(c.text for c in load_book(src).chapters)
+
+
+def test_zh12_big5_txt(tmp_path):
+    text = "\n".join(["第一章 早晨", ZH_HANT, ZH_HANT, "第二章 磨坊", ZH_HANT, "後記", ZH_HANT])
+    src = tmp_path / "zh.txt"
+    src.write_bytes(text.encode("cp950"))
+    b = load_book(src)
+    assert [c.title for c in b.chapters] == ["第一章 早晨", "第二章 磨坊", "後記"]
+    assert b.chapters[0].text.split("\n") == ["第一章 早晨", ZH_HANT, ZH_HANT]
+    assert check_language(b) == "zh"
+
+
+@pytest.mark.parametrize("line, encoding", [
+    ("第一章 從前有一個國王", "big5"),  # the reported text, read as "材彻 眖玡Τ瓣…"
+    ("他恒心不改，在屋子裏下了一盤圍碁。", "cp950"),  # 裏, 恒 and 碁 aren't in Python's "big5"
+    ("佢哋喺屋企食嘅嘢，我唔知係乜。", "big5hkscs"),  # Hong Kong's characters aren't in cp950
+])
+def test_zh12_kinds_of_big5(tmp_path, line, encoding):
+    text = " ".join([line] * 5)  # longer than a chapter's minimum; on one line, so 第一章 doesn't cut chapters
+    raw = text.encode(encoding)
+    assert raw.decode("gb18030") != text  # valid GB18030 too: no error gives it away
+    assert txt_text(tmp_path, raw) == text
+
+
+@pytest.mark.parametrize("line", [
+    "第一章 早晨",  # valid Big5 too, with fewer common characters
+    "早晨",  # no common character in either reading: a tie stays GB18030
+    ZH,
+    ZH_HANT,  # Traditional text can be saved as GBK
+    "The old miller said 他说水会记得一切 and went back to the mill.",  # mostly Latin letters, with real Chinese
+])
+def test_zh13_gb18030_stays_gb18030(tmp_path, line):
+    text = " ".join([line] * 25)
+    assert txt_text(tmp_path, text.encode("gb18030")) == text
+
+
+@pytest.mark.parametrize("line", [
+    "It’s a dog’s life, but don’t worry about the mill.",  # read as "It抯 a dog抯 life, but don抰 worry…"
+    "The cafés by the river are naïve about the mill.",
+])
+def test_zh14_cp1252_is_not_read_as_chinese(tmp_path, line):
+    text = "\n".join([line] * 5)
+    raw = text.encode("cp1252")
+    assert raw.decode("gb18030") != text  # valid GB18030 too
+    assert txt_text(tmp_path, raw) == text
+
+
 def test_zh05_hard_wraps_joined_without_spaces():
     assert unwrap("河水静静地流过\n老磨坊。") == "河水静静地流过老磨坊。"
     assert unwrap("Hello\nworld") == "Hello world"

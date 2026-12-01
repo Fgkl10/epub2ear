@@ -221,6 +221,7 @@ For connection, playback and speed problems, see the README's [Troubleshooting](
 
 | Problem | What to try |
 |---|---|
+| The PC goes to sleep during a conversion | On Windows, the server keeps the PC awake while it cleans or converts (the screen can still turn off). Keep the PC plugged in, because on battery Windows may still put it to sleep. Closing the lid or choosing Sleep can also stop the work, and the command-line tools don't keep the PC awake |
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | "The upload is too large" | Start the server with a higher limit, e.g. `--max-upload-mb 2048` |
 | An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |

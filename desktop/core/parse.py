@@ -403,19 +403,63 @@ _CHAPTER_LINE = re.compile(
 )
 _TXT_PART_CHARS = 20000
 
+# Very common characters, Simplified and Traditional. Text read in the wrong encoding has next to none (D-071).
+_COMMON_HAN = frozenset(
+    "的一是不了人我在有他这這个個上们們来來到时時大地为為子中你说說生国國年着著就那和要她出也得里裡裏后後自以会會"
+    "家可下而过過天去能对對小多然于於心學学么麼之都好看起发發当當没沒成只如事把还還用第道想作種种开開美總总从從"
+    "无無情己面最女但现現前些所同日手又行意动動方期它頭头經经長长兒儿回位分愛爱老因很给給名法間间斯知世什兩两次"
+    "使身者被高已親亲其進进此话話常與与活正感")
+_HAN = re.compile(f"[{CJK}]")
+_ASCII_LETTER = re.compile(r"[A-Za-z]")
+_MIN_COMMON_SHARE = 0.1  # of the Chinese characters; only asked of a text that is mostly Latin letters
 
-def _load_txt(path: Path) -> Book:
-    raw = path.read_bytes()
-    # UTF-16 only with its BOM (without one it "decodes" any even-length file). GB18030 comes before cp1252,
-    # which would also accept a Chinese GBK file, as mojibake.
-    bom16 = raw[:2] in (b"\xff\xfe", b"\xfe\xff")
-    for enc in ("utf-16",) if bom16 else ("utf-8-sig", "gb18030", "cp1252", "latin-1"):
+
+def _try_decode(raw: bytes, *encodings: str) -> str | None:
+    """The text in the first of these encodings that fits all of it."""
+    for enc in encodings:
         try:
-            text = raw.decode(enc)
-            break
+            return raw.decode(enc)
         except UnicodeDecodeError:
             continue
-    text = text.replace("\r\n", "\n")
+    return None
+
+
+def _common_han(text: str) -> int:
+    return sum(c in _COMMON_HAN for c in text)
+
+
+def _decode_chinese(raw: bytes) -> str | None:
+    """The text as GB18030 or Big5, or None if it is neither. Nearly any Big5 text is also valid GB18030, as rare
+    characters, so the reading with more common characters wins (D-071). On a tie it is GB18030."""
+    text = _try_decode(raw, "gb18030")
+    if text is None:  # then it isn't Big5 either: its two-byte characters are all valid GB18030
+        return None
+    # Python's "big5" lacks 裏, 恒 and others that cp950 (Windows' Big5) has. big5hkscs adds Hong Kong's characters,
+    # but reads some punctuation differently.
+    big5 = _try_decode(raw, "cp950", "big5hkscs")
+    if big5 is not None and _common_han(big5) > _common_han(text):
+        text = big5
+    # "It’s" in cp1252 is valid GB18030 too ("It抯"): a few rare characters among many Latin letters
+    han = len(_HAN.findall(text))
+    if len(_ASCII_LETTER.findall(text)) > han and _common_han(text) < _MIN_COMMON_SHARE * han:
+        return None
+    return text
+
+
+def _decode_txt(raw: bytes) -> str:
+    # UTF-16 only with its BOM: without one it "decodes" any even-length file
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16")
+    text = _try_decode(raw, "utf-8-sig")
+    if text is None:
+        text = _decode_chinese(raw)
+    if text is None:
+        text = _try_decode(raw, "cp1252")
+    return raw.decode("latin-1") if text is None else text  # latin-1 takes any bytes
+
+
+def _load_txt(path: Path) -> Book:
+    text = _decode_txt(path.read_bytes()).replace("\r\n", "\n")
     # Paragraphs are separated by blank lines; single newlines are hard wraps. A file with no blank line at all
     # (common for Chinese TXT books) has one paragraph per line.
     if re.search(r"\n\s*\n", text):
