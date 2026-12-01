@@ -3,6 +3,7 @@ package app.ebookaudio.library
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookSummary
 import app.ebookaudio.api.LibraryApi
@@ -133,6 +134,8 @@ class LibraryViewModel(
                 val added = downloads.addAll(a, bookId)
                 if (added.isEmpty()) LibraryMessage.NothingNew
                 else LibraryMessage.Added(added.size, added.sumOf { it.sizeBytes })
+            } catch (_: BadAnswer) {
+                LibraryMessage.BadData
             } catch (e: IOException) {
                 LibraryMessage.Failed(e)
             } catch (_: IllegalArgumentException) {

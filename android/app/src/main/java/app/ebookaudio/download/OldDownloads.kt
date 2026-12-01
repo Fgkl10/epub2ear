@@ -1,6 +1,7 @@
 package app.ebookaudio.download
 
 import app.ebookaudio.api.ApiError
+import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.NotPaired
 import java.io.IOException
 
@@ -20,9 +21,11 @@ object OldDownloads {
         Result.GIVE_UP
     } catch (e: ApiError) {
         if (e.code == 404) Result.GIVE_UP else Result.RETRY // 404: the book was deleted from the PC
+    } catch (_: BadAnswer) {
+        Result.GIVE_UP
     } catch (_: IOException) {
         Result.RETRY
-    } catch (_: IllegalArgumentException) { // bad data; includes SerializationException
+    } catch (_: IllegalArgumentException) { // other bad data
         Result.GIVE_UP
     }
 }

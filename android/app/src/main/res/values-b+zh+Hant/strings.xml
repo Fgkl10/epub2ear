@@ -17,6 +17,7 @@
     <string name="pause">暫停</string>
     <string name="pair_with_pc">與電腦配對</string>
     <string name="cant_reach_pc">無法連線到電腦</string>
+    <string name="bad_answer">收到的不是 epub2ear 的回應。如果此 Wi-Fi 有登入頁面，請先登入，或開啟 VPN。</string>
     <string name="server_too_old">請更新電腦上的 epub2ear：此應用程式需要較新的版本才能轉換書籍。書庫、下載和播放不受影響。</string>
     <string name="not_paired_error">這支手機尚未與電腦配對：請重新掃描電腦頁面上的 QR 碼。</string>
     <string name="duration_h_min">%1$d 小時 %2$d 分鐘</string>

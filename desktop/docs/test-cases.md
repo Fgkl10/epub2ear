@@ -444,7 +444,7 @@ so nothing is installed, and the tests check that it makes and removes no files.
 | INS-M04 | OCR and Piper after the install | `pip install --dry-run` with `requirements-ocr.txt`, then with `requirements-piper.txt` | torch isn't replaced, and torchvision is `0.21.0+cu124` | Manual, pass (2026-12-01, dry run only) |
 | INS-M05 | `-Cpu` with the CUDA build | `install.ps1 -Cpu` in that clone | Refused, nothing changed | Manual, pass (2026-12-01) |
 | INS-M06 | Server running | `install.ps1 -CheckOnly` in the project while its server runs | Names the processes, changes nothing and stops none of them | Manual, pass (2026-12-01) |
-| INS-M07 | `start.bat` | In that clone, from a terminal: a free port, then the same port again | The default browser opens and connects to the server. With the port taken: exit code 3, and the window waits for a key | Manual, pass (2026-12-01, Firefox). That no second page opened wasn't checked here (see CTX-12). The double-click and Ctrl+C in its window: **not run** |
+| INS-M07 | `start.bat` | In that clone, from a terminal: a free port, then the same port again | The default browser opens and connects to the server. With the port taken: exit code 3, and the window waits for a key | Manual, pass (2026-12-01, Firefox). That no second page opened wasn't checked here (see CTX-12). Ctrl+C in its window stops the server: pass (2026-12-01, reported by the user). The double-click: not reported separately |
 | INS-G01 | Other PCs | No NVIDIA GPU (the real CPU install); a full install with Python 3.11 or 3.12; newer GPUs; a step that fails partway | **Gap:** not run. Only Python 3.10 and 3.14 are installed on this PC | Gap |
 
 ## Version (`desktop/version.py`, `pyproject.toml`, `tests/test_version.py`, D-063)

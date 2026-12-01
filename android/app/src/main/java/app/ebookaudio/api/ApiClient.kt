@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.MissingFieldException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -27,6 +28,12 @@ class NotPaired : IOException("This phone isn't paired with the PC: scan the QR 
 
 /** The PC's answer lacks fields the Convert tab needs: it runs an epub2ear older than desktop D-057 (A-028). */
 class ServerTooOld : IOException("Update epub2ear on the PC")
+
+/**
+ * The answer isn't what the PC sends: something else answered at its address, such as a Wi-Fi login page, or the data
+ * is damaged (A-034). An IOException like the others here, so a screen that handles those handles this too.
+ */
+class BadAnswer(cause: Throwable) : IOException("The answer didn't come from epub2ear", cause)
 
 /**
  * Any other refusal, with the server's {"detail": "...", "code": "..."}: the message to show, and [errorCode] to check
@@ -85,18 +92,27 @@ class ApiClient(override val baseUrl: String, private val token: String, http: O
 
     private fun delete(path: String): String = call(Request.Builder().url(url(path)).delete().build())
 
-    private suspend inline fun <reified T> io(crossinline block: () -> String): T =
+    private suspend inline fun <reified T> decode(crossinline block: () -> String): T =
         withContext(Dispatchers.IO) { JSON.decodeFromString<T>(block()) }
+
+    /** Every JSON answer is read through this or [convertIo]. What can't be read is a [BadAnswer]. */
+    private suspend inline fun <reified T> io(crossinline block: () -> String): T =
+        try { decode<T>(block) } catch (e: SerializationException) { throw BadAnswer(e) }
 
     /** [io] for drafts and jobs: a missing field means the PC is too old for the Convert tab. */
     @OptIn(ExperimentalSerializationApi::class)
     private suspend inline fun <reified T> convertIo(crossinline block: () -> String): T =
-        try { io<T>(block) } catch (_: MissingFieldException) { throw ServerTooOld() }
+        try {
+            decode<T>(block)
+        } catch (_: MissingFieldException) { // a SerializationException too, so it comes first
+            throw ServerTooOld()
+        } catch (e: SerializationException) {
+            throw BadAnswer(e)
+        }
 
     override suspend fun info(): Info = io { get("/info") }
     override suspend fun books(): List<BookSummary> = io { get("/books") }
-    override suspend fun book(id: String): Book = withContext(Dispatchers.IO) { bookBlocking(id) }
-    fun bookBlocking(id: String): Book = JSON.decodeFromString(get("/books/${enc(id)}"))
+    override suspend fun book(id: String): Book = io { get("/books/${enc(id)}") }
     override suspend fun deleteBook(id: String) { io<Ok> { delete("/books/${enc(id)}") } }
 
     override suspend fun drafts(): List<Draft> = convertIo { get("/drafts") }

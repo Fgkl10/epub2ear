@@ -1,6 +1,7 @@
 package app.ebookaudio
 
 import androidx.lifecycle.SavedStateHandle
+import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.LibraryApi
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.library.LibraryMessage
@@ -173,13 +174,16 @@ class LibraryViewModelTest {
         downloads.badData = true
         vm.downloadAll("b1")
         runCurrent()
+        downloads.failure = BadAnswer(IllegalStateException()) // an IOException, but still bad data (A-034)
+        vm.downloadAll("b1")
+        runCurrent()
         val error = IOException("off")
         downloads.failure = error
         vm.downloadAll("b1")
         runCurrent()
         // the first message isn't shown again
-        assertEquals(listOf(LibraryMessage.NothingNew, LibraryMessage.BadData, LibraryMessage.Failed(error)),
-            vm.messages.take(3).toList())
+        assertEquals(listOf(LibraryMessage.NothingNew, LibraryMessage.BadData, LibraryMessage.BadData,
+            LibraryMessage.Failed(error)), vm.messages.take(4).toList())
         assertTrue(vm.uiState.value.adding.isEmpty())
     }
 }
