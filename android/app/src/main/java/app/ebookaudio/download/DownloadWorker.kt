@@ -18,13 +18,14 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import app.ebookaudio.R
-import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookChapter
+import app.ebookaudio.api.LibraryApi
 import app.ebookaudio.graph
 import app.ebookaudio.library.Versions
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -49,7 +50,7 @@ object Downloads {
      * Queues every chapter converted so far that the phone doesn't have or that changed, limited to [wanted] numbers
      * when given. Returns the new ones. Finishes even when the screen that asked is gone.
      */
-    suspend fun addAll(context: Context, api: ApiClient, bookId: String, wanted: Set<Int>? = null): List<BookChapter> {
+    suspend fun addAll(context: Context, api: LibraryApi, bookId: String, wanted: Set<Int>? = null): List<BookChapter> {
         val app = context.applicationContext
         return app.graph.scope.async {
             val server = api.book(bookId)
@@ -108,6 +109,26 @@ object Downloads {
             .build()
         manager.enqueueUniqueWork(WORK, policy, request).await()
     }
+}
+
+/** [Downloads] without a Context, for the ViewModels (A-029). */
+interface DownloadActions {
+    val items: StateFlow<List<QueueItem>>
+    fun add(book: Book, chapters: List<BookChapter>)
+    suspend fun addAll(api: LibraryApi, bookId: String): List<BookChapter>
+    fun remove(which: (QueueItem) -> Boolean)
+    fun retry(which: (QueueItem) -> Boolean)
+    suspend fun deleteFromPhone(bookId: String)
+}
+
+/** The real one. [app] is the application context. */
+class AppDownloads(private val app: Context, queue: DownloadQueue) : DownloadActions {
+    override val items = queue.items
+    override fun add(book: Book, chapters: List<BookChapter>) { Downloads.add(app, book, chapters) }
+    override suspend fun addAll(api: LibraryApi, bookId: String) = Downloads.addAll(app, api, bookId)
+    override fun remove(which: (QueueItem) -> Boolean) = Downloads.remove(app, which)
+    override fun retry(which: (QueueItem) -> Boolean) = Downloads.retry(app, which)
+    override suspend fun deleteFromPhone(bookId: String) = Downloads.deleteFromPhone(app, bookId)
 }
 
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

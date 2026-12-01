@@ -9,7 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import app.ebookaudio.api.ApiClient
+import app.ebookaudio.api.LibraryApi
 import app.ebookaudio.api.Book
 import app.ebookaudio.library.LocalLibrary
 import com.google.common.util.concurrent.ListenableFuture
@@ -39,7 +39,7 @@ class PlayerConnection(private val context: Context) {
 
 /** What to play for a book: each chapter from the phone if downloaded, else streamed from the PC (if paired). */
 object Playlist {
-    fun items(book: Book, local: Book?, library: LocalLibrary, api: ApiClient?): List<MediaItem> {
+    fun items(book: Book, local: Book?, library: LocalLibrary, api: LibraryApi?): List<MediaItem> {
         val have = local?.chapters?.associateBy { it.number } ?: emptyMap()
         val cover = local?.let { library.cover(it) }?.let { Uri.fromFile(it) }
             ?: book.cover?.let { name -> api?.let { it.fileUrl(book.id, name).toUri() } }

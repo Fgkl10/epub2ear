@@ -8,6 +8,15 @@ import app.ebookaudio.api.NotPaired
 import app.ebookaudio.api.ServerTooOld
 import java.io.IOException
 
+/** What went wrong, kept as a value in a ViewModel's state. The screen turns it into text in the current language. */
+sealed interface UiError {
+    /** [Resources.errorText] says why. */
+    data class Failed(val cause: IOException) : UiError
+
+    /** Reading from the PC at [baseUrl] failed. Each screen has its own text for this. */
+    data class CantReach(val baseUrl: String) : UiError
+}
+
 /** "1 h 5 min" / "42 min" in the app's language (A-017). */
 @Composable
 fun durationText(ms: Long): String {

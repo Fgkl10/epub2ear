@@ -29,35 +29,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
 import app.ebookaudio.R
-import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Draft
 import app.ebookaudio.api.DraftStage
 import app.ebookaudio.api.DraftStatus
-import app.ebookaudio.api.Info
 import app.ebookaudio.api.Job
 import app.ebookaudio.api.JobStatus
-import app.ebookaudio.api.NotPaired
-import app.ebookaudio.api.ServerTooOld
-import app.ebookaudio.graph
 import app.ebookaudio.library.Message
+import app.ebookaudio.ui.UiError
+import app.ebookaudio.ui.convertViewModel
 import app.ebookaudio.ui.errorText
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * What the PC is cleaning and converting, in the web page's order (desktop D-049, A-025): books cleaning, books ready
@@ -73,84 +63,18 @@ fun ConvertScreen(
     onListen: (String) -> Unit,
     onSettings: () -> Unit,
     onPair: () -> Unit,
+    vm: ConvertViewModel = convertViewModel(),
 ) {
-    val context = LocalContext.current
     val res = LocalResources.current
-    val graph = context.graph
-    val scope = rememberCoroutineScope()
     val sample = rememberSamplePlayer()
-    var api by remember { mutableStateOf<ApiClient?>(null) }
-    var info by remember { mutableStateOf<Info?>(null) }
-    var dialog by remember { mutableStateOf<QuickConvert?>(null) } // the voice dialog of a Convert tap
-    var drafts by remember { mutableStateOf<List<Draft>?>(null) }
-    var jobs by remember { mutableStateOf<List<Job>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var notPaired by remember { mutableStateOf(false) }
-    var tooOld by remember { mutableStateOf(false) } // the PC must be updated first (A-028): nothing is loading
-    var confirm by remember { mutableStateOf<Confirm?>(null) }
-    var starting by remember { mutableStateOf(emptySet<String>()) } // drafts whose Convert is on its way
+    val s by vm.uiState.collectAsStateWithLifecycle()
 
-    suspend fun refresh() {
-        try {
-            val a = api ?: graph.api().also { api = it }
-            if (a == null) { notPaired = true; return }
-            jobs = a.jobs()
-            drafts = a.drafts()
-            error = null
-            tooOld = false
-        } catch (e: NotPaired) {
-            notPaired = true
-        } catch (e: ServerTooOld) {
-            tooOld = true
-            error = res.errorText(e)
-        } catch (e: IOException) {
-            error = res.getString(R.string.convert_cant_reach, api?.baseUrl.orEmpty())
-        }
+    LifecycleResumeEffect(vm) {
+        val polling = vm.resume()
+        onPauseOrDispose { polling.cancel() }
     }
-
-    LifecycleResumeEffect(Unit) {
-        info = null // the PC's voices are read again: the speech engine may have changed in Settings
-        val poll = scope.launch { while (isActive) { refresh(); delay(2_000) } }
-        onPauseOrDispose { poll.cancel() }
-    }
-
-    fun act(block: suspend (ApiClient) -> Unit) {
-        val a = api ?: return
-        scope.launch {
-            try { block(a) } catch (e: IOException) { error = res.errorText(e) }
-            refresh()
-        }
-    }
-
-    /** Approves the dialog's book, with its chapters and the voice picked there. */
-    fun approve(q: QuickConvert, v: String, s: Double) {
-        val a = api ?: return
-        val id = q.detail.id
-        starting = starting + id
-        scope.launch {
-            try { a.approve(id, v, s, q.picked.sorted()) } catch (e: IOException) { error = res.errorText(e) }
-            refresh()
-            starting = starting - id
-        }
-    }
-
-    /** Convert on a ready book: opens the voice dialog, starting where Review would (A-025). */
-    fun quickConvert(d: Draft) {
-        val a = api ?: return
-        starting = starting + d.id
-        scope.launch {
-            try {
-                val i = info ?: a.info().also { info = it }
-                val detail = a.draft(d.id)
-                val saved = graph.settings.convertVoice()
-                dialog = QuickConvert(detail, detail.defaultChapters.toSet(),
-                    ConvertRules.startVoiceFor(detail, i.languages, saved.voices), detail.startSpeed ?: saved.speed)
-            } catch (e: IOException) {
-                error = res.errorText(e)
-            }
-            starting = starting - d.id
-        }
-    }
+    val noDialog = s.dialog == null
+    LaunchedEffect(noDialog) { if (noDialog) sample.stop() } // however the dialog closed
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -163,19 +87,22 @@ fun ConvertScreen(
             )
         },
         floatingActionButton = {
-            if (!notPaired) ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) },
+            if (!s.notPaired) ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(stringResource(R.string.add_book)) })
         },
     ) { padding ->
-        if (notPaired) {
+        if (s.notPaired) {
             Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.convert_pair_hint))
                 OutlinedButton(onClick = onPair) { Text(stringResource(R.string.pair_with_pc)) }
             }
             return@Scaffold
         }
-        val cancelText = stringResource(R.string.confirm_cancel_conversion)
-        val discardText = stringResource(R.string.confirm_discard_draft)
+        val errorText = when (val e = s.error) {
+            is UiError.Failed -> res.errorText(e.cause)
+            is UiError.CantReach -> stringResource(R.string.convert_cant_reach, e.baseUrl)
+            null -> null
+        }
         val cleaningTitle = stringResource(R.string.cleaning_title)
         val cleaningEmpty = stringResource(R.string.cleaning_empty)
         val convertingTitle = stringResource(R.string.converting_title)
@@ -183,18 +110,18 @@ fun ConvertScreen(
         val progressTitle = stringResource(R.string.conversion_progress)
         val noRunning = stringResource(R.string.no_conversions)
         val readyEmpty = stringResource(R.string.ready_empty)
-        val all = drafts
+        val all = s.drafts
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 88.dp)) {
-            error?.let { item { Message(it, isError = true) } }
+            errorText?.let { item { Message(it, isError = true) } }
             if (all == null) {
-                if (!tooOld) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+                if (!s.tooOld) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
                 return@LazyColumn
             }
             val cleaning = all.filter { it.stage == DraftStage.CLEANING }
             section("cleaning", cleaningTitle, cleaning.isEmpty(), cleaningEmpty)
             items(cleaning, key = { "draft-" + it.id }) { d ->
                 DraftCard(d, onReview, onListen, onCancel = {},
-                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
+                    onDiscard = { vm.ask(ConfirmAction.DiscardDraft(d.id)) })
             }
 
             val ready = all.filter { it.stage == DraftStage.READY }
@@ -202,48 +129,47 @@ fun ConvertScreen(
             section("ready", readyTitle, ready.isEmpty(), readyEmpty)
             items(ready, key = { "draft-" + it.id }) { d ->
                 DraftCard(d, onReview, onListen, onCancel = {},
-                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } },
-                    onConvert = { quickConvert(d) },
-                    convertEnabled = d.id !in starting)
+                    onDiscard = { vm.ask(ConfirmAction.DiscardDraft(d.id)) },
+                    onConvert = { vm.openDialog(d.id) },
+                    convertEnabled = d.id !in s.starting)
             }
 
             val converting = all.filter { it.stage == DraftStage.CONVERTING }
             section("converting", convertingTitle, converting.isEmpty(), convertingEmpty)
             items(converting, key = { "draft-" + it.id }) { d ->
                 DraftCard(d, onReview, onListen,
-                    onCancel = { confirm = Confirm(cancelText) { it.cancelDraft(d.id) } },
-                    onDiscard = { confirm = Confirm(discardText) { it.discardDraft(d.id) } })
+                    onCancel = { vm.ask(ConfirmAction.CancelDraft(d.id)) },
+                    onDiscard = { vm.ask(ConfirmAction.DiscardDraft(d.id)) })
             }
 
-            val visible = jobs.filter { it.visible }
+            val visible = s.jobs.filter { it.visible }
             section("progress", progressTitle, visible.isEmpty(), noRunning)
             items(visible, key = { "job-" + it.id }) { j ->
-                JobCard(j, onCancel = {
-                    confirm = Confirm(cancelText) { it.cancelJob(j.id) }
-                })
+                JobCard(j, onCancel = { vm.ask(ConfirmAction.CancelJob(j.id)) })
             }
         }
     }
 
-    dialog?.let { q ->
-        ConvertDialog(q, info?.languages.orEmpty(), api, sample, book, onDismiss = { dialog = null },
-            onConvert = { v, s -> dialog = null; approve(q, v, s) })
+    s.dialog?.let { q ->
+        ConvertDialog(q, s.api, sample, book, onPick = vm::pickVoice, onAskAnyway = vm::askAnyway,
+            onDismiss = vm::dismissDialog, onConvert = vm::convert)
     }
 
-    confirm?.let { c ->
+    s.confirm?.let { action ->
         AlertDialog(
-            onDismissRequest = { confirm = null },
-            text = { Text(c.text) },
-            confirmButton = {
-                TextButton(onClick = { confirm = null; act { c.action(it) } }) { Text(stringResource(R.string.yes)) }
+            onDismissRequest = vm::dismissConfirm,
+            text = {
+                Text(when (action) {
+                    is ConfirmAction.DiscardDraft -> stringResource(R.string.confirm_discard_draft)
+                    is ConfirmAction.CancelDraft, is ConfirmAction.CancelJob ->
+                        stringResource(R.string.confirm_cancel_conversion)
+                })
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.no)) } },
+            confirmButton = { TextButton(onClick = vm::confirm) { Text(stringResource(R.string.yes)) } },
+            dismissButton = { TextButton(onClick = vm::dismissConfirm) { Text(stringResource(R.string.no)) } },
         )
     }
 }
-
-/** A question before an action on the PC. */
-private class Confirm(val text: String, val action: suspend (ApiClient) -> Unit)
 
 private fun LazyListScope.section(key: String, title: String, empty: Boolean, emptyText: String) {
     item(key = "title-$key") {

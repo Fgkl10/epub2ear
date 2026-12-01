@@ -39,7 +39,7 @@ class ApiError(val code: Int, message: String, val errorCode: String? = null) : 
 class UploadFile(val name: String, val size: Long, val open: () -> InputStream)
 
 /** Calls to one paired PC. Every request carries `Authorization: Bearer <token>`. */
-class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClient) {
+class ApiClient(override val baseUrl: String, private val token: String, http: OkHttpClient) : ConvertApi, LibraryApi {
     val client: OkHttpClient = http.newBuilder()
         .addInterceptor { chain ->
             chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
@@ -55,14 +55,14 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     fun url(path: String): String = "$baseUrl/api/v1$path"
 
     /** A file URL the player or image loader fetches by itself, so the token rides in the query (D-037). */
-    fun fileUrl(bookId: String, name: String): String =
+    override fun fileUrl(bookId: String, name: String): String =
         url("/books/${enc(bookId)}/files/${enc(name)}") + "?token=" + enc(token)
 
     /** A file URL for this client's own requests (the header carries the token). */
     fun fileRequestUrl(bookId: String, name: String): String = url("/books/${enc(bookId)}/files/${enc(name)}")
 
     /** The sample's audio, blocking: the PC makes it on the first request (up to ~20 s while its model loads). */
-    fun voiceSampleBytes(voice: String): ByteArray =
+    override fun voiceSampleBytes(voice: String): ByteArray =
         client.newCall(Request.Builder().url(url("/voices/${enc(voice)}/sample")).build()).execute().use { r ->
             check(r)
             r.body.bytes()
@@ -93,25 +93,25 @@ class ApiClient(val baseUrl: String, private val token: String, http: OkHttpClie
     private suspend inline fun <reified T> convertIo(crossinline block: () -> String): T =
         try { io<T>(block) } catch (_: MissingFieldException) { throw ServerTooOld() }
 
-    suspend fun info(): Info = io { get("/info") }
-    suspend fun books(): List<BookSummary> = io { get("/books") }
-    suspend fun book(id: String): Book = withContext(Dispatchers.IO) { bookBlocking(id) }
+    override suspend fun info(): Info = io { get("/info") }
+    override suspend fun books(): List<BookSummary> = io { get("/books") }
+    override suspend fun book(id: String): Book = withContext(Dispatchers.IO) { bookBlocking(id) }
     fun bookBlocking(id: String): Book = JSON.decodeFromString(get("/books/${enc(id)}"))
-    suspend fun deleteBook(id: String) { io<Ok> { delete("/books/${enc(id)}") } }
+    override suspend fun deleteBook(id: String) { io<Ok> { delete("/books/${enc(id)}") } }
 
-    suspend fun drafts(): List<Draft> = convertIo { get("/drafts") }
-    suspend fun draft(id: String): DraftDetail = convertIo { get("/drafts/${enc(id)}") }
+    override suspend fun drafts(): List<Draft> = convertIo { get("/drafts") }
+    override suspend fun draft(id: String): DraftDetail = convertIo { get("/drafts/${enc(id)}") }
     suspend fun draftChapter(id: String, index: Int): DraftChapter = io { get("/drafts/${enc(id)}/chapters/$index") }
-    suspend fun jobs(): List<Job> = convertIo { get("/jobs") }
+    override suspend fun jobs(): List<Job> = convertIo { get("/jobs") }
 
     /** Converts the chosen chapters (1-based). */
-    suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>): JobCreated = io {
+    override suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>): JobCreated = io {
         post("/drafts/${enc(id)}/approve", Json.encodeToString(ApproveRequest.serializer(),
             ApproveRequest(voice, speed, chapters)))
     }
-    suspend fun cancelDraft(id: String): Job = convertIo { post("/drafts/${enc(id)}/cancel") }
-    suspend fun discardDraft(id: String) { io<Ok> { delete("/drafts/${enc(id)}") } }
-    suspend fun cancelJob(id: String): Job = convertIo { post("/jobs/${enc(id)}/cancel") }
+    override suspend fun cancelDraft(id: String): Job = convertIo { post("/drafts/${enc(id)}/cancel") }
+    override suspend fun discardDraft(id: String) { io<Ok> { delete("/drafts/${enc(id)}") } }
+    override suspend fun cancelJob(id: String): Job = convertIo { post("/jobs/${enc(id)}/cancel") }
 
     /** The PC's speech engine (Settings, A-025). */
     suspend fun ttsSettings(): TtsSettings = io { get("/settings/tts") }
