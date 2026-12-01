@@ -38,7 +38,7 @@ keyword, then read only that entry.
 | D-010 | Single-worker in-memory job queue | server | | [archive](decisions-archive.md) |
 | D-011 | LAN discovery via mDNS plus a QR code | server | | [archive](decisions-archive.md) |
 | D-012 | Dependency-free single-file web UI | web | | [archive](decisions-archive.md) |
-| D-013 | CI with a lighter dependency set | tests, CI | | [archive](decisions-archive.md) |
+| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy) | [archive](decisions-archive.md) |
 | D-014 | Synthetic EPUB fixtures built at test time | tests | | [archive](decisions-archive.md) |
 | D-015 | Lenient HTML parser for XHTML | core | | [archive](decisions-archive.md) |
 | D-016 | Skip EPUB front matter | core | Amended by D-042 (Chinese titles) | [archive](decisions-archive.md) |
@@ -58,7 +58,7 @@ keyword, then read only that entry.
 | D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029; extended by D-054 | [archive](decisions-archive.md) |
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
-| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`) | [archive](decisions-archive.md) |
+| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names) | [archive](decisions-archive.md) |
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
@@ -85,6 +85,7 @@ keyword, then read only that entry.
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
+| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033 | here |
 
 ---
 
@@ -525,7 +526,7 @@ were kept as chapters, and so were the title page and colophon (titled with the 
   - Back matter: 参考文献 参考书目 索引 注释 尾注 附注, and the Traditional forms.
   - Chapter labels (`_LABEL`): 第一章 / 第12节 / 第三卷… match a TOC entry without the label, like 'CHAPTER ONE'.
     The TXT chapter-line rule knows 第…章, 序, 前言, 楔子, 后记, 结语.
-  - `_plausible_title` accepts a title with one Chinese character (序), instead of needing three letters.
+  - `plausible_title` accepts a title with one Chinese character (序), instead of needing three letters.
   - Figure labels: 图 1.1 / 圖 2-3 lines.
 - Two general rules, which English books get too:
   - **Chapters under a part title:** when one child of a TOC entry opens its own file, all its siblings are
@@ -1238,3 +1239,31 @@ after their OK (2026-11-30), so the server only refuses to start and never upgra
 - Draft defaults, the old command and variable names (D-053), cache keys, the repair of damaged cache entries and the
   app's handling of older books on the phone are unchanged.
 - To go back, stop the server and copy the backups over the `book.json` files. That loses any chapters added since.
+
+## D-060 ruff and mypy in CI, and no private names across modules
+Status: Accepted · Extends D-013, D-033
+**Context:** CI had no lint or type check for the Python code. Modules imported each other's `_private` names. Test files imported helpers and the
+`api` fixture from each other, which needed `noqa` comments in most of them.
+**Decision:**
+- **ruff** checks all the Python code (rules `E4, E7, E9, F, I, B, UP`, 120 columns for import sorting). It doesn't
+  reformat code or check line length.
+  - `fastapi.File(...)` as a default is allowed, because FastAPI declares uploads that way.
+  - `ocr/paddle_worker.py` is left out of `B905` and `UP`. It runs in the Chinese OCR's own Python. The user can set
+    that one (`EPUB2EAR_OCR_ZH_PYTHON`), and nothing requires 3.10 there, which `zip(strict=)` and newer syntax need.
+    Everywhere else it is `strict=False`, which is what `zip()` did before.
+  - Sorting the imports can't load `huggingface_hub` before `desktop/__init__.py` sets `HF_HOME` (D-028): any import
+    from `desktop` runs that file first, and `huggingface_hub` is only imported inside functions.
+- **mypy** checks `core` and `tts` with `check_untyped_defs`, for Python 3.10. `ocr` is only followed for its types.
+  Packages with no type information, or that CI doesn't install, are listed by name.
+- Both are pinned in `requirements-dev.txt`. The required `test` check runs them before the tests.
+- **LAY-06:** no code or test uses another module's `_private` name: no import, attribute (except on `self`, `cls` and
+  `super()`) or name given to `setattr()` and the like. A name that others need is public, also when only a test
+  replaces it (such as `azure.urlopen` or `piper.ENGINE_MODULE`).
+- **Tests:** shared helpers are in `tests/helpers.py`, the `api` fixture in `conftest.py`, and `scanned_pdf()` in
+  `scan_factory.py`.
+**Why:** ruff's own rule for private imports is a preview rule, and it doesn't see attributes or `setattr()`. Pinning
+the tools keeps a new version from failing an unrelated PR.
+**Consequences:**
+- The other packages in `requirements-ci.txt` aren't pinned, so a new version with other types can still fail mypy.
+- LAY-06 also refuses a private attribute of another object of the same class or file. Nothing needed one.
+- `server` and `ocr` aren't type-checked.

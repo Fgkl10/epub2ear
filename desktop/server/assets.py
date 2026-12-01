@@ -2,7 +2,7 @@
 is being used, and turns the owner's refusals into HTTP errors. It names no engine."""
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from ..core.assets import AssetBusy, AssetNotFound, AssetOwner, AssetRefused
 from ..ocr.assets import OWNERS as OCR_OWNERS

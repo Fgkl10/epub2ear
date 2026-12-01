@@ -7,9 +7,10 @@ import pytest
 from desktop.core.segment import MAX_CHARS, split_paragraph, split_text
 from desktop.paths import DataPaths
 from desktop.tts import build
-from desktop.tts.kokoro import SAMPLE_RATE, KokoroBackend
+from desktop.tts.kokoro import SAMPLE_RATE
 from desktop.tts.manifest import FORMAT, OldFormat
 from desktop.tts.migrate_library import migrate
+from tests.helpers import CountingTTS, FakeTTS, build_into, four_chapters
 
 
 def test_abbreviations_and_quotes():
@@ -35,28 +36,13 @@ def test_paragraphs():
     assert split_text("One. Two.\n\nThree.") == [["One.", "Two."], ["Three."]]
 
 
-class FakeTTS(KokoroBackend):
-    """The Kokoro backend's voices and cache keys, with a flat 10 ms of audio per character instead of the model."""
-
-    def __init__(self, paths: DataPaths | None = None):
-        super().__init__(paths or DataPaths.from_env())  # conftest's empty data folder: no saved settings
-
-    def synth(self, text, voice="af_heart", speed=1.0):
-        return np.full(len(text) * SAMPLE_RATE // 100, 0.1, dtype=np.float32)
-
-
-def _build(src, lib: Path, *args, **kw) -> Path:
-    """build_book into `lib`, with the data folder (its sentence cache) next to it."""
-    return build.build_book(src, lib, *args, paths=DataPaths(lib.parent), **kw)
-
-
 def test_timestamps_cover_audio_exactly():
     paras = [["Hello there.", "General."], ["New paragraph here."]]
     audio, sents = build.assemble_chapter(paras, FakeTTS().synth)
     total_ms = round(len(audio) * 1000 / SAMPLE_RATE)
     assert sents[0]["start_ms"] == build.CHAPTER_LEAD_S * 1000
     assert sents[-1]["end_ms"] == total_ms
-    for a, b in zip(sents, sents[1:]):
+    for a, b in zip(sents, sents[1:], strict=False):
         assert a["end_ms"] == b["start_ms"]
     # second sentence starts after first audio + sentence gap
     assert sents[1]["start_ms"] == 300 + len("Hello there.") * 10 + 250
@@ -67,7 +53,7 @@ def test_build_txt_end_to_end(tmp_path):
     src = tmp_path / "story.txt"
     src.write_text("Chapter 1\n\nIt was a dark night. The wind howled loudly.\n\n"
                    "Chapter 2\n\nMorning came at last. Everyone was relieved.\n", encoding="utf-8")
-    out = _build(src, tmp_path / "lib", backend=FakeTTS())
+    out = build_into(src, tmp_path / "lib", backend=FakeTTS())
     m = json.loads((out / "book.json").read_text(encoding="utf-8"))
     assert m["complete"] and len(m["chapters"]) == 2
     assert m["chapters"][0]["sentences"][0]["text"] == "Chapter 1"
@@ -90,8 +76,8 @@ def test_bld12_build_selected_chapters_into_separate_folder(tmp_path):
     src.write_text("Chapter 1\n\nIt was a dark night. The wind howled.\n\n"
                    "Chapter 2\n\nMorning came at last. Everyone was relieved.\n\n"
                    "Chapter 3\n\nThe end came quietly. Nobody noticed at all.\n", encoding="utf-8")
-    full = _build(src, tmp_path / "lib", backend=FakeTTS())
-    part = _build(src, tmp_path / "lib", backend=FakeTTS(), chapters="2")
+    full = build_into(src, tmp_path / "lib", backend=FakeTTS())
+    part = build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters="2")
     assert part.name == f"{full.name}-ch2"
     m = json.loads((part / "book.json").read_text(encoding="utf-8"))
     assert m["complete"] and m["chapter_selection"] == "2"
@@ -99,35 +85,13 @@ def test_bld12_build_selected_chapters_into_separate_folder(tmp_path):
     full_m = json.loads((full / "book.json").read_text(encoding="utf-8"))
     assert len(full_m["chapters"]) == 3 and full_m["chapter_selection"] is None  # full book untouched
     with pytest.raises(ValueError, match="out of range"):
-        _build(src, tmp_path / "lib", backend=FakeTTS(), chapters="4")
+        build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters="4")
 
 
 # ---------------------------------------------------------------- chosen chapters added to one book (D-035)
 
-FOUR = "".join(f"Chapter {n}\n\nWord {n} came first. Then word {n} again.\n\n" for n in range(1, 5))
-
-
-def _four(tmp_path):
-    src = tmp_path / "four.txt"
-    src.write_text(FOUR, encoding="utf-8")
-    return src
-
-
 def _manifest(folder: Path) -> dict:
     return json.loads((folder / "book.json").read_text(encoding="utf-8"))
-
-
-class CountingTTS(FakeTTS):
-    def __init__(self, fail_after=None):
-        super().__init__()
-        self.calls, self.voices_used, self.fail_after = [], set(), fail_after
-
-    def synth(self, text, voice="af_heart", speed=1.0):
-        if self.fail_after is not None and len(self.calls) >= self.fail_after:
-            raise KeyboardInterrupt  # like Ctrl+C in the middle of a chapter
-        self.calls.append(text)
-        self.voices_used.add(voice)
-        return super().synth(text, voice, speed)
 
 
 def test_bld16_select_chapters():
@@ -140,9 +104,9 @@ def test_bld16_select_chapters():
 
 
 def test_bld14_chapters_added_into_one_book(tmp_path):
-    src = _four(tmp_path)
+    src = four_chapters(tmp_path)
     lib = tmp_path / "lib"
-    out = _build(src, lib, backend=FakeTTS(), chapters=[2], merge=True)
+    out = build_into(src, lib, backend=FakeTTS(), chapters=[2], merge=True)
     m = _manifest(out)
     assert out.name == build.make_book_id(build.load_book(src), src)  # the book's own folder, no -ch suffix
     assert [(c["number"], c["audio"], c["index"]) for c in m["chapters"]] == [(2, "ch001.m4a", 0)]
@@ -151,7 +115,7 @@ def test_bld14_chapters_added_into_one_book(tmp_path):
     m["created"] = 123
     (out / "book.json").write_text(json.dumps(m), encoding="utf-8")
 
-    assert _build(src, lib, backend=FakeTTS(), chapters=[4, 1], merge=True) == out
+    assert build_into(src, lib, backend=FakeTTS(), chapters=[4, 1], merge=True) == out
     m = _manifest(out)
     assert [(c["number"], c["audio"], c["index"]) for c in m["chapters"]] == [
         (1, "ch000.m4a", 0), (2, "ch001.m4a", 1), (4, "ch003.m4a", 2)]
@@ -160,18 +124,18 @@ def test_bld14_chapters_added_into_one_book(tmp_path):
     assert m["duration_ms"] == sum(c["duration_ms"] for c in m["chapters"])
     assert m["chapters"][0]["text_sha1"] == build.chapter_text_sha1(build.load_book(src).chapters[0].text)
 
-    _build(src, lib, backend=FakeTTS(), chapters=[3], merge=True)
+    build_into(src, lib, backend=FakeTTS(), chapters=[3], merge=True)
     m = _manifest(out)
     assert [c["number"] for c in m["chapters"]] == [1, 2, 3, 4] and m["complete"] is True
     assert not (tmp_path / "cache" / out.name).exists()  # complete: the sentence cache is removed
 
 
 def test_bld15_reconvert_one_chapter_in_another_voice(tmp_path):
-    src = _four(tmp_path)
+    src = four_chapters(tmp_path)
     lib = tmp_path / "lib"
-    out = _build(src, lib, backend=FakeTTS(), chapters=[1, 2], merge=True)
+    out = build_into(src, lib, backend=FakeTTS(), chapters=[1, 2], merge=True)
     emma = CountingTTS()
-    _build(src, lib, "bf_emma", backend=emma, chapters=[2], merge=True)
+    build_into(src, lib, "bf_emma", backend=emma, chapters=[2], merge=True)
     assert emma.voices_used == {"bf_emma"}  # the voice reaches the backend with every sentence (D-045)
     m = _manifest(out)
     assert [(c["number"], c["voice"]) for c in m["chapters"]] == [(1, "af_heart"), (2, "bf_emma")]
@@ -179,8 +143,8 @@ def test_bld15_reconvert_one_chapter_in_another_voice(tmp_path):
 
 
 def test_bld16_cli_selection_keeps_original_numbers(tmp_path):
-    src = _four(tmp_path)
-    out = _build(src, tmp_path / "lib", backend=FakeTTS(), chapters="2")
+    src = four_chapters(tmp_path)
+    out = build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters="2")
     m = _manifest(out)
     assert out.name.endswith("-ch2") and m["chapter_selection"] == "2"
     assert [(c["number"], c["audio"]) for c in m["chapters"]] == [(2, "ch001.m4a")]
@@ -190,7 +154,7 @@ def test_bld16_cli_selection_keeps_original_numbers(tmp_path):
 def test_bld17_merging_into_an_old_book(tmp_path):
     """A full book from before D-035: no numbers, no hashes, and chapter 2 was skipped (empty) when it was made. A
     merge is refused before it writes anything, and works once the book is upgraded."""
-    src = _four(tmp_path)
+    src = four_chapters(tmp_path)
     out = tmp_path / "library" / build.make_book_id(build.load_book(src), src)
     out.mkdir(parents=True)
     old = [{"index": i, "title": f"Chapter {n}", "audio": f"ch{n - 1:03d}.m4a", "duration_ms": 1, "sentences": []}
@@ -202,11 +166,11 @@ def test_bld17_merging_into_an_old_book(tmp_path):
     before = {f: f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()}
     tts = CountingTTS()
     with pytest.raises(OldFormat, match="migrate_library"):
-        _build(src, tmp_path / "library", backend=tts, chapters=[3], merge=True)
+        build_into(src, tmp_path / "library", backend=tts, chapters=[3], merge=True)
     assert {f: f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()} == before and not tts.calls
 
     assert migrate(DataPaths(tmp_path), apply=True)
-    _build(src, tmp_path / "library", backend=FakeTTS(), chapters=[3], merge=True)
+    build_into(src, tmp_path / "library", backend=FakeTTS(), chapters=[3], merge=True)
     m = _manifest(out)
     assert [(c["number"], c["audio"]) for c in m["chapters"]] == [(1, "ch000.m4a"), (3, "ch002.m4a"), (4, "ch003.m4a")]
     assert (out / "ch002.m4a").read_bytes() != b"old" and (out / "ch000.m4a").read_bytes() == b"old"
@@ -242,14 +206,14 @@ def test_bld19_interrupted_cache_write_leaves_no_half_entry(tmp_path, monkeypatc
 
 
 def test_bld20_chapter_size_and_time_change_when_reconverted(tmp_path):
-    src = _four(tmp_path)
-    out = _build(src, tmp_path / "lib", backend=FakeTTS(), chapters=[1, 2], merge=True)
+    src = four_chapters(tmp_path)
+    out = build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters=[1, 2], merge=True)
     first = {c["number"]: c for c in _manifest(out)["chapters"]}
     for c in first.values():
         st = (out / c["audio"]).stat()
         assert c["size_bytes"] == st.st_size > 0 and c["updated_ms"] == st.st_mtime_ns // 1_000_000
     # FakeTTS makes the same length in any voice, so the size may not change; the millisecond time does
-    _build(src, tmp_path / "lib", "bf_emma", backend=CountingTTS(), chapters=[2], merge=True)
+    build_into(src, tmp_path / "lib", "bf_emma", backend=CountingTTS(), chapters=[2], merge=True)
     again = {c["number"]: c for c in _manifest(out)["chapters"]}
     assert again[1] == first[1]  # untouched chapter: same version
     assert again[2]["size_bytes"] == (out / "ch001.m4a").stat().st_size > 0 and again[2]["voice"] == "bf_emma"
@@ -258,7 +222,7 @@ def test_bld20_chapter_size_and_time_change_when_reconverted(tmp_path):
 
 def test_bld21_cancel_stops_between_sentences_and_resumes(tmp_path):
     import threading
-    src = _four(tmp_path)
+    src = four_chapters(tmp_path)
     lib, stop = tmp_path / "lib", threading.Event()
 
     class StopAfter(CountingTTS):
@@ -269,31 +233,31 @@ def test_bld21_cancel_stops_between_sentences_and_resumes(tmp_path):
             return audio
 
     with pytest.raises(build.Cancelled):
-        _build(src, lib, backend=StopAfter(), merge=True, cancel=stop)
+        build_into(src, lib, backend=StopAfter(), merge=True, cancel=stop)
     out = lib / build.make_book_id(build.load_book(src), src)
     assert [c["number"] for c in _manifest(out)["chapters"]] == [1]
     assert not list(out.glob("*.tmp.m4a"))  # stopped between sentences, never inside ffmpeg
     assert len(list((tmp_path / "cache" / out.name).glob("*.npy"))) == 5
     resumed = CountingTTS()
-    _build(src, lib, backend=resumed, merge=True, cancel=threading.Event())
+    build_into(src, lib, backend=resumed, merge=True, cancel=threading.Event())
     assert "Word 2 came first." not in resumed.calls and len(resumed.calls) == 12 - 5
     assert _manifest(out)["complete"] is True
 
 
 def test_bld18_interrupted_selection_keeps_its_cache(tmp_path):
-    src = _four(tmp_path)
+    src = four_chapters(tmp_path)
     lib = tmp_path / "lib"
     with pytest.raises(KeyboardInterrupt):  # stops after 2 sentences of chapter 3
-        _build(src, lib, backend=CountingTTS(fail_after=2), chapters=[3, 4], merge=True)
+        build_into(src, lib, backend=CountingTTS(fail_after=2), chapters=[3, 4], merge=True)
     out = lib / build.make_book_id(build.load_book(src), src)
     assert not (out / "book.json").exists()
 
-    _build(src, lib, backend=FakeTTS(), chapters=[1], merge=True)  # another selection finishes meanwhile
+    build_into(src, lib, backend=FakeTTS(), chapters=[1], merge=True)  # another selection finishes meanwhile
     assert [c["number"] for c in _manifest(out)["chapters"]] == [1]
     assert len(list((tmp_path / "cache" / out.name).glob("*.npy"))) == 2  # chapter 3's sentences are still there
 
     resumed = CountingTTS()
-    _build(src, lib, backend=resumed, chapters=[3, 4], merge=True)
+    build_into(src, lib, backend=resumed, chapters=[3, 4], merge=True)
     assert "Chapter 3" not in resumed.calls and "Word 3 came first." not in resumed.calls
     assert "Then word 3 again." in resumed.calls
     assert [c["number"] for c in _manifest(out)["chapters"]] == [1, 3, 4]

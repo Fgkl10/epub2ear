@@ -12,8 +12,7 @@ from desktop import PROJECT
 from desktop.core import assets
 from desktop.paths import DataPaths
 from desktop.tts import backend
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 TTS = PROJECT / "desktop" / "tts"
 ENGINE_MODULES = ("kokoro", "piper", "azure", "piper_voices", "models")
@@ -120,7 +119,7 @@ def test_eng02_backend_defaults_have_no_assets(tmp_path):
     assert b.no_voices_message() == "X has no voices" and b.sample_name("v", "d1") == "x-v-d1.m4a"
 
 
-def test_eng03_unknown_engine_and_engine_without_assets(api):  # noqa: F811
+def test_eng03_unknown_engine_and_engine_without_assets(api):
     assert api.get(f"{V1}/engines/nope/assets").status_code == 404
     assert api.post(f"{V1}/engines/nope/assets/x").status_code == 404
     assert api.get(f"{V1}/engines/azure/assets").json() == {"engine": "azure", "groups": []}
@@ -128,15 +127,15 @@ def test_eng03_unknown_engine_and_engine_without_assets(api):  # noqa: F811
     assert api.delete(f"{V1}/engines/azure/assets/x").status_code == 404
 
 
-def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):  # noqa: F811
+def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):
     """A made-up engine, registered only through engines(): picked, its voices downloaded, a book converted."""
     url = f"{V1}/engines/new/assets"
     s = api.get(f"{V1}/settings/tts").json()
     assert {"id": "new", "name": "New TTS", "available": True, "reason": None, "note_key": None} in s["backends"]
     assert api.put(f"{V1}/settings/tts", json={"backend": "new"}).status_code == 200
 
-    draft_id = _upload(api, "story.txt", STORY.encode())  # cleaning needs no voice
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())  # cleaning needs no voice
+    wait_draft(api, draft_id, "review")
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
     assert r.status_code == 400 and r.json()["detail"] == "New TTS: download a voice first"  # its own message
 
@@ -157,7 +156,7 @@ def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):  # no
 
     assert api.get(f"{V1}/voices/nx_one/sample").status_code == 200
     assert list(api.ctx.paths.samples.glob("newtts_nx_one_*.m4a"))  # its own sample file name
-    d = _approve(api, draft_id)
+    d = approve_draft(api, draft_id)
     assert api.get(f"{V1}/books/{d['book_id']}").json()["voice"] == "nx_one"
 
     api.ctx.jobs.jobs["x"] = {"status": "queued", "voice": "nx_one"}
@@ -169,7 +168,7 @@ def test_eng04_a_new_engine_needs_no_server_or_page_code(api, new_engine):  # no
     assert api.delete(f"{url}/nope").status_code == 404
 
 
-def test_eng05_assets_of_an_engine_not_in_use(api, new_engine):  # noqa: F811
+def test_eng05_assets_of_an_engine_not_in_use(api, new_engine):
     """Settings can manage an engine's assets while another engine converts; the one in use is left alone."""
     before = api.ctx.speech.tts
     new_engine.have.add("nx_two")

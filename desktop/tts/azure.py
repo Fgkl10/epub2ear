@@ -120,7 +120,7 @@ class AzureBackend(Backend):
         for attempt in range(TRIES):
             req = urllib.request.Request(_host(region) + path, data=body, headers=req_headers, method=method)
             try:
-                with _urlopen(req, timeout=TIMEOUT_S) as r:
+                with urlopen(req, timeout=TIMEOUT_S) as r:
                     return r.read()
             except urllib.error.HTTPError as e:
                 if e.code in (401, 403):
@@ -135,7 +135,7 @@ class AzureBackend(Backend):
                 last = str(getattr(e, "reason", e))
                 wait = 2 ** attempt
             if attempt < TRIES - 1:
-                _sleep(wait)
+                sleep(wait)
         raise AzureError(f"Azure speech request failed after {TRIES} tries ({last})")
 
     # ---- voices
@@ -177,7 +177,7 @@ class AzureBackend(Backend):
     def default_voice(self, lang: str) -> str:
         ids = self.voices(lang)
         want = DEFAULT_VOICES.get(lang)
-        if any(v.id == want for v in ids):
+        if want is not None and any(v.id == want for v in ids):
             return want
         female = [v.id for v in ids if v.gender == "female"]
         if female or ids:
@@ -202,14 +202,14 @@ class AzureBackend(Backend):
         return pcm_to_float(data)
 
 
-_sleep = time.sleep  # the tests replace these two
-_urlopen = urllib.request.urlopen
+sleep = time.sleep  # the tests replace these two
+urlopen = urllib.request.urlopen
 
 
 def _retry_after(value: str | None, attempt: int) -> float:
     try:
-        return min(max(float(value), 0.0), 60.0)
-    except (TypeError, ValueError):
+        return min(max(float(value or ""), 0.0), 60.0)
+    except ValueError:  # no value, or a date
         return float(2 ** attempt)
 
 

@@ -23,9 +23,9 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 from ..core.normalize import BACK_MATTER_TITLES
-from ..core.parse import CJK, Chapter, _is_front_matter_title, unwrap
+from ..core.parse import CJK, Chapter, is_front_matter_title, unwrap
 from .engine import Line, Page, Word
-from .scanned import ScanResult, _short
+from .scanned import ScanResult, short
 
 BAND = 0.012  # running headers / footers of a book sit within this of one height on every page
 MIN_BAND_PAGES = 0.5  # ... on at least this share of the pages with text
@@ -71,7 +71,8 @@ def _height(ln: Line) -> float:
 
 
 def _spacing(pages: list[Page]) -> float:
-    gaps = [b.box[1] - a.box[1] for page in pages for a, b in zip(page, page[1:]) if 0 < b.box[1] - a.box[1] < 0.1]
+    gaps = [b.box[1] - a.box[1] for page in pages for a, b in zip(page, page[1:], strict=False)
+            if 0 < b.box[1] - a.box[1] < 0.1]
     return statistics.median(gaps) if gaps else 0.025
 
 
@@ -165,7 +166,7 @@ def strip_margins(pages: list[Page], result: ScanResult) -> tuple[list[Page], li
         last = max(i for i, n in enumerate(numbered) if n)
         back = " ".join(ln.text for page in out[last + 1:] for ln in page)
         if back.strip():
-            result.removed.append(("back cover (after the last numbered page)", _short(back)))
+            result.removed.append(("back cover (after the last numbered page)", short(back)))
         out, headers = out[:last + 1], headers[:last + 1]
     return out, headers
 
@@ -182,7 +183,8 @@ def drop_notes(pages: list[Page], result: ScanResult) -> list[Page]:
         lefts = [ln.box[0] for ln in page if _chars(ln.text) >= 10 and not _NOTE_START.match(ln.text)]
         margin = statistics.median(lefts) if lefts else None
 
-        def hangs(ln: Line) -> bool:  # a note number left of the body text ('18世纪末…' at the margin is text)
+        # a note number left of the body text ('18世纪末…' at the margin is text)
+        def hangs(ln: Line, page: Page = page, margin: float | None = margin) -> bool:
             return (_NOTE_START.match(ln.text) is not None and _chars(ln.text) >= 4
                     and (margin is None or ln.box[0] < margin - 1.5 * _char_width(page)))
         if start is None and in_notes and page and hangs(page[0]):
@@ -196,7 +198,7 @@ def drop_notes(pages: list[Page], result: ScanResult) -> list[Page]:
         if start is None:
             out.append(page)
             continue
-        result.removed.append(("notes (注释)", _short(" ".join(ln.text for ln in page[start:end]))))
+        result.removed.append(("notes (注释)", short(" ".join(ln.text for ln in page[start:end]))))
         out.append(page[:start] + page[end:])
     return out
 
@@ -221,7 +223,7 @@ def _is_labelled_title(text: str) -> bool:
 
 def _is_matter_title(text: str) -> bool:
     key = re.sub(r"\s+", " ", text.strip().lower())
-    return _is_front_matter_title(text) or key in BACK_MATTER_TITLES
+    return is_front_matter_title(text) or key in BACK_MATTER_TITLES
 
 
 def contents_text(pages: list[Page]) -> str:
@@ -294,15 +296,15 @@ def find_headings(pages: list[Page], headers: list[str], result: ScanResult) -> 
     # them; they stay in the text as lines and don't cut.
     others = [k for k, is_chapter in chapter_label.items() if not is_chapter]
     if others and any(chapter_label.values()):
-        kept = [_title(found[k]) for k in others if found[k]]
+        kept = [spaced_title(found[k]) for k in others if found[k]]
         result.notes.append(f"labelled headings kept inside the chapters ({len(kept)}): " + ", ".join(kept[:8])
                             + (" …" if len(kept) > 8 else ""))
         for k in others:
             del found[k]
-    return {k: _title(t) for k, t in found.items()}
+    return {k: spaced_title(t) for k, t in found.items()}
 
 
-def _title(text: str) -> str:
+def spaced_title(text: str) -> str:
     """'第一部分泛 论' -> '第一部分泛论', '第一章  基本的划分' -> '第一章 基本的划分': no letter-spacing, one space after a label."""
     text = re.sub(rf"(?<=[{CJK}])\s+(?=[{CJK}])", "", text.strip())
     m = _LABEL.match(text)
@@ -335,9 +337,9 @@ class _Section:
         """Text on the heading's page that the chapter repeats later is a pull quote (a chapter opener's caption):
         read once, in the text."""
         keep = []
-        for i, (para, page) in enumerate(zip(self.paras, self.pages)):
+        for i, (para, page) in enumerate(zip(self.paras, self.pages, strict=False)):
             if page == self.page and _repeated(para, self.paras[i + 1:]):
-                result.removed.append((f"pull quote, repeated in the text: {self.title}", _short(para)))
+                result.removed.append((f"pull quote, repeated in the text: {self.title}", short(para)))
             else:
                 keep.append(para)
         self.paras = keep
@@ -391,7 +393,7 @@ def rebuild_zh(pages: list[Page]) -> ScanResult:
             result.chapters.append(Chapter(FULL_TEXT, "\n".join([FULL_TEXT] + front.paras)))
         return result
     if front.paras:
-        result.removed.append(("before the first chapter (cover, front matter)", _short(" ".join(front.paras))))
+        result.removed.append(("before the first chapter (cover, front matter)", short(" ".join(front.paras))))
     marks = 0
     for sec in sections:
         sec.drop_pull_quotes(result)

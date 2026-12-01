@@ -4,7 +4,7 @@ from __future__ import annotations
 import queue
 import threading
 import traceback
-from typing import Callable
+from collections.abc import Callable
 
 
 class Worker:
@@ -12,7 +12,7 @@ class Worker:
 
     def __init__(self, handle: Callable[[str], None]) -> None:
         self._handle = handle
-        self._queue: "queue.Queue[str | None]" = queue.Queue()
+        self._queue: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._closing = False
 

@@ -9,9 +9,16 @@ from desktop.core.parse import load_book
 from desktop.paths import DataPaths
 from desktop.tts import build
 from tests.epub_factory import (
-    JPG_BYTES, PNG_BYTES, build_epub, empty_spec, guide_spec, novel_spec, single_file_spec, untitled_spec,
+    JPG_BYTES,
+    PNG_BYTES,
+    build_epub,
+    empty_spec,
+    guide_spec,
+    novel_spec,
+    single_file_spec,
+    untitled_spec,
 )
-from tests.test_desktop import FakeTTS
+from tests.helpers import FakeTTS
 
 
 @pytest.fixture
@@ -48,16 +55,16 @@ def test_par07_footnote_markers_removed(novel):
 def test_par07_note_links_without_sup_removed_cross_references_kept():
     from desktop.core.parse import body_blocks, clean_body
 
-    html = ("<html><body>"
-            '<p>The mill stopped at noon. <a href="#page_3"><span class="c9">2</span></a> It was quiet.</p>'
-            '<p>Nobody came back<a href="notes.xhtml#n4">4</a>, not even the miller<a href="#n5">[5]</a>.</p>'
-            '<p><a href="#n2">2</a> A note at the end of the chapter, opening with its backlink.</p>'
-            '<p>See Chapters <a href="c9.xhtml">9</a> through <a href="c11.xhtml">11</a>, '
-            '<a href="c24.xhtml">24</a>, and <a href="c33.xhtml">33</a>, Figure <a href="#f5">5</a>, '
-            'page <a href="#p12">12</a> and Lens #<a href="#l3">3</a>.</p>'
-            '<p><a href="c12.xhtml">12</a></p>'  # a link alone on its line: a contents entry or page number
-            '<p>Read it at <a href="https://example.com/7">7</a> today.</p>'
-            "</body></html>").encode()
+    html = (b"<html><body>"
+            b'<p>The mill stopped at noon. <a href="#page_3"><span class="c9">2</span></a> It was quiet.</p>'
+            b'<p>Nobody came back<a href="notes.xhtml#n4">4</a>, not even the miller<a href="#n5">[5]</a>.</p>'
+            b'<p><a href="#n2">2</a> A note at the end of the chapter, opening with its backlink.</p>'
+            b'<p>See Chapters <a href="c9.xhtml">9</a> through <a href="c11.xhtml">11</a>, '
+            b'<a href="c24.xhtml">24</a>, and <a href="c33.xhtml">33</a>, Figure <a href="#f5">5</a>, '
+            b'page <a href="#p12">12</a> and Lens #<a href="#l3">3</a>.</p>'
+            b'<p><a href="c12.xhtml">12</a></p>'  # a link alone on its line: a contents entry or page number
+            b'<p>Read it at <a href="https://example.com/7">7</a> today.</p>'
+            b"</body></html>")
     text = "\n".join(" ".join(lines) for _, lines in body_blocks(clean_body(html)))
     assert "The mill stopped at noon. It was quiet." in text
     assert "Nobody came back, not even the miller." in text

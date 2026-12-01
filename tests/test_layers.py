@@ -104,6 +104,48 @@ def test_lay04_cleaning_without_ocr_never_loads_it():
     assert out.stdout.strip() == "[]", out.stdout + out.stderr
 
 
+def _private(name: str) -> bool:
+    return name.startswith("_") and not name.endswith("__")
+
+
+def _private_uses(tree: ast.AST):
+    """(line, name) for every private name taken from somewhere else: an import, an attribute of anything but
+    self/cls/super(), or a name given to monkeypatch.setattr(), getattr() and the like."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            yield from ((node.lineno, a.name) for a in node.names if _private(a.name))
+        elif isinstance(node, ast.Import):
+            yield from ((node.lineno, a.name) for a in node.names if any(map(_private, a.name.split("."))))
+        elif isinstance(node, ast.Attribute) and _private(node.attr):
+            if ast.unparse(node.value) not in ("self", "cls", "super()"):
+                yield node.lineno, ast.unparse(node)
+        elif isinstance(node, ast.Call):
+            called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            if called in ("setattr", "getattr", "hasattr", "delattr") and ast.unparse(node.args[0]) != "self":
+                for arg in node.args[:2]:  # (object, "name") or monkeypatch's "module.name"
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                            and _private(arg.value.rsplit(".", 1)[-1]):
+                        yield node.lineno, arg.value
+
+
+def test_lay06_no_private_names_from_other_modules():
+    """In the code and in the tests (D-060). A name that others need is public."""
+    files = [*DESKTOP.rglob("*.py"), *(PROJECT / "tests").rglob("*.py")]
+    assert len(files) > 40
+    problems = [f"{f.relative_to(PROJECT).as_posix()}:{line} {name}" for f in files
+                for line, name in _private_uses(ast.parse(f.read_text(encoding="utf-8")))]
+    assert problems == []
+
+
+def test_lay06_finds_every_kind_of_use():
+    code = ("from a import _b\nimport a._c\na._d()\nself.x._e = 1\nmonkeypatch.setattr(a, '_f', 1)\n"
+            "monkeypatch.setattr('a._g', 1)\ngetattr(a, '_h')\n"
+            "from __future__ import annotations\nself._ok\ncls._ok\nsuper()._ok()\na.__name__\n_ok()\n"
+            "getattr(self, '_ok')\nsetattr(a, 'b', '_ok')\n")
+    found = list(_private_uses(ast.parse(code)))
+    assert sorted(line for line, _ in found) == [1, 2, 3, 4, 5, 6, 7]
+
+
 def test_lay05_installed_commands_point_at_mains():
     text = (PROJECT / "pyproject.toml").read_text(encoding="utf-8")
     scripts = dict(re.findall(r'^((?:epub2ear|ebook)-[\w-]+)\s*=\s*"([\w.:]+)"', text, re.M))

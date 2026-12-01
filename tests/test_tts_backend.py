@@ -9,8 +9,7 @@ from desktop.paths import DataPaths
 from desktop.server.context import AppContext
 from desktop.tts import backend, build, voice_traits
 from desktop.tts.kokoro import KokoroBackend
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 
 def test_tts10_kokoro_cache_key_unchanged(tmp_path):
@@ -90,7 +89,7 @@ def test_tts19_every_kokoro_voice_is_measured(monkeypatch):
     assert KokoroBackend(DataPaths.from_env()).voice("af_nicole").traits == ("low", "slow")
 
 
-def test_tts20_info_names_every_voice(api):  # noqa: F811
+def test_tts20_info_names_every_voice(api):
     for lang in api.get(f"{V1}/info").json()["languages"]:
         assert [d["id"] for d in lang["voice_details"]] == lang["voices"]
     en = api.get(f"{V1}/info").json()["languages"][0]["voice_details"]
@@ -151,7 +150,7 @@ def test_tts14_which_backend(tmp_path, monkeypatch, other):
     assert backend.chosen(tmp_path) == ("kokoro", None)
 
 
-def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F811
+def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):
     old, freed = api.ctx.speech.tts, []
     monkeypatch.setattr(old, "unload", lambda repo=None: freed.append(repo), raising=False)
     s = api.get(f"{V1}/settings/tts").json()
@@ -161,8 +160,8 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
         {"id": "azure", "name": "Azure AI Speech", "available": False},
         {"id": "piper", "name": "Piper", "available": False},  # not installed in tests (conftest, D-050)
         {"id": "other", "name": "Other TTS", "available": True}]
-    draft_id = _upload(api, "story.txt", STORY.encode())  # af_heart, picked with Kokoro
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())  # af_heart, picked with Kokoro
+    wait_draft(api, draft_id, "review")
 
     api.ctx.jobs.jobs["x"] = {"status": "running", "voice": "af_heart"}
     r = api.put(f"{V1}/settings/tts", json={"backend": "other"})
@@ -176,13 +175,13 @@ def test_tts15_switch_backend_on_the_page(api, other, monkeypatch):  # noqa: F81
     info = api.get(f"{V1}/info").json()
     assert info["voices"] == ["ox_one"] and [lang["code"] for lang in info["languages"]] == ["en"]
     assert api.get(f"{V1}/voices/af_heart/sample").status_code == 404
-    d = _approve(api, draft_id)  # the draft's Kokoro voice gives way to the new backend's default
+    d = approve_draft(api, draft_id)  # the draft's Kokoro voice gives way to the new backend's default
     book = api.get(f"{V1}/books/{d['book_id']}").json()
     assert book["voice"] == "ox_one" and book["chapters"][0]["duration_ms"] > 0
     assert freed == [None]  # the whole Kokoro model was freed
 
 
-def test_tts16_backend_fixed_at_start(api, other, monkeypatch):  # noqa: F811
+def test_tts16_backend_fixed_at_start(api, other, monkeypatch):
     api.ctx.speech.cli = "kokoro"
     api.ctx.speech.tts = None  # made again from the setting, as at server start
     assert api.get(f"{V1}/settings/tts").json()["fixed_by"] == "--tts"

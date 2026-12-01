@@ -153,7 +153,7 @@ class ZhOcr:
         try:
             for step in STEPS:
                 self.step = step
-                getattr(self, f"_step_{step}")(log)
+                getattr(self, f"step_{step}")(log)
         except Exception as e:
             log.flush()
             log.seek(0)
@@ -167,18 +167,18 @@ class ZhOcr:
             self.step = None
 
     @staticmethod
-    def _run(cmd: list[str], log, env: dict | None = None) -> None:
+    def run_command(cmd: list[str], log, env: dict | None = None) -> None:
         log.write("$ " + " ".join(cmd) + "\n")
         log.flush()
         done = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=_NO_WINDOW)
         if done.returncode:
             raise RuntimeError(f"{Path(cmd[0]).name} exited with code {done.returncode}")
 
-    def _step_venv(self, log) -> None:
+    def step_venv(self, log) -> None:
         shutil.rmtree(VENV, ignore_errors=True)
-        self._run([sys.executable, "-m", "venv", str(VENV)], log)
+        self.run_command([sys.executable, "-m", "venv", str(VENV)], log)
 
-    def _step_packages(self, log) -> None:
+    def step_packages(self, log) -> None:
         import os
 
         from .engine import zh_python
@@ -192,7 +192,7 @@ class ZhOcr:
         environ = dict(os.environ, PIP_CACHE_DIR=str(PIP_CACHE), TMP=str(tmp), TEMP=str(tmp), TMPDIR=str(tmp))
         for attempt in range(1, PIP_TRIES + 1):
             try:
-                self._run(cmd, log, environ)
+                self.run_command(cmd, log, environ)
                 break
             except RuntimeError:
                 if attempt == PIP_TRIES:
@@ -200,7 +200,7 @@ class ZhOcr:
                 log.write(f"\n--- try {attempt + 1} of {PIP_TRIES}: finished downloads come from the cache ---\n")
         shutil.rmtree(PIP_CACHE, ignore_errors=True)  # installed: the 4 GB of wheels are not needed again
 
-    def _step_models(self, log) -> None:
+    def step_models(self, log) -> None:
         import numpy as np
 
         from .engine import ChineseEngine

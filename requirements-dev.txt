@@ -1,0 +1,4 @@
+# Lint and type checks, run by CI (D-060); the settings are in pyproject.toml.
+# Pinned: a new version can bring new rules, so updating them is its own change.
+ruff==0.17.6
+mypy==2.4.1

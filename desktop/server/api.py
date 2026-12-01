@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import socket
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -44,15 +44,15 @@ class Address(BaseModel):
     adapter: str = Field(description="The network adapter's name (e.g. \"ZeroTier Virtual Port\"), \"typed\", or \"\"")
     url: str = Field(description="http://address:port")
     pair_url: str = Field(description="url + /#token=… : what the QR code holds")
-    qr_svg: Optional[str] = Field(description="QR code of pair_url as SVG, or null")
+    qr_svg: str | None = Field(description="QR code of pair_url as SVG, or null")
 
 
 class VoiceDetail(BaseModel):
     id: str
     gender: Literal["female", "male"]
-    accent: Optional[Literal["us", "gb"]] = Field(description="English voices: American or British")
-    name: Optional[str] = Field(description="The voice's own name ('Heart'); null for a numbered voice")
-    number: Optional[int] = Field(description="A numbered voice's number (Kokoro v1.1-zh's zf_001 = 1)")
+    accent: Literal["us", "gb"] | None = Field(description="English voices: American or British")
+    name: str | None = Field(description="The voice's own name ('Heart'); null for a numbered voice")
+    number: int | None = Field(description="A numbered voice's number (Kokoro v1.1-zh's zf_001 = 1)")
     traits: list[Literal["low", "high", "slow", "fast"]] = Field(
         description="Measured, relative to the voices of the same model, language and gender: pitch low/high, "
                     "pace slow/fast; none for the middle third (D-046)")
@@ -71,7 +71,7 @@ class Info(BaseModel):
     api_version: int
     name: str = Field(description="The PC's host name")
     url: str = Field(description="The address the phone connects to by default (the local one, or --advertise)")
-    qr_svg: Optional[str] = Field(description="QR code to pair a phone at url (holds the token), or null")
+    qr_svg: str | None = Field(description="QR code to pair a phone at url (holds the token), or null")
     urls: list[Address] = Field(description="Every address of the PC, the default first, each with its own QR code")
     voices: list[str] = Field(description="Every voice, all languages (apps before D-043 read only this)")
     default_voice: str = Field(description="The English default voice")
@@ -83,30 +83,30 @@ class Info(BaseModel):
 
 
 class AssetFact(BaseModel):
-    key: Optional[str] = Field(description="An i18n key of the web page, filled with params; null: show text")
+    key: str | None = Field(description="An i18n key of the web page, filled with params; null: show text")
     params: dict
     text: str
 
 
 class AssetRow(BaseModel):
     id: str
-    language: Optional[Literal["en", "zh"]] = Field(description="Rows are grouped by language; null: no heading")
-    voice: Optional[VoiceDetail] = Field(description="A voice: named like the voice lists name it")
-    label_key: Optional[str] = Field(description="Else the label: an i18n key filled with label_params")
+    language: Literal["en", "zh"] | None = Field(description="Rows are grouped by language; null: no heading")
+    voice: VoiceDetail | None = Field(description="A voice: named like the voice lists name it")
+    label_key: str | None = Field(description="Else the label: an i18n key filled with label_params")
     label_params: dict
     facts: list[AssetFact]
-    size_bytes: Optional[int]
-    link: Optional[str] = Field(description="More about it (a model card), shown as link_key")
-    link_key: Optional[str]
+    size_bytes: int | None
+    link: str | None = Field(description="More about it (a model card), shown as link_key")
+    link_key: str | None
     installed: bool = Field(description="Downloaded; for a toggle group: ticked")
     installing: bool
     removing: bool = Field(description="A slow delete is running: no install or delete meanwhile")
     done_bytes: int = Field(description="Downloaded so far, while installing")
     total_bytes: int
-    status_key: Optional[str] = Field(description="What it is doing now (an install step, deleting): an i18n key "
+    status_key: str | None = Field(description="What it is doing now (an install step, deleting): an i18n key "
                                                   "filled with status_params")
     status_params: dict
-    error: Optional[str] = Field(description="Why the last download failed")
+    error: str | None = Field(description="Why the last download failed")
     installable: bool = Field(description="False when it is set up outside the app: no Download")
     deletable: bool = Field(description="False for a file the user put there themselves")
     in_use: bool = Field(description="It is working right now: Delete would be refused")
@@ -122,9 +122,9 @@ class AssetGroup(BaseModel):
                                                             "toggle: a tick per row (POST ticks, DELETE unticks)")
     title_key: str
     about_key: str
-    status_key: Optional[str] = Field(description="A line under the about text, filled with status_params")
+    status_key: str | None = Field(description="A line under the about text, filled with status_params")
     status_params: dict
-    confirm_delete_key: Optional[str] = Field(description="Ask before DELETE, filled with {id}")
+    confirm_delete_key: str | None = Field(description="Ask before DELETE, filled with {id}")
     assets: list[AssetRow]
 
 
@@ -137,15 +137,15 @@ class TtsBackend(BaseModel):
     id: str
     name: str
     available: bool = Field(description="False when it can't be used now (Azure without its key, D-048)")
-    reason: Optional[str] = Field(description="Why it can't be used, else null")
-    note_key: Optional[str] = Field(None, description="An i18n key the page shows while this engine is picked or "
+    reason: str | None = Field(description="Why it can't be used, else null")
+    note_key: str | None = Field(None, description="An i18n key the page shows while this engine is picked or "
                                                       "not set up (Azure's privacy and cost note)")
 
 
 class TtsSetting(BaseModel):
     backend: str = Field(description="The TTS backend in use (D-045)")
     backends: list[TtsBackend] = Field(description="The backends this server can use")
-    fixed_by: Optional[str] = Field(description='"--tts", "EPUB2EAR_TTS" or the old "EBOOK_AUDIO_TTS" when one of '
+    fixed_by: str | None = Field(description='"--tts", "EPUB2EAR_TTS" or the old "EBOOK_AUDIO_TTS" when one of '
                                                 "them chose the backend at server start: it can't be changed here then")
 
 
@@ -189,14 +189,14 @@ class Draft(BaseModel):
     speed: float = 1.0
     ocr: str = "auto"
     ocr_lang: str = Field("en", description="The language the scan is read in (D-054)")
-    error: Optional[str] = None
+    error: str | None = None
     created: float = 0
     chapters: int = 0
     checks: int = 0
-    job_id: Optional[str] = None
-    book_id: Optional[str] = Field(None, description="The library book, set when a conversion is approved")
+    job_id: str | None = None
+    book_id: str | None = Field(None, description="The library book, set when a conversion is approved")
     source_sha1: str = ""
-    last_chapters: Optional[list[int]] = Field(None, description="The chapters of the last approval (null = all)")
+    last_chapters: list[int] | None = Field(None, description="The chapters of the last approval (null = all)")
     converted: list[int] = Field([], description="1-based chapters already in the library book with this text")
     stage: DraftStage = Field(description="The list to show it in: cleaning (or failed), ready (to convert), or "
                                           "converting (also converted)")
@@ -207,13 +207,13 @@ class Draft(BaseModel):
 
 
 class DraftDetail(Draft):
-    report: Optional[Report] = Field(description="The cleaning report; null until cleaned")
-    book_voice: Optional[str] = Field(None, description="The library book's voice (latest conversion), or null")
-    book_speed: Optional[float] = None
-    start_voice: Optional[str] = Field(description="The voice to start the picker on: the library book's, or its "
+    report: Report | None = Field(description="The cleaning report; null until cleaned")
+    book_voice: str | None = Field(None, description="The library book's voice (latest conversion), or null")
+    book_speed: float | None = None
+    start_voice: str | None = Field(description="The voice to start the picker on: the library book's, or its "
                                                    "language's default when that one can't read it. null: the "
                                                    "client's remembered voice for the language, else its default")
-    start_speed: Optional[float] = Field(description="The library book's speed; null: the client's remembered speed")
+    start_speed: float | None = Field(description="The library book's speed; null: the client's remembered speed")
 
 
 class DraftCreated(BaseModel):
@@ -236,9 +236,9 @@ class Replaced(BaseModel):
 
 
 class ApproveRequest(BaseModel):
-    voice: Optional[str] = Field(None, description="Defaults to the voice chosen at upload")
-    speed: Optional[float] = Field(None, description="0.5 to 2.0; defaults to the speed chosen at upload")
-    chapters: Optional[list[int]] = Field(
+    voice: str | None = Field(None, description="Defaults to the voice chosen at upload")
+    speed: float | None = Field(None, description="0.5 to 2.0; defaults to the speed chosen at upload")
+    chapters: list[int] | None = Field(
         None, description="1-based chapter numbers to convert into the book's library entry, replacing those chapters "
                           "and keeping the others; null, or all of them, converts every chapter")
 
@@ -260,10 +260,10 @@ class Job(BaseModel):
     done: int = Field(description="Sentences made so far")
     total: int = Field(description="Sentences in the book (0 until known)")
     message: str
-    book_id: Optional[str]
-    error: Optional[str]
+    book_id: str | None
+    error: str | None
     created: float
-    draft_id: Optional[str]
+    draft_id: str | None
     visible: bool = Field(description="Worth showing: not ended, failed, or queued in the last 10 minutes")
     actions: JobActions
 
@@ -271,12 +271,12 @@ class Job(BaseModel):
 class BookSummary(BaseModel):
     id: str
     title: str
-    author: Optional[str] = ""
-    cover: Optional[str] = Field(None, description="File name of the cover under /files/, or null")
-    voice: Optional[str]
+    author: str | None = ""
+    cover: str | None = Field(None, description="File name of the cover under /files/, or null")
+    voice: str | None
     complete: bool = Field(description="True when every chapter of the book is converted (D-035)")
     chapters: int = Field(description="Chapters converted so far")
-    chapters_total: Optional[int] = Field(None, description="Chapters in the book (null when not known, D-059)")
+    chapters_total: int | None = Field(None, description="Chapters in the book (null when not known, D-059)")
     converting: bool = Field(False, description="A conversion for this book is queued or running")
     duration_ms: int
     size_bytes: int
@@ -289,7 +289,7 @@ class Sentence(BaseModel):
     p: int = Field(description="Paragraph number in the chapter")
     text: str
     start_ms: int
-    end_ms: Optional[int] = None
+    end_ms: int | None = None
 
 
 class BookChapter(BaseModel):
@@ -311,10 +311,10 @@ class Book(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str
     title: str
-    author: Optional[str] = ""
-    cover: Optional[str] = None
-    voice: Optional[str] = None
-    speed: Optional[float] = None
+    author: str | None = ""
+    cover: str | None = None
+    voice: str | None = None
+    speed: float | None = None
     language: str = Field("en", description="\"en\" or \"zh\"")
     complete: bool = False
     created: float = 0
@@ -426,7 +426,7 @@ def voice_sample(ctx: Ctx, voice: str) -> FileResponse:
 # ---------------------------------------------------------------- drafts: clean and review
 
 @router.post("/drafts", response_model=DraftCreated, responses=ERRORS, tags=["drafts"])
-def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: Optional[str] = Form(None), speed: float = Form(1.0),
+def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: str | None = Form(None), speed: float = Form(1.0),
                  auto: bool = Form(False), ocr: str = Form("auto"), ocr_lang: str = Form("en")) -> dict:
     """Upload an .epub, .pdf or .txt to clean. auto=true converts right after cleaning, with no review stop.
     ocr (PDF only): auto, always or never. ocr_lang: the language of a scanned book, en or zh (D-054)."""
@@ -435,7 +435,7 @@ def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: Optional[str] = 
 
 
 @router.post("/drafts/cleaned", response_model=CleanedCreated, responses=ERRORS, tags=["drafts"])
-def create_cleaned(ctx: Ctx, file: UploadFile = File(...), voice: Optional[str] = Form(None),
+def create_cleaned(ctx: Ctx, file: UploadFile = File(...), voice: str | None = Form(None),
                    speed: float = Form(1.0)) -> dict:
     """Upload a book that is already cleaned (a .std.epub from the CLI or Sigil); it converts right away."""
     draft = ctx.drafts.create_cleaned(file.file, _upload_name(file), voice, speed)
@@ -472,7 +472,7 @@ def replace_std(ctx: Ctx, draft_id: str, file: UploadFile = File(...)) -> dict:
 
 
 @router.post("/drafts/{draft_id}/approve", response_model=JobCreated, responses=ERRORS, tags=["drafts"])
-def approve(ctx: Ctx, draft_id: str, body: Optional[ApproveRequest] = None) -> dict:
+def approve(ctx: Ctx, draft_id: str, body: ApproveRequest | None = None) -> dict:
     """Convert the cleaned book. Converting a done draft again resumes from the cached sentences."""
     body = body or ApproveRequest()
     return {"job_id": ctx.drafts.approve(draft_id, body.voice, body.speed, body.chapters)["id"]}

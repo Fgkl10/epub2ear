@@ -353,6 +353,9 @@ G2P) and `opencc-python-reimplemented` (Traditional → Simplified for pronuncia
 `pymupdf`, `pysbd`, `fastapi`, `uvicorn`, `python-multipart`, `zeroconf`, `qrcode`, `ifaddr` (the PC's addresses), and
 **ffmpeg on PATH**.
 
+For development: ruff and mypy, pinned in `requirements-dev.txt`, with their settings in `pyproject.toml` (D-060).
+No module uses another module's `_private` names; `tests/test_layers.py` checks it, also for the tests (LAY-06).
+
 Optional, for the Piper engine only: `piper-tts[zh]` (GPL-3.0, with onnxruntime and g2pW) from
 `requirements-piper.txt` (D-050). It is not in `requirements.txt` or `requirements-ci.txt`; the tests use a fake
 `piper` module.

@@ -17,14 +17,14 @@ from . import piper_voices
 from .backend import Backend, EngineInfo
 
 SAMPLE_RATE = 22050  # every catalog voice's; a voice at another rate (an own low-quality one) is resampled to it
-_SPEC = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
+ENGINE_MODULE = "piper"  # the module engine_installed() looks for (tests point it elsewhere)
 
 NOT_INSTALLED = "Piper isn't installed: pip install -r requirements-piper.txt, then restart the server"
 NO_VOICES = "No Piper voice yet: download one under Piper voices in Settings"  # refuses converting, not picking
 
 
 def engine_installed() -> bool:
-    return importlib.util.find_spec(_SPEC) is not None
+    return importlib.util.find_spec(ENGINE_MODULE) is not None
 
 
 def _voices() -> list[Voice]:

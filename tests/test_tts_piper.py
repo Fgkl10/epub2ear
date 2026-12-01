@@ -12,8 +12,7 @@ import pytest
 from desktop.core.background import BackgroundInstall
 from desktop.paths import DataPaths
 from desktop.tts import backend, piper, piper_voices
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 AMY, HIFI, CHAOWEN = "en_US-amy-medium", "en_US-hifi_tts_92-medium", "zh_CN-chaowen-medium"
 
@@ -83,8 +82,8 @@ def hub(monkeypatch, tmp_path):
     fake.PiperVoice, fake.SynthesisConfig = FakeVoice, lambda **kw: types.SimpleNamespace(**kw)
     monkeypatch.setitem(sys.modules, "piper", fake)
     monkeypatch.setattr(piper, "engine_installed", lambda: True)
-    monkeypatch.setattr(piper_voices, "_cached", h.cached)
-    monkeypatch.setattr(piper_voices, "_hub_download", h.download)
+    monkeypatch.setattr(piper_voices, "cached_file", h.cached)
+    monkeypatch.setattr(piper_voices, "download_file", h.download)
     monkeypatch.delenv(backend.ENV, raising=False)
     FakeVoice.loads, FakeVoice.said = [], []
     monkeypatch.setattr(piper.voices, "job", BackgroundInstall())
@@ -101,7 +100,7 @@ def _rows(body):
     return group["assets"]
 
 
-def _row(api, voice):  # noqa: F811
+def _row(api, voice):
     return next(v for v in _rows(api.get(ASSETS).json()) if v["id"] == voice)
 
 
@@ -190,7 +189,7 @@ def test_tts37_chinese_reads_simplified(hub):
     assert FakeVoice.said[-1][0] == "这个问题。"
 
 
-def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
+def test_tts38_download_and_delete_on_the_page(api, hub):
     body = api.get(ASSETS).json()
     rows = _rows(body)
     assert body["groups"][0]["status_key"] == "engine.piper.none"  # no voice yet
@@ -233,13 +232,13 @@ def test_tts38_download_and_delete_on_the_page(api, hub):  # noqa: F811
     assert not hifi["installed"] and "network down" in hifi["error"]
 
 
-def test_tts39_no_engine_no_download(api):  # noqa: F811
+def test_tts39_no_engine_no_download(api):
     assert api.get(ASSETS).json() == {"engine": "piper", "groups": []}
     r = api.post(f"{ASSETS}/{AMY}")
     assert r.status_code == 400 and "requirements-piper.txt" in r.json()["detail"]
 
 
-def test_tts40_convert_with_piper(api, hub):  # noqa: F811
+def test_tts40_convert_with_piper(api, hub):
     hub.install(HIFI)
     _own("mine", code="en_US")
     r = api.put(f"{V1}/settings/tts", json={"backend": "piper"})
@@ -250,27 +249,27 @@ def test_tts40_convert_with_piper(api, hub):  # noqa: F811
     assert en["voices"] == [HIFI, "mine"] and [d["id"] for d in en["voice_details"]] == [HIFI]  # own: no details
     assert api.get(f"{V1}/voices/mine/sample").status_code == 200
     assert list(api.ctx.paths.samples.glob("piper-mine-*.m4a"))
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    d = _approve(api, draft_id, voice="mine")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    d = approve_draft(api, draft_id, voice="mine")
     book = api.get(f"{V1}/books/{d['book_id']}").json()
     assert book["voice"] == "mine" and book["chapters"][0]["duration_ms"] > 0
     assert api.ctx.speech.tts.sample_rate == 22050
 
 
-def test_tts42_missing_language_and_no_voice(api, hub):  # noqa: F811
+def test_tts42_missing_language_and_no_voice(api, hub):
     hub.install(AMY)  # English only
     assert api.put(f"{V1}/settings/tts", json={"backend": "piper"}).status_code == 200
-    draft_id = _upload(api, "zh.txt", ("第一章\n\n" + "这是一个很长的中文句子，用来测试语言检测。" * 30).encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "zh.txt", ("第一章\n\n" + "这是一个很长的中文句子，用来测试语言检测。" * 30).encode())
+    wait_draft(api, draft_id, "review")
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
     assert r.status_code == 400 and "Piper can't read" in r.json()["detail"]  # never read by an English voice
     # Its last voice deleted while Piper is the engine: books still clean, converting asks for a voice
     assert api.delete(f"{ASSETS}/{AMY}").status_code == 200
     info = api.get(f"{V1}/info").json()
     assert info["languages"] == [] and info["voices"] == []
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={})
     assert r.status_code == 400 and r.json()["detail"] == piper.NO_VOICES
     r = api.post(f"{V1}/drafts", files={"file": ("s.txt", STORY.encode())}, data={"auto": "true"})

@@ -8,9 +8,9 @@ dictionary-based fixes are skipped (tests pass their own small list).
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
-from typing import Iterable
 
 _FILES = ("us_gold.json", "us_silver.json", "gb_gold.json", "gb_silver.json")
 # Inflections the dictionary often leaves out: (suffix, replacement) gives the base form to look up.

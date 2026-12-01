@@ -8,6 +8,7 @@ separate questions, a multiple-choice quiz, "KEY TO" answer sections and a back 
 from __future__ import annotations
 
 import numpy as np
+import pymupdf
 
 from desktop.ocr.engine import Line, Word
 
@@ -191,3 +192,15 @@ def spread_image(width: int = 1200, height: int = 800, gutter: float = 0.44) -> 
         for y in range(100, height - 100, 30):
             img[y:y + 12, x0:x1] = 0
     return img
+
+
+def scanned_pdf(path, pages=4):
+    doc = pymupdf.open()
+    img = spread_image()
+    pix = pymupdf.Pixmap(pymupdf.csRGB, img.shape[1], img.shape[0], img.tobytes(), False)
+    for _ in range(pages):
+        page = doc.new_page(width=600, height=400)
+        page.insert_image(page.rect, pixmap=pix)
+    doc.set_metadata({"title": "The Word Game", "author": "Ada Fictional"})
+    doc.save(str(path))
+    return path

@@ -13,8 +13,8 @@ from desktop.ocr import engine as ocr
 from desktop.ocr import scanned, words
 from desktop.ocr.scanned import paragraphs, rebuild, strip_margins, title_case
 from desktop.ocr.words import Lexicon
-from tests.scan_factory import STEP, body, line, quiz_book, spread_image
-from tests.test_language import HU
+from tests.helpers import HU
+from tests.scan_factory import STEP, body, line, quiz_book, scanned_pdf, spread_image
 
 
 def chapter(result, title):
@@ -127,20 +127,8 @@ def test_scan08_gutter_split_off_centre():
     assert len(ocr.split_spread(np.full((800, 600, 3), 255, dtype=np.uint8))) == 1  # single page
 
 
-def _scanned_pdf(path, pages=4):
-    doc = pymupdf.open()
-    img = spread_image()
-    pix = pymupdf.Pixmap(pymupdf.csRGB, img.shape[1], img.shape[0], img.tobytes(), False)
-    for _ in range(pages):
-        page = doc.new_page(width=600, height=400)
-        page.insert_image(page.rect, pixmap=pix)
-    doc.set_metadata({"title": "The Word Game", "author": "Ada Fictional"})
-    doc.save(str(path))
-    return path
-
-
 def test_scan09_scan_detection(tmp_path):
-    assert ocr.is_scanned(_scanned_pdf(tmp_path / "scan.pdf"))
+    assert ocr.is_scanned(scanned_pdf(tmp_path / "scan.pdf"))
     doc = pymupdf.open()
     doc.new_page().insert_text((72, 72), "A born-digital page with a real text layer.")
     doc.save(str(tmp_path / "text.pdf"))
@@ -178,7 +166,7 @@ def _fake_engine(pages):
 
 def test_scan10_normalize_scanned_pdf(tmp_path, monkeypatch):
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(quiz_book()))
-    out, report = normalize(_scanned_pdf(tmp_path / "game.pdf"))
+    out, report = normalize(scanned_pdf(tmp_path / "game.pdf"))
     book = load_book(out)
     assert book.normalized and book.title == "The Word Game" and book.cover
     assert [c.title for c in book.chapters] == ["A Morning Walk", "The Lost Key"]
@@ -191,7 +179,7 @@ def test_scan10_missed_big_letter_listed_first_in_report(tmp_path, monkeypatch):
     pages = quiz_book()
     pages[5][2] = line("ou come home late and the key is gone. Which thought comes", 0.29, 0.16)  # 'Y' not read
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
-    _, report = normalize(_scanned_pdf(tmp_path / "game.pdf"))
+    _, report = normalize(scanned_pdf(tmp_path / "game.pdf"))
     assert report.checks == ["The Lost Key: first word of the text (big first letter not read?): "
                              "'ou come home late and the key is gone. W'"]
     rendered = report.render()
@@ -203,7 +191,7 @@ def test_scan11_language_checked_on_ocr_text(tmp_path, monkeypatch):
     pages = [[line("ELSO FEJEZET", 0.16, 0.3)] + hu[0]] + hu[1:]
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
     with pytest.raises(ValueError, match="doesn't look like English") as refused:
-        normalize(_scanned_pdf(tmp_path / "hu.pdf"))
+        normalize(scanned_pdf(tmp_path / "hu.pdf"))
     # read with English OCR, a refused scan points at the Chinese OCR language (a Chinese scan reads as noise)
     assert "choose Chinese as the OCR language" in str(refused.value)
 
@@ -219,7 +207,7 @@ def test_scan16_no_headings_keeps_text_as_one_chapter():
 
 def _text_pdf(path):
     doc = pymupdf.open()
-    for n in range(3):
+    for _ in range(3):
         page = doc.new_page()
         page.insert_textbox(pymupdf.Rect(72, 72, 520, 760), (EN_TEXT + " ") * 4)
     doc.set_metadata({"title": "The Word Game", "author": "Ada Fictional"})
@@ -246,7 +234,7 @@ def test_scan15_ocr_never_uses_the_text_layer(tmp_path, monkeypatch):
     _, report = normalize(_text_pdf(tmp_path / "text.pdf"), ocr="never")
     assert "OCR turned off" in report.method and report.chapters
     with pytest.raises(ValueError, match="No readable text"):  # a scan has no text layer to fall back on
-        normalize(_scanned_pdf(tmp_path / "scan.pdf"), ocr="never")
+        normalize(scanned_pdf(tmp_path / "scan.pdf"), ocr="never")
     txt = tmp_path / "story.txt"
     txt.write_text((EN_TEXT + "\n\n") * 4, encoding="utf-8")
     _, report = normalize(txt, ocr="always")  # ignored for anything but a PDF
@@ -261,7 +249,7 @@ def test_scan12_missing_ocr_package_explains_install(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "doctr", None)
     monkeypatch.setitem(sys.modules, "doctr.models", None)
     with pytest.raises(ValueError, match="requirements-ocr.txt"):
-        normalize(_scanned_pdf(tmp_path / "scan.pdf"))
+        normalize(scanned_pdf(tmp_path / "scan.pdf"))
 
 
 # ---------------------------------------------------------------- OCR word fixes (D-023)

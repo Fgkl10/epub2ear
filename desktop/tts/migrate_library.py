@@ -9,6 +9,7 @@ originals go to backups/book-json-v1/<book_id>/ in the data folder. Running it a
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 import sys
@@ -70,7 +71,8 @@ def upgrade(manifest: dict, folder: Path) -> dict:
 def describe(old: dict, new: dict) -> str:
     """What was added, e.g. "format, language, size_bytes in 35 of 38 chapters"."""
     added = [k for k in new if k not in old or (k != "chapters" and new[k] != old[k])]
-    counts = Counter(k for a, b in zip(old["chapters"], new["chapters"]) for k in b if a.get(k, ...) != b[k])
+    counts = Counter(k for a, b in zip(old["chapters"], new["chapters"], strict=False)
+                     for k in b if a.get(k, ...) != b[k])
     return ", ".join(added + [f"{k} in {n} of {len(new['chapters'])} chapters" for k, n in counts.items()])
 
 
@@ -125,7 +127,8 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Upgrade old book.json files. Stop the server first.")
     ap.add_argument("--apply", action="store_true", help="write the changes (default: only show them)")
     args = ap.parse_args(argv)
-    sys.stdout.reconfigure(errors="replace")  # a title the console can't show must not stop the run
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")  # a title the console can't show must not stop the run
     if not migrate(DataPaths.from_env(), args.apply):
         sys.exit(1)
 

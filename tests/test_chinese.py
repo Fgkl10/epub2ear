@@ -3,15 +3,15 @@ IDs refer to desktop/docs/test-cases.md (ZH-xx). All Chinese text here is writte
 import pytest
 
 from desktop.core.language import check_language, detect_language
-from desktop.core.normalize import _is_title_page, _key, _plausible_title, _unlabel, normalize
-from desktop.core.parse import Book, Chapter, load_book, unwrap
+from desktop.core.normalize import is_title_page, normalize, plausible_title, title_key, unlabel
+from desktop.core.parse import Chapter, load_book, unwrap
 from desktop.core.segment import MAX_CHARS_ZH, split_paragraph, split_text
 from desktop.paths import DataPaths
 from desktop.server.samples import SAMPLE_TEXTS
 from desktop.tts import kokoro, models
 from tests.epub_factory import Page, Spec, build_epub
-from tests.test_language import EN, book
-from tests.test_server import V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import EN, V1, upload_draft, wait_draft
+from tests.test_language import book
 
 ZH = "河水静静地流过老磨坊，清晨的阳光渐渐变暖。老磨坊主每天都很早起床，去看看水车是否还在转动。他说：“水会记得一切。”"
 ZH_HANT = "河水靜靜地流過老磨坊，清晨的陽光漸漸變暖。老磨坊主每天都很早起床，去看看水車是否還在轉動。他說：「水會記得一切。」"
@@ -87,17 +87,17 @@ def test_zh03_chinese_book_cleaned(tmp_path):
 
 
 def test_zh04_chapter_labels_and_titles():
-    assert _unlabel(_key("第一章 早晨")) == _unlabel(_key("第1章 早晨")) == "早晨"
-    assert _unlabel(_key("第十二节 阳光")) == "阳光"
-    assert _plausible_title("序") and _plausible_title("自序 写在前面")
-    assert not _plausible_title("a")
+    assert unlabel(title_key("第一章 早晨")) == unlabel(title_key("第1章 早晨")) == "早晨"
+    assert unlabel(title_key("第十二节 阳光")) == "阳光"
+    assert plausible_title("序") and plausible_title("自序 写在前面")
+    assert not plausible_title("a")
 
 
 def test_zh04_title_page_and_colophon_removed():
     title = "磨坊之书：一个副标题"
-    assert _is_title_page(Chapter("磨坊之书", "磨坊之书\n无名氏 著"), title)
-    assert not _is_title_page(Chapter("磨坊之书", ZH * 40), title)  # a long chapter named like the book stays
-    assert not _is_title_page(Chapter("第一章 早晨", "短"), title)
+    assert is_title_page(Chapter("磨坊之书", "磨坊之书\n无名氏 著"), title)
+    assert not is_title_page(Chapter("磨坊之书", ZH * 40), title)  # a long chapter named like the book stays
+    assert not is_title_page(Chapter("第一章 早晨", "短"), title)
 
 
 def test_zh05_txt_in_gb18030_one_paragraph_per_line(tmp_path):
@@ -155,30 +155,30 @@ def test_zh07_voices_by_language(monkeypatch, tmp_path):
 
 # ---------------------------------------------------------------- server
 
-def test_zh08_info_lists_voices_by_language(api):  # noqa: F811
+def test_zh08_info_lists_voices_by_language(api):
     info = api.get(f"{V1}/info").json()
-    langs = {l["code"]: l for l in info["languages"]}
+    langs = {lang["code"]: lang for lang in info["languages"]}
     assert list(langs) == ["en", "zh"]
     assert langs["zh"]["default_voice"] == "zf_xiaoxiao" and "zm_yunxi" in langs["zh"]["voices"]
-    assert set(info["voices"]) == {v for l in info["languages"] for v in l["voices"]}  # the flat list stays
+    assert set(info["voices"]) == {v for lang in info["languages"] for v in lang["voices"]}  # the flat list stays
 
 
-def test_zh09_english_voice_gives_way_for_a_chinese_book(api):  # noqa: F811
+def test_zh09_english_voice_gives_way_for_a_chinese_book(api):
     text = "\n\n".join(["第一章 早晨", ZH * 3, "第二章 磨坊", ZH * 3])
-    draft_id = _upload(api, "zh.txt", text.encode("utf-8"), voice="af_heart")
-    d = _wait(api, draft_id, "review", "error")
+    draft_id = upload_draft(api, "zh.txt", text.encode("utf-8"), voice="af_heart")
+    d = wait_draft(api, draft_id, "review", "error")
     assert d["status"] == "review" and d["report"]["language"] == "zh"
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={"voice": "af_heart"})
     assert r.status_code == 200
     assert api.get(f"{V1}/jobs/{r.json()['job_id']}").json()["voice"] == "zf_xiaoxiao"
-    d = _wait(api, draft_id, "done", "review")
+    d = wait_draft(api, draft_id, "done", "review")
     b = api.get(f"{V1}/books/{d['book_id']}").json()
     assert b["language"] == "zh" and b["voice"] == "zf_xiaoxiao"
     assert all(c["voice"] == "zf_xiaoxiao" for c in b["chapters"])
     assert b["chapters"][0]["sentences"][1]["text"] == "河水静静地流过老磨坊，清晨的阳光渐渐变暖。"
 
 
-def test_zh10_chinese_voice_sample_reads_chinese(api):  # noqa: F811
+def test_zh10_chinese_voice_sample_reads_chinese(api):
     assert api.get(f"{V1}/voices/zf_xiaoxiao/sample").status_code == 200
     assert api.ctx.speech.tts.calls[-1] == ("zf_xiaoxiao", SAMPLE_TEXTS["zh"])
     assert api.get(f"{V1}/voices/zf_001/sample").status_code == 404  # v1.1-zh is not installed
@@ -199,7 +199,7 @@ class FakeZhModel:
         self.installed = False
 
 
-def test_zh11_install_and_remove_the_zh_model(api, monkeypatch):  # noqa: F811
+def test_zh11_install_and_remove_the_zh_model(api, monkeypatch):
     fake, unloaded = FakeZhModel(), []
     monkeypatch.setattr(kokoro, "zh_model", fake)
     monkeypatch.setattr(api.ctx.speech.tts, "unload", unloaded.append, raising=False)

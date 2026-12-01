@@ -6,9 +6,9 @@ known to be unhandled or untested, and they are candidates for new tests or fixe
 
 Run the automated cases with: `.venv\Scripts\python -m pytest tests/`
 
-CI (`.github/workflows/ci.yml`) runs every automated case on each PR into `master` and each push
-to `master` (Ubuntu, Python 3.10, ffmpeg, `requirements-ci.txt`). The check must pass before a PR
-can merge. Cases that need the real Kokoro model (TTS-*) stay manual, because CI does not install it.
+CI (`.github/workflows/ci.yml`) runs ruff, mypy (D-060) and every automated case on each PR into `master`
+and each push to `master` (Ubuntu, Python 3.10, ffmpeg, `requirements-ci.txt` and `requirements-dev.txt`).
+Cases for Windows only are skipped there. The check must pass before a PR can merge. Cases that need the real Kokoro model (TTS-*) stay manual, because CI does not install it.
 
 Status legend: Automated · Manual · Gap
 
@@ -26,6 +26,8 @@ starts passing, pytest reports XPASS as a failure, and you remove the marker and
 | LAY-02 | Nothing imports server or web | Same scan over `core`, `ocr`, `tts`; the modules at the `desktop` root (`__init__.py`, `paths.py`); `desktop/web` | No import of `desktop.server` / `desktop.web`; the root modules import no package (D-056); `web` holds no Python | Automated `test_lay02_nothing_imports_server_or_web` |
 | LAY-03 | No web or GPU code where it doesn't belong | Same scan | No fastapi/starlette/uvicorn/pydantic/zeroconf/qrcode outside `server`; `core` never imports torch/kokoro/doctr/misaki; `ocr` and `tts` import them only inside functions | Automated `test_lay03_no_web_code_outside_server_and_no_gpu_imports_at_load` |
 | LAY-04 | OCR stays optional | In a fresh process: import `desktop.core.normalize`, clean a TXT | No `desktop.ocr`, `desktop.server`, `desktop.tts`, fastapi, torch or doctr module is loaded | Automated `test_lay04_cleaning_without_ocr_never_loads_it` |
+| LAY-06 | No private names from other modules (D-060) | Read every file in `desktop/` and `tests/` (ast). Then run the same check on sample code with each kind of use, and with allowed names | No import, attribute (except on `self`, `cls`, `super()`) or `setattr()`/`getattr()` name starts with one `_`. In the sample, all 7 kinds are found, and the allowed names (`__future__`, `__name__`, its own names) aren't | Automated `test_lay06_no_private_names_from_other_modules`, `test_lay06_finds_every_kind_of_use` |
+| LAY-07 | Lint and types (D-060) | `python -m ruff check .` and `python -m mypy` with `requirements-dev.txt` installed | No findings. mypy checks `core` and `tts` only | Automated in CI, as steps of the `test` check. Also run on Windows, and by mypy with Linux as its target |
 | LAY-05 | Installed commands | `pyproject.toml` `[project.scripts]` | Exactly `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert` plus the old names `ebook-*` pointing to the same `main` (D-053), each importable | Automated `test_lay05_installed_commands_point_at_mains`; `pip install -e .` and `--help` of all three Manual (checked; the CUDA torch stayed) |
 
 ## Docs diagrams (`tests/test_docs.py`)
@@ -381,7 +383,7 @@ Tests: `tests/test_api.py`, `tests/test_server.py`
 All paths are under `/api/v1` unless they start with `/`. The tests are in `tests/test_server.py` (the flow) and
 `tests/test_api.py` (one test per endpoint, plus the contract).
 
-Each test gets its own `AppContext` in `tmp_path` (the `api` fixture, D-056), so no state, worker or folder is shared
+Each test gets its own `AppContext` in `tmp_path` (the `api` fixture in `conftest.py`, D-056), so no state, worker or folder is shared
 between tests. At teardown `ctx.close()` cancels the test's unfinished conversions, and the fixture fails if a worker
 doesn't stop. Before D-056 the workers shared module globals, and one left over from an earlier test once broke
 `test_api11` in CI (a `FileNotFoundError` on a `.npy.tmp`).

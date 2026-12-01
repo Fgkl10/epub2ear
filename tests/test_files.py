@@ -10,8 +10,7 @@ import pytest
 
 from desktop.core import files
 from desktop.tts import manifest
-from tests.test_desktop import FakeTTS, _build, _four
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, FakeTTS, build_into, four_chapters, upload_draft, wait_draft
 
 
 @pytest.fixture
@@ -96,12 +95,12 @@ def test_bld23_reading_waits_for_a_replacement(pair, monkeypatch):
         files.read_text(target.with_name("missing.json"))
 
 
-def test_bld23_a_read_that_failed_is_not_kept(api, monkeypatch):  # noqa: F811
+def test_bld23_a_read_that_failed_is_not_kept(api, monkeypatch):
     """The draft list keeps what it read until book.json changes. A read that failed isn't an answer to keep."""
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={}).status_code == 200
-    target = api.ctx.paths.library / _wait(api, draft_id, "done")["book_id"] / "book.json"
+    target = api.ctx.paths.library / wait_draft(api, draft_id, "done")["book_id"] / "book.json"
     st = target.stat()
     os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))  # changed: it has to be read again
     with monkeypatch.context() as m:
@@ -142,8 +141,8 @@ def test_bld23_every_read_works_while_the_file_is_replaced(tmp_path):
 @pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace an open file")
 def test_bld22_a_conversion_finishes_while_book_json_is_read(tmp_path, monkeypatch):
     """A real reader holds book.json open when the next conversion replaces it."""
-    src = _four(tmp_path)
-    out = _build(src, tmp_path / "lib", backend=FakeTTS(), chapters=[1], merge=True)
+    src = four_chapters(tmp_path)
+    out = build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters=[1], merge=True)
     target = out / "book.json"
     reader = open(target, encoding="utf-8")
     real, refused = os.replace, []
@@ -159,7 +158,7 @@ def test_bld22_a_conversion_finishes_while_book_json_is_read(tmp_path, monkeypat
 
     monkeypatch.setattr(files.os, "replace", watched)
     try:
-        _build(src, tmp_path / "lib", backend=FakeTTS(), chapters=[2], merge=True)
+        build_into(src, tmp_path / "lib", backend=FakeTTS(), chapters=[2], merge=True)
     finally:
         reader.close()
     assert target in refused

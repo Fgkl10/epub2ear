@@ -7,8 +7,7 @@ from fastapi.testclient import TestClient
 
 from desktop.server import auth, network
 from desktop.server.auth import TokenStore
-from tests.test_api import AUDIO, _write_book
-from tests.test_server import V1, api  # noqa: F401 - api is a fixture
+from tests.helpers import AUDIO, V1, write_book
 
 ADAPTERS = [
     NS(nice_name="Intel(R) Wi-Fi 6E AX211 160MHz", ips=[NS(ip="192.168.24.154"), NS(ip=("fe80::1", 0, 18))]),
@@ -25,7 +24,7 @@ def adapters(monkeypatch):
     monkeypatch.delenv(network.ADVERTISE_ENV, raising=False)
 
 
-def remote(api, host="10.251.93.9"):  # noqa: F811
+def remote(api, host="10.251.93.9"):
     """A client of the same server on another device (a phone over ZeroTier), not the PC itself."""
     return TestClient(api.app, client=(host, 5000))
 
@@ -43,7 +42,7 @@ def test_net01_local_address_first_then_the_others(adapters, monkeypatch):
     assert [a["address"] for a in network.phone_addresses()] == ["my-pc.example", "192.168.24.154", "10.251.93.75"]
 
 
-def test_net02_info_lists_every_address_with_its_own_qr(api, adapters):  # noqa: F811
+def test_net02_info_lists_every_address_with_its_own_qr(api, adapters):
     info = api.get(f"{V1}/info").json()
     port, token = api.ctx.port, api.ctx.tokens.token()
     assert [(u["address"], u["adapter"]) for u in info["urls"]] == [
@@ -56,7 +55,7 @@ def test_net02_info_lists_every_address_with_its_own_qr(api, adapters):  # noqa:
     assert info["urls"][0]["qr_svg"] != info["urls"][1]["qr_svg"]
 
 
-def test_net03_typed_address_gets_a_qr(api):  # noqa: F811
+def test_net03_typed_address_gets_a_qr(api):
     port, token = api.ctx.port, api.ctx.tokens.token()
     for typed, url in (("10.251.93.75", f"http://10.251.93.75:{port}"), (" my-pc.example:9000 ", "http://my-pc.example:9000"),
                        ("[fe80::1]:8000", "http://[fe80::1]:8000")):
@@ -73,7 +72,7 @@ def test_net03_typed_address_gets_a_qr(api):  # noqa: F811
 
 # ---------------------------------------------------------------- token
 
-def test_auth01_other_devices_need_the_token(api):  # noqa: F811
+def test_auth01_other_devices_need_the_token(api):
     phone, token = remote(api), api.ctx.tokens.token()
     r = phone.get(f"{V1}/books")
     assert r.status_code == 401 and r.json() == {"detail": auth.PAIR_MESSAGE, "code": "not_paired"}
@@ -84,7 +83,7 @@ def test_auth01_other_devices_need_the_token(api):  # noqa: F811
     assert phone.get(f"{V1}/books", headers={"authorization": f"bearer {token}"}).status_code == 200
     assert phone.get(f"{V1}/books", headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert phone.get(f"{V1}/books", params={"token": "wrong"}).status_code == 401
-    d = _write_book(api, "paired-0123abcd", "Paired", ["One"])
+    d = write_book(api, "paired-0123abcd", "Paired", ["One"])
     url = f"{V1}/books/{d.name}/files/ch000.m4a"  # an <audio src> can only carry the token in the URL
     assert phone.get(url).status_code == 401
     r = phone.get(url, params={"token": token})
@@ -93,7 +92,7 @@ def test_auth01_other_devices_need_the_token(api):  # noqa: F811
     assert part.status_code == 206 and part.content == AUDIO[:10]
 
 
-def test_auth02_the_pc_itself_and_the_page_need_none(api):  # noqa: F811
+def test_auth02_the_pc_itself_and_the_page_need_none(api):
     assert api.get(f"{V1}/books").status_code == 200  # TestClient's own host stands for the PC's browser
     for host in ("127.0.0.1", "::1"):
         assert remote(api, host=host).get(f"{V1}/books", headers={"Host": "localhost:8000"}).status_code == 200, host
@@ -105,7 +104,7 @@ def test_auth02_the_pc_itself_and_the_page_need_none(api):  # noqa: F811
     assert phone.get("/openapi.json").status_code == 200  # the contract itself is public
 
 
-def test_auth05_other_sites_in_the_pcs_browser_are_not_the_pc(api):  # noqa: F811
+def test_auth05_other_sites_in_the_pcs_browser_are_not_the_pc(api):
     """A web page open in the PC's browser reaches loopback too: by DNS rebinding (its own domain pointed at 127.0.0.1,
     so the Host is foreign) or by a cross-site request (a foreign Origin). Neither gets the PC's free pass."""
     pc = remote(api, host="127.0.0.1")
@@ -118,7 +117,7 @@ def test_auth05_other_sites_in_the_pcs_browser_are_not_the_pc(api):  # noqa: F81
     assert pc.get(f"{V1}/books", headers={"Host": "evil.example", "Authorization": f"Bearer {token}"}).status_code == 200
 
 
-def test_auth03_token_is_kept_and_can_be_replaced(api):  # noqa: F811
+def test_auth03_token_is_kept_and_can_be_replaced(api):
     tokens = api.ctx.tokens
     first = tokens.token()
     assert len(first) >= 32 and tokens.path.read_text(encoding="utf-8") == first
@@ -130,7 +129,7 @@ def test_auth03_token_is_kept_and_can_be_replaced(api):  # noqa: F811
     assert phone.get(f"{V1}/books", headers={"Authorization": f"Bearer {second}"}).status_code == 200
 
 
-def test_auth04_page_sends_the_token(api):  # noqa: F811
+def test_auth04_page_sends_the_token(api):
     """The page keeps a token from #token=… and sends it: a header on fetch, ?token= on src/href URLs."""
     from tests.test_api import STATIC
     js = (STATIC / "app.js").read_text(encoding="utf-8")

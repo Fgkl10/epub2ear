@@ -102,12 +102,12 @@ def card_url(voice: CatalogVoice) -> str:
     return CARD_URL.format(path=voice.path)
 
 
-def _cached(file: str) -> str | None:
+def cached_file(file: str) -> str | None:
     """The local path of one repo file in the Hugging Face cache, or None."""
     return hub.cached(REPO, file)
 
 
-def _hub_download(file: str) -> str:
+def download_file(file: str) -> str:
     return hub.download(REPO, file)
 
 
@@ -116,7 +116,7 @@ def installed_paths(voice_id: str) -> tuple[Path, Path] | None:
     v = BY_ID.get(voice_id)
     if v is None:
         return None
-    model, config = (_cached(f) for f in v.files)
+    model, config = (cached_file(f) for f in v.files)
     return (Path(model), Path(config)) if model and config else None
 
 
@@ -136,7 +136,7 @@ def own_voices(folder: Path | None = None) -> list[OwnVoice]:
     """The user's own voices in models/piper/, in name order. A file whose config is missing, unreadable or in a
     language the app doesn't read is skipped. An id that clashes with a catalog voice is skipped too."""
     folder = folder or OWN_DIR
-    found = []
+    found: list[OwnVoice] = []
     for model in sorted(folder.glob("*.onnx")) if folder.is_dir() else []:
         config = model.with_name(model.name + ".json")
         try:
@@ -192,7 +192,7 @@ class PiperVoices:
     def _download(voice_id: str) -> None:
         try:
             for f in BY_ID[voice_id].files:
-                _hub_download(f)
+                download_file(f)
         except Exception as e:
             raise RuntimeError(f"Download failed: {e}") from e
 
@@ -203,6 +203,6 @@ class PiperVoices:
             raise KeyError(voice_id)
         with self.job.deleting(voice_id, "This voice is still downloading"):
             for f in BY_ID[voice_id].files:
-                path = _cached(f)
+                path = cached_file(f)
                 if path:
                     hub.delete_cached(path)

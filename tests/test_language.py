@@ -7,13 +7,8 @@ from desktop.paths import DataPaths
 from desktop.tts import build
 from desktop.tts.kokoro import KokoroBackend
 from tests.epub_factory import build_epub, novel_spec
+from tests.helpers import EN, HU, FakeTTS
 
-EN = ("The river ran quietly past the old mill while the morning light grew warmer. The old miller got up "
-      "early every day to look at the wheels, and he said that the water remembers everything that has ever "
-      "fallen into it. ")
-HU = ("A kis malom mellett csendesen folyt a folyó, és a reggeli fény lassan melegebb lett. Az öreg molnár "
-      "minden nap korán kelt, hogy megnézze a kerekeket. Azt mondta, a víz mindig emlékszik arra, ami "
-      "beleesett. ")
 DE = ("Der Fluss floss ruhig an der alten Mühle vorbei, während das Morgenlicht wärmer wurde. Der alte Müller "
       "stand jeden Tag früh auf, um nach den Rädern zu sehen, und er sagte, das Wasser erinnert sich an alles. ")
 
@@ -66,7 +61,6 @@ def test_lang05_build_refuses_before_tts(tmp_path):
 
 
 def test_lang07_ignore_language_overrides(tmp_path):
-    from tests.test_desktop import FakeTTS
 
     src = tmp_path / "hu.txt"
     src.write_text("\n\n".join([HU] * 8), encoding="utf-8")

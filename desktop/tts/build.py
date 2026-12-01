@@ -27,8 +27,8 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 
@@ -131,7 +131,7 @@ def assemble_chapter(
             if on_sentence:
                 on_sentence()
     total_ms = round(pos * 1000 / sample_rate)
-    for a, b in zip(sentences, sentences[1:]):
+    for a, b in zip(sentences, sentences[1:], strict=False):
         a["end_ms"] = b["start_ms"]
     if sentences:
         sentences[-1]["end_ms"] = total_ms
@@ -247,9 +247,9 @@ def build_book(
     voice = picked
     book_id = make_book_id(book, source)
     selected = select_chapters(chapters, len(book.chapters))
-    test_folder = isinstance(chapters, str) and not merge
-    if test_folder:
-        book_id = f"{book_id}-ch{chapters.replace(' ', '').replace(',', '_')}"
+    spec = chapters if isinstance(chapters, str) and not merge else None  # only a CLI test folder has one
+    if spec is not None:
+        book_id = f"{book_id}-ch{spec.replace(' ', '').replace(',', '_')}"
     out_dir = out_root / book_id
     kept: list[dict] = []
     created = int(time.time())
@@ -260,9 +260,9 @@ def build_book(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     plans = plan_chapters(book, lang)
-    todo =[i for i in selected if plans[i]]  # chapters with no sentences are skipped
+    todo = [i for i in selected if plans[i]]  # chapters with no sentences are skipped
     # The numbers this folder should hold when it is complete: the selection for a test folder, else the whole book.
-    wanted = {i + 1 for i in (todo if test_folder else range(len(plans))) if plans[i]}
+    wanted = {i + 1 for i in (range(len(plans)) if spec is None else todo) if plans[i]}
     total = sum(len(p) for i in todo for p in plans[i])
     done = 0
 
@@ -279,7 +279,7 @@ def build_book(
         cover_name = f"cover{book.cover_ext}"
         (out_dir / cover_name).write_bytes(book.cover)
 
-    manifest = {
+    manifest: dict = {
         "format": MANIFEST_FORMAT,
         "id": book_id,
         "title": book.title,
@@ -289,7 +289,7 @@ def build_book(
         "voice": voice,  # of the latest run; each chapter has its own
         "speed": speed,
         "complete": False,
-        "chapter_selection": chapters if test_folder else None,  # only a CLI test folder is a selection
+        "chapter_selection": spec,
         "chapters_total": len(wanted),
         "created": created,
         "chapters": kept,
@@ -310,13 +310,14 @@ def build_book(
     for idx in todo:
         check_cancel()
         chapter, paragraphs = book.chapters[idx], plans[idx]
-        report(f"Chapter {idx + 1}/{len(plans)}: {chapter.title}")
+        label = f"Chapter {idx + 1}/{len(plans)}: {chapter.title}"
+        report(label)
 
-        def tick() -> None:
+        def tick(label: str = label) -> None:
             nonlocal done
             done += 1
             if done % 5 == 0:
-                report(f"Chapter {idx + 1}/{len(plans)}: {chapter.title}")
+                report(label)
             check_cancel()  # between sentences: the sentence just made is cached, ffmpeg is not running
 
         audio, sentences = assemble_chapter(paragraphs, synth, tick, backend.sample_rate)
@@ -370,7 +371,8 @@ def main(argv: list[str] | None = None) -> None:
     except ValueError as e:
         sys.exit(f"error: {e}")
     if args.list_chapters:
-        for n, (ch, paras) in enumerate(zip(book.chapters, plan_chapters(book, detect_language(book) or "en")), 1):
+        plans = plan_chapters(book, detect_language(book) or "en")
+        for n, (ch, paras) in enumerate(zip(book.chapters, plans, strict=False), 1):
             print(f"{n:3}  {sum(map(len, paras)):5} sentences  {ch.title}")
         return
     if not book.normalized:  # the CLI converts only reviewed, standard EPUBs (D-019)
