@@ -56,7 +56,7 @@ def _key(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.casefold())
 
 
-def _short(text: str) -> str:
+def short(text: str) -> str:
     return text[:80] + ("…" if len(text) > 80 else "")
 
 
@@ -101,7 +101,7 @@ def strip_margins(pages: list[Page], removed: list[tuple[str, str]], titles: lis
     last = max((i for i, n in enumerate(numbered) if n), default=len(out) - 1)
     back = " ".join(ln.text for page in out[last + 1:] for ln in page)
     if back.strip():
-        removed.append(("back cover (after the last numbered page)", _short(back)))
+        removed.append(("back cover (after the last numbered page)", short(back)))
     return out[:last + 1]
 
 
@@ -236,7 +236,8 @@ def paragraphs(pages: list[Page], lex: Lexicon | None = None, fixes: Counter | N
     lex = lex if lex is not None else Lexicon()
     fixes = fixes if fixes is not None else Counter()
     spacing = statistics.median(
-        [b.box[1] - a.box[1] for page in pages for a, b in zip(page, page[1:]) if 0 < b.box[1] - a.box[1] < 0.1]
+        [b.box[1] - a.box[1] for page in pages for a, b in zip(page, page[1:], strict=False)
+         if 0 < b.box[1] - a.box[1] < 0.1]
         or [0.025])
     all_words = [w.lower().strip(".,;:!?\"'()") for page in pages for ln in page for w in ln.text.split()]
     vocabulary = {w for w in all_words if "-" in w.strip("-")}  # hyphenated words seen unbroken
@@ -334,7 +335,7 @@ def _sections(paras: list[Para], titles: list[str], result: ScanResult) -> list[
     keys = [_key(t) for t in titles]
     confirmed: dict[int, str] = {}
     pos = 0
-    for title, k in zip(titles, keys):
+    for title, k in zip(titles, keys, strict=False):
         for i in range(pos, len(paras)):
             p = paras[i]
             if p.heading and not _is_key_heading(p.text) and SequenceMatcher(None, k, _key(p.text)).ratio() >= TITLE_MATCH:
@@ -363,7 +364,7 @@ def _sections(paras: list[Para], titles: list[str], result: ScanResult) -> list[
         else:
             sections[-1].quiz.append(p)
     if front:
-        result.removed.append(("before the first chapter (front matter, contents)", _short(" ".join(front))))
+        result.removed.append(("before the first chapter (front matter, contents)", short(" ".join(front))))
     return sections
 
 
@@ -403,7 +404,7 @@ def chapter_text(section: _Section) -> tuple[list[str], str]:
     same = numbers == [a[0].numbered for a in answers] == list(range(1, len(numbers) + 1)) and len(numbers) >= 2
     if same and 2 * sum(map(_asks, questions)) >= len(questions):
         lines += _text(intro)
-        for n, (q, a) in enumerate(zip(questions, answers)):
+        for n, (q, a) in enumerate(zip(questions, answers, strict=False)):
             lines += _text(q)
             if n == 0:
                 lines += [section.key_heading] + _text(key_intro)
@@ -421,7 +422,7 @@ def rebuild(pages: list[Page], lex: Lexicon | None = None) -> ScanResult:
     titles = contents_titles(pages)
     pages = strip_margins(pages, result.removed, titles)
     for page in [pg for pg in pages if any(_key(ln.text) == "contents" for ln in pg)]:
-        result.removed.append(("contents page", _short(" ".join(ln.text for ln in page))))
+        result.removed.append(("contents page", short(" ".join(ln.text for ln in page))))
     paras = paragraphs([pg for pg in pages if not any(_key(ln.text) == "contents" for ln in pg)], lex, fixes)
     if fixes:
         result.notes.append(f"OCR words fixed ({sum(fixes.values())}): "

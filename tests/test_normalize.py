@@ -1,12 +1,12 @@
 """EPUB cleaner (desktop/normalize.py, D-019/D-020). IDs refer to desktop/docs/test-cases.md."""
 import pytest
 
-from desktop.core.normalize import normalize
+from desktop.core.normalize import normalize, title_key, unlabel
 from desktop.core.parse import load_book
 from desktop.tts import build
 from desktop.tts.build import make_book_id
 from tests.epub_factory import build_epub, calibre_spec, novel_spec, untitled_spec
-from tests.test_language import HU
+from tests.helpers import HU
 
 
 @pytest.fixture
@@ -205,7 +205,6 @@ def test_norm21_figure_labels_removed_in_cleaned_book(tmp_path):
 
 
 def test_norm18_chapter_label_matches_toc_number():
-    from desktop.core.normalize import _key, _unlabel
-
-    assert _unlabel(_key("CHAPTER ONE In the Beginning")) == _unlabel(_key("1 In the Beginning")) == "in the beginning"
-    assert _unlabel(_key("Part 2 The Mill")) == "the mill" and _unlabel(_key("1984")) == "1984"
+    for title in ("CHAPTER ONE In the Beginning", "1 In the Beginning"):
+        assert unlabel(title_key(title)) == "in the beginning"
+    assert unlabel(title_key("Part 2 The Mill")) == "the mill" and unlabel(title_key("1984")) == "1984"

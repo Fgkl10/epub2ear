@@ -5,8 +5,8 @@ import threading
 import time
 import traceback
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from ..paths import DataPaths
 from ..tts.build import Cancelled, build_book

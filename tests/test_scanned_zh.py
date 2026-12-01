@@ -5,9 +5,8 @@ import pytest
 from desktop.core.normalize import normalize, write_std_epub
 from desktop.core.parse import Book, Chapter, load_book, meta_text
 from desktop.ocr import engine as ocr
-from desktop.ocr.scanned_zh import FULL_TEXT, _title, merge_rows, rebuild_zh
-from tests.scan_factory import ZH_LEFT, ZH_RAIN, zh_body, zh_book, zh_book_plain_openers, zh_line
-from tests.test_scanned import _scanned_pdf
+from desktop.ocr.scanned_zh import FULL_TEXT, merge_rows, rebuild_zh, spaced_title
+from tests.scan_factory import ZH_LEFT, ZH_RAIN, scanned_pdf, zh_body, zh_book, zh_book_plain_openers, zh_line
 
 
 def _text(result, title):
@@ -88,7 +87,7 @@ def test_zhscan07_boxes_on_one_row_are_one_line():
     assert [ln.text for ln in merge_rows(split)] == ["小猫坐在窗前看着院子"]  # touching: no space in Chinese
     columns = [zh_line("左栏的文字", 0.2, 0.05), zh_line("右栏的文字", 0.2, 0.60)]
     assert [ln.text for ln in merge_rows(columns)] == ["左栏的文字", "右栏的文字"]  # far apart: two lines
-    assert _title("第一部分泛 论") == "第一部分 泛论" and _title("第一章  基本的划分") == "第一章 基本的划分"
+    assert spaced_title("第一部分泛 论") == "第一部分 泛论" and spaced_title("第一章  基本的划分") == "第一章 基本的划分"
 
 
 def test_zhscan08_footnotes_and_note_marks_not_read():
@@ -133,7 +132,7 @@ def test_zhscan05_normalize_chinese_scan(tmp_path, monkeypatch):
         pages = iter(zh_book())
         return lambda img: next(pages, [])
     monkeypatch.setattr(ocr, "make_engine", fake)
-    out, report = normalize(_scanned_pdf(tmp_path / "rain.pdf", pages=8), ocr_lang="zh")
+    out, report = normalize(scanned_pdf(tmp_path / "rain.pdf", pages=8), ocr_lang="zh")
     book = load_book(out)
     assert seen == ["zh"] and report.language == "zh" and book.language == "zh"
     assert [c.title for c in book.chapters] == ["写给读者的一封信", "雨天", "晴天！"]
@@ -154,4 +153,4 @@ def test_zhscan09_nul_in_pdf_metadata_keeps_the_title(tmp_path):
 def test_zhscan06_missing_ocr_venv_explains_install(tmp_path, monkeypatch):
     monkeypatch.setenv("EPUB2EAR_OCR_ZH_PYTHON", str(tmp_path / "no-such-python.exe"))
     with pytest.raises(ValueError, match="requirements-ocr-zh.txt"):
-        normalize(_scanned_pdf(tmp_path / "rain.pdf"), ocr_lang="zh")
+        normalize(scanned_pdf(tmp_path / "rain.pdf"), ocr_lang="zh")

@@ -2,7 +2,7 @@
 from desktop.paths import DataPaths
 from desktop.tts import kokoro, models
 from desktop.tts.kokoro import SHOWN_BY_DEFAULT, V10_VOICES, KokoroBackend
-from tests.test_server import V1, STORY, _upload, _wait, api  # noqa: F401
+from tests.helpers import STORY, V1, upload_draft, wait_draft
 
 
 def test_tts43_catalog_and_defaults(tmp_path):
@@ -32,7 +32,7 @@ def _voices(body):
     return group
 
 
-def test_tts44_tick_and_untick_on_the_page(api, _keep_kokoro_voice_files):  # noqa: F811
+def test_tts44_tick_and_untick_on_the_page(api, _keep_kokoro_voice_files):
     group = _voices(api.get(ASSETS).json())
     assert group["status_key"] is None and len(group["assets"]) == 36
     echo = next(v for v in group["assets"] if v["id"] == "am_echo")
@@ -52,7 +52,7 @@ def test_tts44_tick_and_untick_on_the_page(api, _keep_kokoro_voice_files):  # no
     assert api.delete(f"{ASSETS}/zz_nobody").status_code == 404
 
 
-def test_tts45_last_voice_and_voice_in_use(api):  # noqa: F811
+def test_tts45_last_voice_and_voice_in_use(api):
     for v in V10_VOICES["zh"][1:]:
         assert api.delete(f"{ASSETS}/{v}").status_code == 200
     r = api.delete(f"{ASSETS}/{V10_VOICES['zh'][0]}")
@@ -63,13 +63,13 @@ def test_tts45_last_voice_and_voice_in_use(api):  # noqa: F811
     del api.ctx.jobs.jobs["x"]
     assert api.delete(f"{ASSETS}/bm_george").status_code == 200
     # a voice no longer offered can't be picked for a book
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     r = api.post(f"{V1}/drafts/{draft_id}/approve", json={"voice": "bm_george"})
     assert r.status_code == 400 and "Unknown voice" in r.json()["detail"]
 
 
-def test_tts46_v11_zh_lists_english_only(api, monkeypatch):  # noqa: F811
+def test_tts46_v11_zh_lists_english_only(api, monkeypatch):
     monkeypatch.setattr(kokoro, "zh_installed", lambda: True)
     monkeypatch.setattr(models, "zh_installed", lambda: True)
     group = _voices(api.get(ASSETS).json())

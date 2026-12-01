@@ -24,8 +24,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .language import LANGUAGE_NAMES, check_language, detect_language
-from .parse import (CJK, MIN_CHAPTER_CHARS, meta_text, Book, Chapter, _FRONT_MATTER_GUIDE, _is_front_matter_title, body_blocks,
-                    clean_body, load_book, parse_html)
+from .parse import (
+    CJK,
+    FRONT_MATTER_GUIDE,
+    MIN_CHAPTER_CHARS,
+    Book,
+    Chapter,
+    body_blocks,
+    clean_body,
+    is_front_matter_title,
+    load_book,
+    meta_text,
+    parse_html,
+)
 
 MARKER = "ebook-audio:normalized"
 SOURCE_HASH = "ebook-audio:source-sha1"
@@ -105,7 +116,7 @@ class Report:
         return "\n".join(out) + "\n"
 
 
-def _key(text: str) -> str:
+def title_key(text: str) -> str:
     """Comparison form of a title/heading: case-folded letters and digits only."""
     return " ".join(re.findall(r"[^\W_]+", text.casefold()))
 
@@ -113,7 +124,7 @@ def _key(text: str) -> str:
 _GLUED_FOOTNOTE = re.compile(r"[^\s\d]\d{1,3}$")  # 'address.”12', '1997)11': a footnote reference
 
 
-def _plausible_title(title: str) -> bool:
+def plausible_title(title: str) -> bool:
     """Reject TOC entries that are really sentences or footnote fragments (Calibre leaks them)."""
     letters = re.findall(r"[^\W\d_]", title)
     # One Chinese character can be a whole title (序, 跋).
@@ -129,7 +140,6 @@ def _epub_blocks(eb, stats: dict | None = None) -> tuple[list[Block], dict[str, 
     """All text blocks in spine order, plus: file -> first block index, (file, id) -> block index,
     and the set of files that are contents pages. `stats` counts what clean_body removed."""
     import ebooklib
-    from bs4 import Tag
 
     blocks: list[Block] = []
     file_start: dict[str, int] = {}
@@ -178,8 +188,8 @@ def _is_contents_entry(el, lines: list[str]) -> bool:
     text = " ".join(lines)
     if len(text) > 150:
         return False
-    link_text = sum(len(a.get_text(" ", strip=True)) for a in el.find_all("a", href=True)
-                    if not a["href"].startswith(("#", "http:", "https:", "mailto:")))
+    link_text: int = sum(len(a.get_text(" ", strip=True)) for a in el.find_all("a", href=True)
+                         if not str(a["href"]).startswith(("#", "http:", "https:", "mailto:")))
     return link_text >= 0.8 * len(text.replace(" ", "")) if text else False
 
 
@@ -208,7 +218,6 @@ def _toc_entries(eb, blocks: list[Block], contents: set[str], file_start: dict[s
     chapters under part titles do. Contents-page links are then not needed (they list the same
     sections, or boxes such as a 'Table of Lenses') and are left out."""
     import ebooklib
-    from ebooklib import epub
 
     entries: list[tuple[str, str]] = []
     nested = any(isinstance(e, tuple) and e[1] for e in eb.toc)
@@ -260,7 +269,7 @@ def _toc_entries(eb, blocks: list[Block], contents: set[str], file_start: dict[s
 _LABEL = re.compile(r"^(?:(?:chapter|part|book) [^\W_]+|\d+|第 ?[0-9〇零一二三四五六七八九十百千两兩]+ ?[章节節回卷部篇]) (?=\S)")
 
 
-def _unlabel(key: str) -> str:
+def unlabel(key: str) -> str:
     return _LABEL.sub("", key, count=1)
 
 
@@ -269,24 +278,24 @@ def _find_heading(blocks: list[Block], start: int, key: str, contents: set[str])
     with the next block's (a heading split over lines/blocks, or sharing a block with body text).
     A leading chapter label is ignored on both sides: TOC '1 In the Beginning' matches the printed
     'CHAPTER ONE' + 'In the Beginning'."""
-    bare = _unlabel(key)
+    bare = unlabel(key)
 
     def same(k: str) -> bool:
-        return k == key or (_unlabel(k) == bare and (bare != key or _unlabel(k) != k))
+        return k == key or (unlabel(k) == bare and (bare != key or unlabel(k) != k))
 
     for i in range(start, len(blocks)):
         if blocks[i].file in contents:
             continue
-        if blocks[i].lead and same(_key(blocks[i].lead)):
+        if blocks[i].lead and same(title_key(blocks[i].lead)):
             return i
         lines = [ln for b in blocks[i:i + MAX_JOIN] if b.file not in contents for ln in b.lines][:MAX_JOIN]
         joined = ""
         for line in lines:
             joined = f"{joined} {line}".strip()
-            k = _key(joined)
+            k = title_key(joined)
             if same(k):
                 return i
-            if len(_unlabel(k)) >= len(key):
+            if len(unlabel(k)) >= len(key):
                 break
     return None
 
@@ -318,14 +327,16 @@ def _chapter_level(blocks: list[Block], starts: dict[int, str], opening: set[int
       in <h1> don't outrank twelve <h2> chapters."""
     cuts = sorted(starts)
     size = {c: sum(len(b.text) for b in blocks[c:nxt])
-            for c, nxt in zip(cuts, cuts[1:] + [len(blocks)])}
-    real = [c for c in cuts if size[c] >= MIN_CHAPTER_CHARS and not _is_front_matter_title(starts[c])
-            and _key(starts[c]) not in BACK_MATTER_TITLES and _h_level(blocks[c].tag)]
+            for c, nxt in zip(cuts, cuts[1:] + [len(blocks)], strict=False)}
+    real = [c for c in cuts if size[c] >= MIN_CHAPTER_CHARS and not is_front_matter_title(starts[c])
+            and title_key(starts[c]) not in BACK_MATTER_TITLES and _h_level(blocks[c].tag)]
 
     def counts(pool: list[int]) -> dict[int, int]:
         out: dict[int, int] = {}
         for c in pool:
-            out[_h_level(blocks[c].tag)] = out.get(_h_level(blocks[c].tag), 0) + 1
+            lvl = _h_level(blocks[c].tag)
+            if lvl is not None:  # always: `real` holds only cuts on h-tags
+                out[lvl] = out.get(lvl, 0) + 1
         return out
 
     by_file = counts([c for c in real if c in opening])
@@ -345,20 +356,20 @@ def _normalize_epub(path: Path, report: Report) -> list[Chapter] | None:
     if stats.get("note paragraphs"):
         report.notes.append(f"footnote / endnote paragraphs removed: {stats['note paragraphs']}")
     guide_front = {posixpath.basename(g.get("href", "")) for g in eb.guide
-                   if g.get("type", "").lower() in _FRONT_MATTER_GUIDE and "#" not in g.get("href", "")}
+                   if g.get("type", "").lower() in FRONT_MATTER_GUIDE and "#" not in g.get("href", "")}
 
     entries = _drop_subsections(_toc_entries(eb, blocks, contents, file_start, anchors))
     # Files the TOC itself labels as front matter ('Half Title', 'Copyright Page'): their headings
     # ('Tenth Anniversary') never start a chapter.
-    toc_front = {posixpath.basename(h.partition("#")[0]) for t, h in entries if _is_front_matter_title(t)}
+    toc_front = {posixpath.basename(h.partition("#")[0]) for t, h in entries if is_front_matter_title(t)}
 
     starts: dict[int, str] = {}  # block index -> chapter title (entries landing on one block are deduped)
     for title, href in entries:
         title = re.sub(r"\s+", " ", title).strip()
-        key = _key(title)
+        key = title_key(title)
         if not key:
             continue
-        if not _plausible_title(title):
+        if not plausible_title(title):
             report.unconfirmed.append(title)
             continue
         name, _, frag = href.partition("#")
@@ -388,7 +399,7 @@ def _normalize_epub(path: Path, report: Report) -> list[Chapter] | None:
     for name, idx in file_start.items():
         block = blocks[idx]
         if idx not in starts and name not in contents and name not in toc_front and block.tag in {"h1", "h2", "h3"} \
-                and _plausible_title(block.lines[0]) and (level is None or _h_level(block.tag) <= level):
+                and plausible_title(block.lines[0]) and (level is None or int(block.tag[1]) <= level):
             starts[idx] = block.lines[0]
     if level is not None and not nested:  # a nested TOC already separates chapters from sections (D-024)
         opening = set(file_start.values())
@@ -417,15 +428,15 @@ def _normalize_epub(path: Path, report: Report) -> list[Chapter] | None:
         end = cuts[n + 1] if n + 1 < len(cuts) else len(blocks)
         part = [b for b in blocks[start:end] if b.file not in contents]
         title = starts[start]
-        if _is_front_matter_title(title):
+        if is_front_matter_title(title):
             report.remove(f"front matter: {title}", part)
             continue
-        if _key(title) in BACK_MATTER_TITLES:
+        if title_key(title) in BACK_MATTER_TITLES:
             report.remove(f"back matter: {title}", part)
             continue
         lines = [line for b in part for line in b.lines]
         lead = part[0].lead if part else ""
-        if lead and _key(lead) == _key(title) and lines[0].startswith(lead) and lines[0] != lead:
+        if lead and title_key(lead) == title_key(title) and lines[0].startswith(lead) and lines[0] != lead:
             lines[:1] = [lead, lines[0][len(lead):].strip()]  # heading gets its own line (and pause)
         lines = carry + lines
         if len("".join(lines)) < MIN_CHAPTER_CHARS and n + 1 < len(cuts):
@@ -458,7 +469,8 @@ def write_std_epub(book: Book, out: Path, source_hash: str) -> None:
         item.content = f"<html><head><title>{html.escape(ch.title)}</title></head><body>{paras}</body></html>"
         eb.add_item(item)
         items.append(item)
-    eb.toc = [epub.Link(it.file_name, ch.title, f"ch{i:03d}") for i, (it, ch) in enumerate(zip(items, book.chapters))]
+    eb.toc = [epub.Link(it.file_name, ch.title, f"ch{i:03d}")
+              for i, (it, ch) in enumerate(zip(items, book.chapters, strict=False))]
     eb.add_item(epub.EpubNcx())
     eb.add_item(epub.EpubNav())
     eb.spine = items
@@ -467,10 +479,10 @@ def write_std_epub(book: Book, out: Path, source_hash: str) -> None:
     tmp.replace(out)
 
 
-def _is_title_page(ch: Chapter, book_title: str) -> bool:
+def is_title_page(ch: Chapter, book_title: str) -> bool:
     """A short 'chapter' named after the book itself: the title page, or the colophon at the end (D-042).
     The book title may carry a subtitle ('遊戲化實戰全書：遊戲化大師教你…'), so a prefix match counts."""
-    key, book_key = _key(ch.title), _key(book_title)
+    key, book_key = title_key(ch.title), title_key(book_title)
     return bool(key) and len(ch.text) < TITLE_PAGE_CHARS and (key == book_key or book_key.startswith(key + " "))
 
 
@@ -541,11 +553,11 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
     # Back matter and figure labels go for every format, not only EPUB (a user's edits to a .std.epub stay).
     kept, figures = [], 0
     for ch in book.chapters:
-        if _is_front_matter_title(ch.title):
+        if is_front_matter_title(ch.title):
             report.removed.append((f"front matter: {ch.title}", ch.text[:80]))
-        elif not book.normalized and _key(ch.title) in BACK_MATTER_TITLES:
+        elif not book.normalized and title_key(ch.title) in BACK_MATTER_TITLES:
             report.removed.append((f"back matter: {ch.title}", ch.text[:80]))
-        elif not book.normalized and _is_title_page(ch, book.title):
+        elif not book.normalized and is_title_page(ch, book.title):
             report.removed.append((f"title page / colophon: {ch.title}", ch.text.replace("\n", " ")[:80]))
         else:
             if not book.normalized:

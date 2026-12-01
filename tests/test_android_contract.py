@@ -11,8 +11,7 @@ import os
 import re
 from pathlib import Path
 
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 FIXTURES = Path(__file__).resolve().parent.parent / "android" / "app" / "src" / "test" / "resources" / "api"
 TOKEN = "T" * 32  # stands in for the test server's random token
@@ -64,7 +63,7 @@ def _same_shape(fixture, live, path="$"):
     return []
 
 
-def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F811
+def test_and01_android_fixtures_match_the_server(api, monkeypatch):
     from desktop.server import api as api_module
     from desktop.server import network
 
@@ -75,9 +74,9 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):  # noqa: F81
 
     refused = api.post(f"{V1}/drafts/cleaned", files={"file": ("story.txt", STORY.encode())})
     assert refused.status_code == 400
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    book_id = _approve(api, draft_id)["book_id"]
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    book_id = approve_draft(api, draft_id)["book_id"]
     live = {
         "error_not_cleaned.json": refused.json(),  # a refusal's code (D-057)
         "info.json": api.get(f"{V1}/info").json(),

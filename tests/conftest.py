@@ -16,6 +16,20 @@ for _name in ("TTS", "ADVERTISE"):
     os.environ.pop("EPUB2EAR_" + _name, None)
 
 
+@pytest.fixture
+def api(tmp_path):
+    """A client of a server of its own, with its workers running, a fake TTS and its data in tmp_path."""
+    from desktop.paths import DataPaths
+    from desktop.server.context import AppContext
+    from tests.helpers import Client, RecordingTTS
+
+    ctx = AppContext(DataPaths(tmp_path))
+    ctx.speech.tts = RecordingTTS(ctx.paths)  # backend() returns it; the real Kokoro is never loaded
+    with Client(ctx) as client:
+        yield client
+    assert ctx.close(), "a worker didn't stop at test teardown"  # nothing of this test runs on into the next one
+
+
 @pytest.fixture(autouse=True)
 def _no_zh_model(monkeypatch):
     """Tests see Kokoro v1.0's voices only, whether or not this PC has v1.1-zh installed (D-044). A test that wants
@@ -43,6 +57,6 @@ def _no_piper(monkeypatch, tmp_path_factory):
     (D-050). tests/test_tts_piper.py sets it up with a fake engine."""
     from desktop.tts import piper, piper_voices
 
-    monkeypatch.setattr(piper, "_SPEC", "piper_not_installed_in_tests")
-    monkeypatch.setattr(piper_voices, "_cached", lambda file: None)
+    monkeypatch.setattr(piper, "ENGINE_MODULE", "piper_not_installed_in_tests")
+    monkeypatch.setattr(piper_voices, "cached_file", lambda file: None)
     monkeypatch.setattr(piper_voices, "OWN_DIR", tmp_path_factory.mktemp("piper-own"))

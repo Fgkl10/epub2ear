@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 from ..paths import DataPaths
 from ..tts.backend import Backend, chosen, create, engines, save_setting

@@ -12,7 +12,7 @@ from desktop.server.library import Library
 from desktop.tts import migrate_library
 from desktop.tts.manifest import FORMAT, NAME, old_books, read_manifest
 from desktop.tts.migrate_library import chapter_number, main, migrate
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, upload_draft, wait_draft
 
 WHEN_NS = 1_795_742_204_494_987_600  # a file time with parts of a millisecond
 
@@ -176,18 +176,18 @@ def test_mig08_phones_see_the_same_versions(tmp_path):
     assert library.download_name(folder.name, "ch002.m4a") == "A Book - Ch 03 - One.m4a"
 
 
-def test_mig10_the_draft_says_why_an_old_book_gets_no_chapters(api):  # noqa: F811
+def test_mig10_the_draft_says_why_an_old_book_gets_no_chapters(api):
     """An old book put in the library while the server runs (D-059)."""
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={}).status_code == 200
-    target = api.ctx.paths.library / _wait(api, draft_id, "done")["book_id"] / NAME
+    target = api.ctx.paths.library / wait_draft(api, draft_id, "done")["book_id"] / NAME
     old = json.loads(target.read_text(encoding="utf-8"))
     del old["format"]
     target.write_text(json.dumps(old), encoding="utf-8")
     before = {f: f.read_bytes() for f in target.parent.iterdir()}
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={}).status_code == 200
-    d = _wait(api, draft_id, "review")
+    d = wait_draft(api, draft_id, "review")
     assert "old format" in d["error"] and "migrate_library" in d["error"]
     assert {f: f.read_bytes() for f in target.parent.iterdir()} == before
 

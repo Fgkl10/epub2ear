@@ -16,7 +16,7 @@ from desktop.server.context import AppContext
 from desktop.server.worker import Worker
 from desktop.tts.manifest import MIGRATE_COMMAND
 from desktop.tts.migrate_library import migrate
-from tests.test_server import STORY, V1, Client, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, Client, upload_draft, wait_draft
 
 
 def _files(root):
@@ -129,7 +129,7 @@ def test_ctx09_a_new_data_folder_starts(monkeypatch, tmp_path, capsys):
     assert started and (data / "library").is_dir()
 
 
-def test_ctx05_the_draft_is_queued_before_the_worker_gets_its_job(api, monkeypatch):  # noqa: F811
+def test_ctx05_the_draft_is_queued_before_the_worker_gets_its_job(api, monkeypatch):
     """A fast worker's "converting" must not be overwritten by approve()'s "queued"."""
     ctx, seen = api.ctx, []
     real = ctx.jobs.submit
@@ -140,11 +140,11 @@ def test_ctx05_the_draft_is_queued_before_the_worker_gets_its_job(api, monkeypat
         real(job)
 
     monkeypatch.setattr(ctx.jobs, "submit", submit)
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={}).status_code == 200
     assert seen == [("queued", True)]
-    _wait(api, draft_id, "done")
+    wait_draft(api, draft_id, "done")
 
 
 def test_ctx06_jobs_call_their_listeners_without_the_lock(tmp_path):

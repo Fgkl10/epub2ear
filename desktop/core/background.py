@@ -7,8 +7,8 @@ a delete removes.
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Callable, Iterator
 
 
 class InstallBusy(RuntimeError):

@@ -18,7 +18,20 @@ from desktop.server import drafts as drafts_module
 from desktop.server import errors
 from desktop.server.context import AppContext
 from desktop.server.drafts import CANCELLED_MESSAGE
-from tests.test_server import STORY, V1, Client, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import (
+    AUDIO,
+    FOUR,
+    STORY,
+    V1,
+    Client,
+    CountingTTS,
+    FakeTTS,
+    approve_draft,
+    rename_first_chapter,
+    upload_draft,
+    wait_draft,
+    write_book,
+)
 
 STATIC = PROJECT / "desktop" / "web"
 
@@ -53,11 +66,9 @@ EXPECTED_ROUTES = {
     ("DELETE", "/api/v1/books/{book_id}"),
 }
 
-AUDIO = bytes(range(256)) * 8  # 2 KB standing in for a chapter's .m4a
-
 
 @pytest.fixture
-def book(api):  # noqa: F811 - pytest fixture chaining
+def book(api):
     """A finished book written straight into the library, without converting anything."""
     d = api.ctx.paths.library / "made-up-book-0123abcd"
     d.mkdir(parents=True)
@@ -77,7 +88,7 @@ def book(api):  # noqa: F811 - pytest fixture chaining
 
 # ---------------------------------------------------------------- contract
 
-def test_api01_routes_are_exactly_v1(api):  # noqa: F811
+def test_api01_routes_are_exactly_v1(api):
     spec = api.get("/openapi.json").json()
     routes = {(m.upper(), p) for p, ops in spec["paths"].items() for m in ops}
     assert routes == EXPECTED_ROUTES
@@ -87,7 +98,7 @@ def test_api01_routes_are_exactly_v1(api):  # noqa: F811
     assert api.get("/docs").status_code == 200
 
 
-def test_api02_old_unversioned_routes_are_gone(api):  # noqa: F811
+def test_api02_old_unversioned_routes_are_gone(api):
     assert api.get("/api/books").status_code == 404
     assert api.get("/api/jobs").status_code == 404
     assert api.post("/api/clean", files={"file": ("x.txt", b"x")}).status_code == 404
@@ -138,7 +149,7 @@ def test_api06_old_variable_names_still_read(monkeypatch):
 
 # ---------------------------------------------------------------- page and static files
 
-def test_api06_page_and_static_files(api):  # noqa: F811
+def test_api06_page_and_static_files(api):
     r = api.get("/")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"] and "/static/app.js" in r.text
     assert "text/css" in api.get("/static/app.css").headers["content-type"]
@@ -149,7 +160,7 @@ def test_api06_page_and_static_files(api):  # noqa: F811
 
 # ---------------------------------------------------------------- server
 
-def test_api07_info(api):  # noqa: F811
+def test_api07_info(api):
     info = api.get(f"{V1}/info").json()
     assert info["api_version"] == 1 and info["url"].startswith("http://") and info["url"].endswith(":8000")
     assert "af_heart" in info["voices"] and info["default_voice"] in info["voices"]
@@ -159,18 +170,18 @@ def test_api07_info(api):  # noqa: F811
 
 # ---------------------------------------------------------------- drafts
 
-def test_api08_draft_list_and_detail(api):  # noqa: F811
+def test_api08_draft_list_and_detail(api):
     assert api.get(f"{V1}/drafts").json() == []
-    draft_id = _upload(api, "story.txt", STORY.encode(), voice="bf_emma", speed=1.2)
-    d = _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode(), voice="bf_emma", speed=1.2)
+    d = wait_draft(api, draft_id, "review")
     assert d["voice"] == "bf_emma" and d["speed"] == 1.2 and d["report"]["chapters"][0][0] == "Chapter 1"
     listed = api.get(f"{V1}/drafts").json()
     assert [x["id"] for x in listed] == [draft_id] and "report" not in listed[0]
 
 
-def test_api09_approve_takes_json_with_defaults(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode(), voice="bm_lewis", speed=1.3)
-    _wait(api, draft_id, "review")
+def test_api09_approve_takes_json_with_defaults(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode(), voice="bm_lewis", speed=1.3)
+    wait_draft(api, draft_id, "review")
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={"speed": 3}).status_code == 400
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={"speed": "fast"}).status_code == 422
     r = api.post(f"{V1}/drafts/{draft_id}/approve")  # no body: the upload's voice and speed
@@ -180,11 +191,11 @@ def test_api09_approve_takes_json_with_defaults(api):  # noqa: F811
     assert api.post(f"{V1}/drafts/nope/approve", json={}).status_code == 404
 
 
-def test_api10_std_download_before_cleaning_is_conflict(api, monkeypatch):  # noqa: F811
+def test_api10_std_download_before_cleaning_is_conflict(api, monkeypatch):
     gate, real = threading.Event(), drafts_module.normalize
     monkeypatch.setattr(drafts_module, "normalize", lambda *a, **k: gate.wait(10) and real(*a, **k))
     try:
-        draft_id = _upload(api, "story.txt", STORY.encode())  # held before its cleaning starts
+        draft_id = upload_draft(api, "story.txt", STORY.encode())  # held before its cleaning starts
         for path in (f"/drafts/{draft_id}/std.epub", f"/drafts/{draft_id}/chapters/0"):
             r = api.get(V1 + path)
             assert r.status_code == 409 and r.json()["detail"] == "This book is not cleaned yet", path
@@ -194,14 +205,14 @@ def test_api10_std_download_before_cleaning_is_conflict(api, monkeypatch):  # no
         assert api.delete(f"{V1}/drafts/{draft_id}").status_code == 409  # still cleaning
     finally:
         gate.set()
-    _wait(api, draft_id, "review")
+    wait_draft(api, draft_id, "review")
 
 
 # ---------------------------------------------------------------- jobs
 
-def test_api11_job_progress_until_done(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+def test_api11_job_progress_until_done(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     job_id = api.post(f"{V1}/drafts/{draft_id}/approve", json={}).json()["job_id"]
     end, job = time.time() + 30, None
     while time.time() < end:
@@ -218,7 +229,7 @@ def test_api11_job_progress_until_done(api):  # noqa: F811
 
 # ---------------------------------------------------------------- library
 
-def test_api12_book_list_and_manifest(api, book):  # noqa: F811
+def test_api12_book_list_and_manifest(api, book):
     [summary] = api.get(f"{V1}/books").json()
     assert summary["id"] == book.name and summary["chapters"] == 1 and summary["complete"] is True
     assert summary["size_bytes"] > len(AUDIO) and summary["cover"] == "cover.jpg"
@@ -230,7 +241,7 @@ def test_api12_book_list_and_manifest(api, book):  # noqa: F811
         assert r.status_code == 404 and "detail" in r.json(), bad
 
 
-def test_api13_file_download_with_range(api, book):  # noqa: F811
+def test_api13_file_download_with_range(api, book):
     url = f"{V1}/books/{book.name}/files/ch000.m4a"
     full = api.get(url)
     assert full.status_code == 200 and full.content == AUDIO and full.headers["accept-ranges"] == "bytes"
@@ -251,20 +262,7 @@ def _attachment_name(r) -> str:
     return unquote(m.group(1)) if m else re.search(r'filename="([^"]*)"', cd).group(1)
 
 
-def _write_book(api, book_id: str, title: str, chapter_titles: list[str]) -> Path:  # noqa: F811
-    d = api.ctx.paths.library / book_id
-    d.mkdir(parents=True)
-    chapters = []
-    for i, t in enumerate(chapter_titles):
-        (d / f"ch{i:03d}.m4a").write_bytes(AUDIO)
-        chapters.append({"index": i, "number": i + 1, "title": t, "audio": f"ch{i:03d}.m4a", "duration_ms": 1,
-                         "size_bytes": len(AUDIO), "updated_ms": 1, "text_sha1": None, "sentences": []})
-    (d / "book.json").write_text(json.dumps({"format": 2, "id": book_id, "title": title, "chapters": chapters}),
-                                 encoding="utf-8")
-    return d
-
-
-def test_api18_chapter_download_name(api, book):  # noqa: F811
+def test_api18_chapter_download_name(api, book):
     url = f"{V1}/books/{book.name}/files/ch000.m4a"
     inline = api.get(url)  # the player's request: no attachment, so playback stays inline
     assert inline.status_code == 200 and "content-disposition" not in inline.headers
@@ -284,29 +282,29 @@ def test_api18_chapter_download_name(api, book):  # noqa: F811
     assert "a.dl').forEach(a => a.onclick = e => e.stopPropagation())" in js  # downloading doesn't switch chapter
 
 
-def test_api19_download_names_are_safe_and_keep_unicode(api):  # noqa: F811
-    d = _write_book(api, "odd-names-0123abcd", 'What/Why: "A" <Tale>?. ', ["中文 章节", "", "Line\nbreak|pipe..."])
+def test_api19_download_names_are_safe_and_keep_unicode(api):
+    d = write_book(api, "odd-names-0123abcd", 'What/Why: "A" <Tale>?. ', ["中文 章节", "", "Line\nbreak|pipe..."])
     names = [_attachment_name(api.get(f"{V1}/books/{d.name}/files/ch{i:03d}.m4a", params={"download": 1}))
              for i in range(3)]
     assert names == ["What Why A Tale - Ch 01 - 中文 章节.m4a",
                      "What Why A Tale - Ch 02.m4a",
                      "What Why A Tale - Ch 03 - Line break pipe.m4a"]
-    long = _write_book(api, "long-book-0123abcd", "T" * 300, [f"c{i}" for i in range(120)])
+    long = write_book(api, "long-book-0123abcd", "T" * 300, [f"c{i}" for i in range(120)])
     name = api.ctx.library.download_name(long.name, "ch007.m4a")
     assert name.endswith(".m4a") and len(name.encode()) <= 200 and " - " not in name  # cut inside the long title
-    cjk = _write_book(api, "cjk-book-0123abcd", "长" * 60, ["章" * 40])  # 300 bytes of UTF-8 before the cut
+    cjk = write_book(api, "cjk-book-0123abcd", "长" * 60, ["章" * 40])  # 300 bytes of UTF-8 before the cut
     name = api.ctx.library.download_name(cjk.name, "ch000.m4a")
     assert name.endswith(".m4a") and len(name.encode()) <= 200 and not name.endswith("-.m4a")
     assert name.startswith("长" * 60 + " - Ch 01 - 章")  # cut between whole characters, never inside one
     assert api.ctx.library.download_name(long.name, "ch119.m4a").startswith("T")
-    short = _write_book(api, "short-book-0123abcd", "Short", [f"c{i}" for i in range(120)])
+    short = write_book(api, "short-book-0123abcd", "Short", [f"c{i}" for i in range(120)])
     assert api.ctx.library.download_name(short.name, "ch007.m4a") == "Short - Ch 008 - c7.m4a"  # 3 digits for 100+ chapters
-    untitled = _write_book(api, "untitled-0123abcd", "", ["One"])
+    untitled = write_book(api, "untitled-0123abcd", "", ["One"])
     assert api.ctx.library.download_name(untitled.name, "ch000.m4a") == "Ch 01 - One.m4a"
 
 
-def test_api18_download_name_uses_chapter_number(api):  # noqa: F811
-    d = _write_book(api, "only-four-0123abcd", "Partial", ["One", "Two", "Three", "Four"])
+def test_api18_download_name_uses_chapter_number(api):
+    d = write_book(api, "only-four-0123abcd", "Partial", ["One", "Two", "Three", "Four"])
     m = json.loads((d / "book.json").read_text(encoding="utf-8"))
     m["chapters"] = [{**m["chapters"][3], "number": 4}]
     m["chapters_total"] = 120
@@ -317,29 +315,23 @@ def test_api18_download_name_uses_chapter_number(api):  # noqa: F811
 
 # ---------------------------------------------------------------- choosing chapters (D-035)
 
-def _approve(api, draft_id, **body):
-    r = api.post(f"{V1}/drafts/{draft_id}/approve", json=body)
-    assert r.status_code == 200, r.text
-    return _wait(api, draft_id, "done", "review")
-
-
-def test_api20_convert_chosen_chapters_into_one_book(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    d = _wait(api, draft_id, "review")
+def test_api20_convert_chosen_chapters_into_one_book(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    d = wait_draft(api, draft_id, "review")
     assert d["converted"] == [] and d["book_voice"] is None
     for bad in ([], [0], [99], [1, 1]):
         r = api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": bad})
         assert r.status_code == 400 and isinstance(r.json()["detail"], str), bad
     assert api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": ["x"]}).status_code == 422
 
-    d = _approve(api, draft_id, chapters=[2], voice="bf_emma")
+    d = approve_draft(api, draft_id, chapters=[2], voice="bf_emma")
     assert d["status"] == "done" and d["converted"] == [2] and d["last_chapters"] == [2]
     assert d["book_voice"] == "bf_emma" and d["book_speed"] == 1.0
     [b] = api.get(f"{V1}/books").json()
     assert b["id"] == d["book_id"] and (b["chapters"], b["chapters_total"], b["complete"]) == (1, 2, False)
     assert b["converting"] is False
 
-    d = _approve(api, draft_id, chapters=[1], voice="af_heart")  # without it, the draft's last voice (bf_emma)
+    d = approve_draft(api, draft_id, chapters=[1], voice="af_heart")  # without it, the draft's last voice (bf_emma)
     assert d["converted"] == [1, 2]
     [b] = api.get(f"{V1}/books").json()  # still one book
     assert (b["chapters"], b["complete"]) == (2, True)
@@ -347,18 +339,17 @@ def test_api20_convert_chosen_chapters_into_one_book(api):  # noqa: F811
     assert [(c["number"], c["voice"]) for c in m["chapters"]] == [(1, "af_heart"), (2, "bf_emma")]
 
 
-def test_api21_edited_chapter_counts_as_not_converted(api):  # noqa: F811
-    from tests.test_server import _rename_first_chapter
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    assert _approve(api, draft_id)["converted"] == [1, 2]
-    edited = _rename_first_chapter(api.get(f"{V1}/drafts/{draft_id}/std.epub").content, "The Dark Night")
+def test_api21_edited_chapter_counts_as_not_converted(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    assert approve_draft(api, draft_id)["converted"] == [1, 2]
+    edited = rename_first_chapter(api.get(f"{V1}/drafts/{draft_id}/std.epub").content, "The Dark Night")
     assert api.put(f"{V1}/drafts/{draft_id}/std.epub", files={"file": ("x.std.epub", edited)}).status_code == 200
     d = api.get(f"{V1}/drafts/{draft_id}").json()
     assert d["converted"] == [2] and d["last_chapters"] is None
 
 
-def test_api22_library_says_converting_while_queued_or_running(api):  # noqa: F811
+def test_api22_library_says_converting_while_queued_or_running(api):
     gate = threading.Event()
 
     class SlowTTS(type(api.ctx.speech.tts)):
@@ -366,9 +357,9 @@ def test_api22_library_says_converting_while_queued_or_running(api):  # noqa: F8
             gate.wait(10)
             return super().synth(text, voice, speed)
 
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    _approve(api, draft_id, chapters=[1])  # the book exists, with chapter 1
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    approve_draft(api, draft_id, chapters=[1])  # the book exists, with chapter 1
     assert api.get(f"{V1}/books").json()[0]["converting"] is False
     api.ctx.speech.tts = SlowTTS(api.ctx.paths)
     try:
@@ -377,16 +368,15 @@ def test_api22_library_says_converting_while_queued_or_running(api):  # noqa: F8
         assert b["converting"] is True and b["chapters"] == 1
     finally:
         gate.set()
-    _wait(api, draft_id, "done")
+    wait_draft(api, draft_id, "done")
     [b] = api.get(f"{V1}/books").json()
     assert b["converting"] is False and b["complete"] is True
 
 
 # ---------------------------------------------------------------- Ctrl+C at any point
 
-def test_api23_interrupted_chapter_write_is_cleaned_and_resumes(api, tmp_path, monkeypatch):  # noqa: F811
+def test_api23_interrupted_chapter_write_is_cleaned_and_resumes(api, tmp_path, monkeypatch):
     from desktop.tts import build
-    from tests.test_desktop import FOUR, CountingTTS, FakeTTS
     src = tmp_path / "four.txt"
     src.write_text(FOUR, encoding="utf-8")
     real_run, calls = build.subprocess.run, []
@@ -447,7 +437,7 @@ def test_api24_server_start_cleans_and_exits_promptly(monkeypatch, capsys, tmp_p
 
 # ---------------------------------------------------------------- cancel, delete while converting (D-038)
 
-def _held_tts(api):  # noqa: F811
+def _held_tts(api):
     """A TTS that waits at every sentence until the gate opens; `started` is set at the first one."""
     gate, started = threading.Event(), threading.Event()
 
@@ -460,12 +450,12 @@ def _held_tts(api):  # noqa: F811
     return HeldTTS(api.ctx.paths), gate, started
 
 
-def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
+def test_api25_cancel_running_and_queued_conversions(api):
     tts, gate, started = _held_tts(api)
     api.ctx.speech.tts = tts
-    first = _upload(api, "story.txt", STORY.encode())
-    second = _upload(api, "other.txt", STORY.replace("dark night", "bright day").encode())
-    _wait(api, first, "review"), _wait(api, second, "review")
+    first = upload_draft(api, "story.txt", STORY.encode())
+    second = upload_draft(api, "other.txt", STORY.replace("dark night", "bright day").encode())
+    wait_draft(api, first, "review"), wait_draft(api, second, "review")
     running = api.post(f"{V1}/drafts/{first}/approve", json={}).json()["job_id"]
     assert started.wait(10)  # held at its first sentence
     queued = api.post(f"{V1}/drafts/{second}/approve", json={}).json()["job_id"]
@@ -478,7 +468,7 @@ def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
         assert r.status_code == 200 and r.json()["id"] == running and r.json()["message"] == "Cancelling…"
     finally:
         gate.set()
-    d = _wait(api, first, "review")
+    d = wait_draft(api, first, "review")
     assert d["message"] == CANCELLED_MESSAGE and d["error"] is None
     assert api.get(f"{V1}/jobs/{running}").json()["status"] == "cancelled"
     assert api.get(f"{V1}/jobs/{queued}").json()["done"] == 0  # never started
@@ -491,16 +481,16 @@ def test_api25_cancel_running_and_queued_conversions(api):  # noqa: F811
 
     resumed = type(tts).__mro__[1](api.ctx.paths)  # a plain RecordingTTS: the server keeps working, approving again resumes
     api.ctx.speech.tts = resumed
-    d = _approve(api, first)
+    d = approve_draft(api, first)
     assert d["status"] == "done" and d["converted"] == [1, 2]
     assert not made_before & {text for _voice, text in resumed.calls}
     assert api.get(f"{V1}/books").status_code == 200
 
 
-def test_api26_no_delete_while_converting(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    book_id = _approve(api, draft_id, chapters=[1])["book_id"]
+def test_api26_no_delete_while_converting(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    book_id = approve_draft(api, draft_id, chapters=[1])["book_id"]
     tts, gate, started = _held_tts(api)
     api.ctx.speech.tts = tts
     api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": [2]})
@@ -511,15 +501,15 @@ def test_api26_no_delete_while_converting(api):  # noqa: F811
         api.post(f"{V1}/drafts/{draft_id}/cancel")
     finally:
         gate.set()
-    _wait(api, draft_id, "review")
+    wait_draft(api, draft_id, "review")
     assert api.delete(f"{V1}/books/{book_id}").json() == {"ok": True}
 
 
-def test_api27_draft_list_says_how_many_chapters_are_converted(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+def test_api27_draft_list_says_how_many_chapters_are_converted(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     assert api.get(f"{V1}/drafts").json()[0]["converted"] == []
-    _approve(api, draft_id, chapters=[2])
+    approve_draft(api, draft_id, chapters=[2])
     [d] = api.get(f"{V1}/drafts").json()
     assert d["converted"] == [2] and d["chapters"] == 2
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -528,13 +518,13 @@ def test_api27_draft_list_says_how_many_chapters_are_converted(api):  # noqa: F8
     assert en["draft.partial"] == "converted {n} of {total}"
 
 
-def test_api14_delete_book(api, book):  # noqa: F811
+def test_api14_delete_book(api, book):
     assert api.delete(f"{V1}/books/{book.name}").json() == {"ok": True}
     assert not book.exists() and api.get(f"{V1}/books").json() == []
     assert api.delete(f"{V1}/books/{book.name}").status_code == 404
 
 
-def test_api15_errors_are_json_detail(api):  # noqa: F811
+def test_api15_errors_are_json_detail(api):
     for method, path in (("get", "/drafts/nope"), ("get", "/books/nope"), ("get", "/jobs/nope"),
                          ("get", "/voices/nope/sample"), ("delete", "/books/nope")):
         r = getattr(api, method)(V1 + path)

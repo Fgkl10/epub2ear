@@ -8,7 +8,7 @@ import pytest
 
 from desktop.ocr import engine, zh_install
 from desktop.ocr.assets import ZH_ASSET, ZhOcrAssets
-from tests.test_server import V1, api  # noqa: F401 - api is a fixture
+from tests.helpers import V1
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def ocr(tmp_path, monkeypatch):
         models.mkdir()
         (models / "det.bin").write_bytes(b"m" * 100)
 
-    state._step_venv, state._step_packages, state._step_models = venv_step, packages_step, models_step
+    state.step_venv, state.step_packages, state.step_models = venv_step, packages_step, models_step
     state.paths = (venv, models, python)
     return state
 
@@ -93,7 +93,6 @@ def test_ocrzh02_install_runs_three_steps_then_reports_installed(ocr):
 
 def test_ocrzh02_cpu_build_without_nvidia(ocr, monkeypatch):
     monkeypatch.setattr(zh_install, "gpu_found", lambda: False)
-    ocr._gpu = None
     ocr.install()
     _until(lambda: not ocr.installing)
     assert ("packages", "cpu") in ocr.ran and ocr.status()["build"] == "cpu"
@@ -106,7 +105,7 @@ def test_ocrzh03_failed_step_shows_the_log_and_removes_the_half_made_venv(ocr):
     def broken(log):
         log.write("ERROR: No matching distribution found for paddlepaddle-gpu==3.3.1\n")
         raise RuntimeError("python.exe exited with code 1")
-    ocr._step_packages = broken
+    ocr.step_packages = broken
     ocr.install()
     _until(lambda: not ocr.installing)
     s = ocr.status()
@@ -125,26 +124,26 @@ def test_ocrzh03_pip_retried_with_a_cache_in_the_project(ocr, tmp_path):
         zh_install.PIP_CACHE.mkdir(exist_ok=True)
         if len(calls) < 2:
             raise RuntimeError("python.exe exited with code 1")
-    ocr._run = flaky
+    ocr.run_command =flaky
     ocr.build = "gpu"
-    zh_install.ZhOcr._step_packages(ocr, open(tmp_path / "log.txt", "w+"))
+    zh_install.ZhOcr.step_packages(ocr, open(tmp_path / "log.txt", "w+"))
     assert calls == [str(tmp_path / "pip-cache")] * 2 and not zh_install.PIP_CACHE.exists()
-    ocr._run = lambda cmd, log, env=None: (_ for _ in ()).throw(RuntimeError("exited with code 1"))
+    ocr.run_command =lambda cmd, log, env=None: (_ for _ in ()).throw(RuntimeError("exited with code 1"))
     with pytest.raises(RuntimeError):  # gives up after PIP_TRIES
-        zh_install.ZhOcr._step_packages(ocr, open(tmp_path / "log2.txt", "w+"))
+        zh_install.ZhOcr.step_packages(ocr, open(tmp_path / "log2.txt", "w+"))
 
 
 def test_ocrzh04_delete_removes_both_folders_and_waits_for_a_running_ocr(ocr):
     venv, models, _ = ocr.paths
     ocr.install()
     _until(lambda: not ocr.installing)
-    engine._count_worker(1)  # a Chinese scan is being read
+    engine.count_worker(1)  # a Chinese scan is being read
     try:
         assert ocr.status()["in_use"]
         with pytest.raises(RuntimeError, match="reading a scan"):
             ocr.remove()
     finally:
-        engine._count_worker(-1)
+        engine.count_worker(-1)
     zh_install.PIP_CACHE.mkdir()  # left by an earlier failed install
     ocr.remove()
     assert not venv.exists() and not models.exists() and not zh_install.PIP_CACHE.exists()
@@ -199,7 +198,7 @@ def test_ocrzh05_a_venv_set_by_the_variable_is_left_alone(ocr, monkeypatch, tmp_
         ocr.remove()
 
 
-def test_ocrzh06_api(api, ocr, monkeypatch, tmp_path):  # noqa: F811
+def test_ocrzh06_api(api, ocr, monkeypatch, tmp_path):
     """On the same routes as every engine's assets; /info says which id reads Chinese scans (D-056)."""
     owner = api.get(f"{V1}/info").json()["ocr_assets"]["zh"]
     url = f"{V1}/engines/{owner}/assets"

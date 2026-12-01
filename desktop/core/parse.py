@@ -70,7 +70,7 @@ _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 # Decisions are per page, not per file: one XHTML file can hold front matter and real chapters.
 _FRONT_MATTER_TYPES = {"cover", "titlepage", "halftitlepage", "copyright-page", "toc"}
 _FRONT_MATTER_ROLES = {"doc-cover", "doc-toc"}
-_FRONT_MATTER_GUIDE = {"cover", "title-page", "copyright-page", "toc"}
+FRONT_MATTER_GUIDE = {"cover", "title-page", "copyright-page", "toc"}
 _FRONT_MATTER_TITLES = {"copyright", "copyright page", "contents", "table of contents", "title page", "half title",
                         "half title page", "cover", "dedication", "dedication page",
                         # Chinese, Simplified and Traditional (D-042)
@@ -84,12 +84,12 @@ def _is_front_matter_element(el) -> bool:
                 or set((el.get("role") or "").split()) & _FRONT_MATTER_ROLES)
 
 
-def _is_front_matter_title(title: str | None) -> bool:
+def is_front_matter_title(title: str | None) -> bool:
     norm = re.sub(r"[\s\-_]+", " ", (title or "").lower()).strip(" .:")
     return norm in _FRONT_MATTER_TITLES
 
 
-def parse_html(html: bytes):
+def parse_html(html: bytes | str):
     """BeautifulSoup for one EPUB XHTML file. Every EPUB parse goes through here."""
     from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
@@ -195,7 +195,8 @@ def _note_continuation(el) -> list:
     from bs4 import Tag
 
     classes = _inline_classes(el)
-    lines, sib = [], el.next_sibling
+    lines: list[Tag] = []
+    sib = el.next_sibling
     while sib is not None:
         if isinstance(sib, Tag):
             if sib.name != el.name or not sib.get_text(strip=True) or _is_note_paragraph(sib):
@@ -211,7 +212,7 @@ def _note_continuation(el) -> list:
     return lines
 
 
-def clean_body(html: bytes, stats: dict | None = None):
+def clean_body(html: bytes | str, stats: dict | None = None):
     """Parse one XHTML file and strip what is never read aloud. Returns the <body> (or None when the
     whole file is labelled front matter). Shared with normalize.py so both see the same text.
     `stats`, when given, counts what was removed ('note paragraphs')."""
@@ -272,7 +273,7 @@ def body_blocks(body) -> list[tuple[object, list[str]]]:
     return out
 
 
-def _html_to_paragraphs(html: bytes) -> tuple[list[str], str | None]:
+def _html_to_paragraphs(html: bytes | str) -> tuple[list[str], str | None]:
     body = clean_body(html)
     if body is None:
         return [], None
@@ -331,7 +332,7 @@ def _load_epub(path: Path) -> Book:
         toc_by_name.setdefault(posixpath.basename(k), []).extend(v)
     # Guide entries with a #fragment point at part of a file, so they never skip a whole file.
     guide_front = {posixpath.basename(g.get("href", "")) for g in eb.guide
-                   if g.get("type", "").lower() in _FRONT_MATTER_GUIDE and "#" not in g.get("href", "")}
+                   if g.get("type", "").lower() in FRONT_MATTER_GUIDE and "#" not in g.get("href", "")}
 
     for idref, _linear in eb.spine:
         item = eb.get_item_with_id(idref)
@@ -342,7 +343,7 @@ def _load_epub(path: Path) -> Book:
             continue  # empty, or only labelled front matter
         name = item.get_name()
         titles = toc_titles.get(name) or toc_by_name.get(posixpath.basename(name)) or []
-        real_titles = [t for t in titles if not _is_front_matter_title(t)]
+        real_titles = [t for t in titles if not is_front_matter_title(t)]
         if titles and not real_titles:
             continue  # every TOC entry into this file is front matter
         base = posixpath.basename(name)
@@ -365,7 +366,8 @@ def _load_epub(path: Path) -> Book:
                 cover = item
                 break
     if cover is not None:
-        book.cover = cover.get_content()
+        content = cover.get_content()
+        book.cover = content.encode() if isinstance(content, str) else content
         book.cover_ext = Path(cover.get_name()).suffix.lower() or ".jpg"
     return book
 

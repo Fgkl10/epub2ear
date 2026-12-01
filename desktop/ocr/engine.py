@@ -15,9 +15,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 
@@ -154,7 +154,7 @@ def zh_workers() -> int:
     return _zh_workers
 
 
-def _count_worker(n: int) -> None:
+def count_worker(n: int) -> None:
     global _zh_workers
     with _zh_lock:
         _zh_workers += n
@@ -190,7 +190,7 @@ class ChineseEngine:
             [str(python), "-I", str(Path(__file__).with_name("paddle_worker.py"))], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=self._log, env=environ, text=True, encoding="utf-8", bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        _count_worker(1)
+        count_worker(1)
         self._counted = True
         ready = self._read()
         if not ready.get("ready"):
@@ -235,7 +235,7 @@ class ChineseEngine:
         self._tmp.cleanup()
         if self._counted:
             self._counted = False
-            _count_worker(-1)
+            count_worker(-1)
 
 
 def make_engine(lang: str = "en") -> Engine:

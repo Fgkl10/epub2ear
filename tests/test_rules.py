@@ -8,8 +8,7 @@ import pytest
 from desktop import PROJECT
 from desktop.server import rules
 from desktop.server.status import DraftStage, DraftStatus, ErrorCode, JobStatus
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 APP_JS = PROJECT / "desktop" / "web" / "app.js"
 STATUSES_KT = PROJECT / "android" / "app" / "src" / "main" / "java" / "app" / "ebookaudio" / "api" / "Statuses.kt"
@@ -102,13 +101,13 @@ def test_rule06_start_voice():
     assert rules.start_voice(NoVoices(), "x", "en") is None
 
 
-def test_rule07_the_api_sends_the_rules(api):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    d = _wait(api, draft_id, "review")
+def test_rule07_the_api_sends_the_rules(api):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    d = wait_draft(api, draft_id, "review")
     assert (d["stage"], d["default_chapters"]) == ("ready", [1, 2])
     assert d["actions"]["convert"] and (d["start_voice"], d["start_speed"]) == (None, None)
 
-    d = _approve(api, draft_id, chapters=[2], voice="bf_emma", speed=1.2)
+    d = approve_draft(api, draft_id, chapters=[2], voice="bf_emma", speed=1.2)
     assert (d["stage"], d["default_chapters"], d["last_chapters"]) == ("converting", [1], [2])
     assert d["actions"]["listen"] and not d["actions"]["convert"]
     assert (d["start_voice"], d["start_speed"]) == ("bf_emma", 1.2)
@@ -119,20 +118,20 @@ def test_rule07_the_api_sends_the_rules(api):  # noqa: F811
     assert job["visible"] is True and job["actions"] == {"cancel": False}
 
 
-def test_rule08_every_chapter_listed_is_all(api):  # noqa: F811
+def test_rule08_every_chapter_listed_is_all(api):
     """Clients send the list they show; the draft is saved as when the client sends null."""
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    d = _approve(api, draft_id, chapters=[2, 1])
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    d = approve_draft(api, draft_id, chapters=[2, 1])
     assert d["converted"] == [1, 2] and d["last_chapters"] is None
     for bad in ([], [1, 1], [1, 3]):
         assert api.post(f"{V1}/drafts/{draft_id}/approve", json={"chapters": bad}).status_code == 400, bad
 
 
-def test_rule09_actions_match_what_the_server_accepts(api, monkeypatch):  # noqa: F811
+def test_rule09_actions_match_what_the_server_accepts(api, monkeypatch):
     """For every status: the write routes refuse exactly what `actions` says can't be done."""
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     drafts, jobs = api.ctx.drafts, api.ctx.jobs
     monkeypatch.setattr(jobs, "submit", lambda job: None)
     monkeypatch.setattr(jobs, "cancel", lambda job_id: {
@@ -154,7 +153,7 @@ def test_rule09_actions_match_what_the_server_accepts(api, monkeypatch):  # noqa
                 assert r.json()["code"] == "conflict"
 
 
-def test_rule10_error_codes(api):  # noqa: F811
+def test_rule10_error_codes(api):
     r = api.post(f"{V1}/drafts/cleaned", files={"file": ("story.txt", STORY.encode())})
     assert r.status_code == 400 and r.json() == {
         "detail": "Not a cleaned book (.std.epub): clean it on the Clean page first.", "code": "not_cleaned"}
@@ -166,10 +165,10 @@ def test_rule10_error_codes(api):  # noqa: F811
     assert set(schema["Error"]["required"]) == {"detail", "code"}
 
 
-def test_rule11_reading_a_draft_survives_a_voice_list_that_fails(api, monkeypatch):  # noqa: F811
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    _approve(api, draft_id)
+def test_rule11_reading_a_draft_survives_a_voice_list_that_fails(api, monkeypatch):
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    approve_draft(api, draft_id)
 
     def fail(*args):
         raise RuntimeError("no network")
@@ -179,7 +178,7 @@ def test_rule11_reading_a_draft_survives_a_voice_list_that_fails(api, monkeypatc
     assert r.status_code == 200 and r.json()["start_voice"] is None and r.json()["start_speed"] == 1.0
 
 
-def test_rule12_a_job_can_be_cancelled_while_it_is_active(api, monkeypatch):  # noqa: F811
+def test_rule12_a_job_can_be_cancelled_while_it_is_active(api, monkeypatch):
     started, go_on = threading.Event(), threading.Event()
 
     def build(*args, **kwargs):
@@ -188,8 +187,8 @@ def test_rule12_a_job_can_be_cancelled_while_it_is_active(api, monkeypatch):  # 
         raise RuntimeError("stopped by the test")
 
     monkeypatch.setattr("desktop.server.jobs.build_book", build)
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
     job_id = api.post(f"{V1}/drafts/{draft_id}/approve", json={}).json()["job_id"]
     try:
         assert started.wait(30)
@@ -198,7 +197,7 @@ def test_rule12_a_job_can_be_cancelled_while_it_is_active(api, monkeypatch):  # 
         assert api.get(f"{V1}/drafts/{draft_id}").json()["actions"]["cancel"]
     finally:
         go_on.set()
-    d = _wait(api, draft_id, "review")
+    d = wait_draft(api, draft_id, "review")
     assert d["error"] == "stopped by the test" and not d["actions"]["cancel"]
     r = api.post(f"{V1}/jobs/{job_id}/cancel")
     assert (r.status_code, r.json()["code"]) == (409, "conflict")

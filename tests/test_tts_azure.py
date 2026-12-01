@@ -8,8 +8,7 @@ import pytest
 
 from desktop.paths import DataPaths
 from desktop.tts import azure, backend, build
-from tests.test_api import _approve
-from tests.test_server import STORY, V1, _upload, _wait, api  # noqa: F401 - api is a fixture
+from tests.helpers import STORY, V1, approve_draft, upload_draft, wait_draft
 
 KEY = "test-key-not-real"
 
@@ -66,8 +65,8 @@ class FakeAzure:
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
     f = FakeAzure()
-    monkeypatch.setattr(azure, "_urlopen", f)
-    monkeypatch.setattr(azure, "_sleep", lambda s: None)
+    monkeypatch.setattr(azure, "urlopen", f)
+    monkeypatch.setattr(azure, "sleep", lambda s: None)
     monkeypatch.setenv("AZURE_SPEECH_KEY", KEY)
     monkeypatch.setenv("AZURE_SPEECH_REGION", "WestEurope")
     monkeypatch.delenv(backend.ENV, raising=False)
@@ -128,7 +127,7 @@ def test_tts26_not_set_up(tmp_path, monkeypatch):
     assert backend.chosen(tmp_path) == ("kokoro", None)
 
 
-def test_tts27_switch_not_set_up_on_the_page(api, monkeypatch):  # noqa: F811
+def test_tts27_switch_not_set_up_on_the_page(api, monkeypatch):
     monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)
     s = api.get(f"{V1}/settings/tts").json()
     az = next(b for b in s["backends"] if b["id"] == "azure")
@@ -138,22 +137,22 @@ def test_tts27_switch_not_set_up_on_the_page(api, monkeypatch):  # noqa: F811
     assert backend.read_settings(api.ctx.paths.root) == {}
 
 
-def test_tts28_wrong_key_refused_at_switch(api, fake):  # noqa: F811
+def test_tts28_wrong_key_refused_at_switch(api, fake):
     fake.fail = [401]
     r = api.put(f"{V1}/settings/tts", json={"backend": "azure"})
     assert r.status_code == 400 and "rejected the key" in r.json()["detail"]
     assert api.ctx.speech.tts.id != "azure"
 
 
-def test_tts29_convert_with_azure(api, fake):  # noqa: F811
+def test_tts29_convert_with_azure(api, fake):
     r = api.put(f"{V1}/settings/tts", json={"backend": "azure"})
     assert r.status_code == 200 and r.json()["backend"] == "azure"
     info = api.get(f"{V1}/info").json()
     assert info["default_voice"] == "en-US-AvaNeural"
     assert [lang["code"] for lang in info["languages"]] == ["en", "zh"]
-    draft_id = _upload(api, "story.txt", STORY.encode())
-    _wait(api, draft_id, "review")
-    d = _approve(api, draft_id, voice="en-GB-SoniaNeural")
+    draft_id = upload_draft(api, "story.txt", STORY.encode())
+    wait_draft(api, draft_id, "review")
+    d = approve_draft(api, draft_id, voice="en-GB-SoniaNeural")
     book = api.get(f"{V1}/books/{d['book_id']}").json()
     assert book["voice"] == "en-GB-SoniaNeural" and book["chapters"][0]["duration_ms"] > 0
     synths = [c for c in fake.calls if c.full_url.endswith("/v1")]
@@ -167,7 +166,7 @@ def test_tts29_convert_with_azure(api, fake):  # noqa: F811
     assert api.ctx.speech.tts.cache_key("en-US-AvaNeural", 1.0, "x") == "azure|en-US-AvaNeural|1.0|x"
 
 
-def test_tts30_info_when_voice_list_fails(api, fake, monkeypatch):  # noqa: F811
+def test_tts30_info_when_voice_list_fails(api, fake, monkeypatch):
     assert api.put(f"{V1}/settings/tts", json={"backend": "azure"}).status_code == 200
     api.ctx.speech.tts.unload()
     (api.ctx.paths.cache / "azure-voices-westeurope.json").unlink()
@@ -178,7 +177,7 @@ def test_tts30_info_when_voice_list_fails(api, fake, monkeypatch):  # noqa: F811
     assert api.get(f"{V1}/voices/en-US-AvaNeural/sample").status_code == 503
 
 
-def test_tts31_voice_sample_and_failed_synth(api, fake):  # noqa: F811
+def test_tts31_voice_sample_and_failed_synth(api, fake):
     assert api.put(f"{V1}/settings/tts", json={"backend": "azure"}).status_code == 200
     fake.fail = [500] * azure.TRIES
     assert api.get(f"{V1}/voices/en-GB-SoniaNeural/sample").status_code == 503  # Azure down: no crash, no file

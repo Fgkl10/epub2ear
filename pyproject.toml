@@ -29,3 +29,34 @@ include = ["desktop*"]
 [tool.setuptools.package-data]
 "desktop.web" = ["*.html", "*.js", "*.css", "i18n/*.json"]
 "desktop.tts" = ["voice_traits.json"]
+
+# Lint and types (D-060), run by CI: python -m ruff check . ; python -m mypy
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.File"]  # how FastAPI declares an upload
+
+[tool.ruff.lint.per-file-ignores]
+# It runs in the Chinese OCR's own Python (EPUB2EAR_OCR_ZH_PYTHON), which can be older than 3.10: no zip(strict=)
+# and no newer syntax there.
+"desktop/ocr/paddle_worker.py" = ["B905", "UP"]
+
+[tool.mypy]
+python_version = "3.10"
+packages = ["desktop.core", "desktop.tts"]
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = "desktop.ocr.*"  # normalize() imports it, but only core and tts are checked
+follow_imports = "silent"
+
+[[tool.mypy.overrides]]
+# No type information, or not installed in CI (the speech engines, D-013)
+module = ["cn2an.*", "fitz.*", "huggingface_hub.*", "jieba.*", "kokoro.*", "misaki.*", "opencc.*", "piper.*",
+          "pysbd.*", "torch.*"]
+ignore_missing_imports = true

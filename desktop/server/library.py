@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from ..paths import DataPaths
 from ..tts.build import LEFTOVER_SUFFIXES, remove_leftovers
@@ -110,7 +110,7 @@ class Library:
         numbers = [ch["number"] for ch in chapters]
         width = max(2, len(str(max([m.get("chapters_total") or 0, len(chapters), *numbers]))))
         stem = None
-        for ch, number in zip(chapters, numbers):
+        for ch, number in zip(chapters, numbers, strict=False):
             if ch.get("audio") == name:
                 parts = [book, f"Ch {number:0{width}d}", _safe_name_part(ch.get("title") or "")]
                 stem = " - ".join(p for p in parts if p)

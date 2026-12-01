@@ -372,12 +372,17 @@ Each component documents its workflows, architecture, design decisions and test 
 # Python: tests (no GPU needed; a fake TTS is used)
 .venv\Scripts\python -m pytest tests/ -v
 
+# Python: lint and types
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m mypy
+
 # Android: unit tests, lint, debug APK
 cd android
 .\gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-CI (GitHub Actions) runs both on every pull request. Work happens in one branch and one pull request per milestone.
+CI (GitHub Actions) runs all of these on every pull request. Work happens in one branch and one pull request per milestone.
 A change to a flow, a module boundary, a data format or a design choice updates the component docs (`desktop/docs/`,
 `android/docs/`) in the same pull request.
 
