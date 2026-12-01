@@ -7,41 +7,76 @@ on:
     branches: [master]
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  # Windows is the platform people use; 3.10 and 3.12 are the oldest and newest supported Python (D-062).
+  python:
+    strategy:
+      fail-fast: false # show every failing combination, not only the first
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
             requirements-ci.txt
             requirements-dev.txt
 
-      - name: Install ffmpeg
+      - name: Install ffmpeg (Ubuntu)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Check ffmpeg
+        run: ffmpeg -version
 
       - name: Install dependencies
         run: pip install -r requirements-ci.txt -r requirements-dev.txt
 
+      # The result is the same everywhere, so once is enough
       - name: Lint (D-060)
+        if: runner.os == 'Linux' && matrix.python == '3.10'
         run: python -m ruff check --output-format github .
 
+      # mypy's target is Python 3.10 (pyproject.toml). Packages installed for 3.12 can have newer syntax in their types.
       - name: Check the types of core and tts (D-060)
+        if: matrix.python == '3.10'
         run: python -m mypy
 
       - name: Install the commands (D-033)
+        shell: bash
+        env:
+          EPUB2EAR_DATA: ${{ runner.temp }}/epub2ear-data
         run: |
           pip install -e .
           epub2ear-normalize --help
           epub2ear-convert --help
-          EPUB2EAR_DATA="$RUNNER_TEMP/epub2ear-data" epub2ear-server --help
+          epub2ear-server --help
           ebook-server --help  # the old names stay as aliases (D-053)
 
       - name: Run tests
         run: python -m pytest tests/ -v
+
+  # The check that branch protection on master requires, by this name (D-013, D-062). A skipped required check counts
+  # as passed, so this job always runs, and only a full success of every combination passes.
+  test:
+    needs: python
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every combination passed
+        env:
+          RESULT: ${{ needs.python.result }}
+        run: |
+          echo "python: $RESULT"
+          [ "$RESULT" = "success" ]
 
   # The Android app (android/, M4): unit tests, lint and a debug APK. The runner's Android SDK gets the missing
   # platform from AGP on the first run.
