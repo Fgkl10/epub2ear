@@ -578,5 +578,5 @@ Consequences:
   playlist.
 - A redirect to another host must not take the header along. It is tested for covers (OkHttp). The player uses
   Android's own HTTP client, which isn't tested for this.
-- Unit tests cover `MediaAuth` (AND-23), but not its use in the player, the notification or Coil. Not run on a phone
-  yet (AND-M61).
+- Unit tests cover `MediaAuth` (AND-23), but not its use in the player, the notification or Coil. The user checked
+  those on their phone, also after Pair again (AND-M61). Pairing with another PC wasn't tried.
