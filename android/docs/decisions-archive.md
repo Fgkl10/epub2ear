@@ -59,7 +59,7 @@ Status: Accepted · Milestone: M4a
 Context: Audiobooks play for hours with the screen off and need notification, lock-screen and headset controls.
 Decision: `PlaybackService` is a `MediaSessionService` with ExoPlayer (speech audio attributes, audio focus, pause on
 "becoming noisy", network wake lock). The UI talks to it through a `MediaController`. A book is a playlist of its
-chapters: the downloaded file if present, else the streamed URL (`?token=`). Seek steps are −10 s / +30 s. The
+chapters: the downloaded file if present, else the streamed URL (`?token=` until A-035, which sends a header instead). Seek steps are −10 s / +30 s. The
 position (chapter + ms per book) is saved on play/pause, on chapter change, every 5 s while playing, and on destroy.
 Why: Media3 gives the media notification, lock screen, Bluetooth and foreground-service handling for free.
 Consequences: The service is exported (required for system controllers). HyperOS may still kill it unless the user

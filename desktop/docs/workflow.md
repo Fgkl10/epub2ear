@@ -414,7 +414,11 @@ sequenceDiagram
     end
     U->>P: scan the QR code: http://<address>:<port>/#token=<token>
     P->>P: page keeps the token (localStorage) and removes it from the address bar
-    P->>API: fetch with Authorization: Bearer <token>, <audio>/<img>/download URLs with ?token=
+    opt in a browser, on every page load (D-067)
+        P->>API: POST /session with Authorization: Bearer <token>
+        API-->>P: an HttpOnly cookie, only for files: <audio>, <img> and downloads send it
+    end
+    P->>API: every other request, and all of the app's: Authorization: Bearer <token>. Never ?token=
     API-->>P: 200 (a wrong or missing token: 401 "Pair this device: scan the QR code shown on the PC")
     Note over API,P: epub2ear-server --new-token: every phone has to scan again
 ```

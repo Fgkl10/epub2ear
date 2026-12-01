@@ -100,9 +100,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A[Play / Continue on the book screen] --> B[Playlist.items: per chapter,<br/>local file if downloaded, else stream URL with ?token=]
+  A[Play / Continue on the book screen] --> B[Playlist.items: per chapter,<br/>local file if downloaded, else the PC's URL, without the token]
   B --> C[MediaController → PlaybackService<br/>setMediaItems at saved chapter + ms, speed]
-  C --> D["ExoPlayer plays, notification + lock screen controls"]
+  C --> H2["Each request for a chapter or the cover: MediaAuth reads the pairing<br/>and adds the header if it goes to the paired PC's API (A-035)"]
+  H2 --> D["ExoPlayer plays, notification + lock screen controls"]
   D --> E{Event}
   E -- play/pause, chapter change, every 5 s --> F[Save position chapter:ms in DataStore]
   E -- headphones unplugged --> G[Pause]

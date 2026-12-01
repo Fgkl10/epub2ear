@@ -61,12 +61,8 @@ class ApiClient(override val baseUrl: String, private val token: String, http: O
 
     fun url(path: String): String = "$baseUrl/api/v1$path"
 
-    /** A file URL the player or image loader fetches by itself, so the token rides in the query (D-037). */
-    override fun fileUrl(bookId: String, name: String): String =
-        url("/books/${enc(bookId)}/files/${enc(name)}") + "?token=" + enc(token)
-
-    /** A file URL for this client's own requests (the header carries the token). */
-    fun fileRequestUrl(bookId: String, name: String): String = url("/books/${enc(bookId)}/files/${enc(name)}")
+    /** Without the token: this client adds the header itself, and [MediaAuth] for the player and image loader. */
+    override fun fileUrl(bookId: String, name: String): String = url("/books/${enc(bookId)}/files/${enc(name)}")
 
     /** The sample's audio, blocking: the PC makes it on the first request (up to ~20 s while its model loads). */
     override fun voiceSampleBytes(voice: String): ByteArray =

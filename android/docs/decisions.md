@@ -29,7 +29,7 @@ keyword, then read only that entry.
 | A-004 | Books in app-private storage; no backups | library | | [archive](decisions-archive.md) |
 | A-005 | Cleartext HTTP to the PC | api | relies on D-037 | [archive](decisions-archive.md) |
 | A-006 | Downloads in WorkManager with Range resume | download | uses D-038; amended by A-027 | [archive](decisions-archive.md) |
-| A-007 | Playback in a Media3 MediaSessionService | player | | [archive](decisions-archive.md) |
+| A-007 | Playback in a Media3 MediaSessionService | player | Amended by A-035 (the stream's URL has no token) | [archive](decisions-archive.md) |
 | A-008 | No Google services: QR codes with CameraX + ZXing | pairing | | here |
 | A-009 | Chapter versions on the phone: keep what the PC dropped | library | uses D-038 | [archive](decisions-archive.md) |
 | A-010 | API fixtures made from the real server | tests | | [archive](decisions-archive.md) |
@@ -57,6 +57,7 @@ keyword, then read only that entry.
 | A-032 | AZW3 and MOBI can be uploaded | convert, ui | desktop D-061; amends A-013 | here |
 | A-033 | Settings shows the PC's version and the app's | ui, api | desktop D-063; uses A-031; amended by A-034 | here |
 | A-034 | An answer that isn't the PC's is an `IOException` | api, all screens | amends A-033 | here |
+| A-035 | The token for audio and covers is a header | api, player, app | desktop D-067; amends A-007 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -555,3 +556,27 @@ Consequences:
 - A damaged answer from the real PC gets the same text, because the app can't tell the two apart.
 - Voice samples, covers and audio aren't JSON, so this doesn't check them.
 - Automated for every JSON call (AND-08f). The screens themselves weren't tried against a login page (AND-G14).
+
+## A-035 The token for audio and covers is a header
+Status: Accepted · Desktop D-067 · Amends A-007
+Context: ExoPlayer, the media notification and Coil load the PC's files themselves, so their URLs had `?token=`. Media3
+gives the cover's URL to whatever connects to the media session, such as the system's media controls. The server now
+ignores `?token=`.
+Decision: `fileUrl` has no token. `MediaAuth` gives the `Authorization` header for a URL, but only if its scheme, host
+and port are the paired PC's and its path is under `/api/v1/`. It reads the pairing for each request.
+- **Player and notification:** one `ResolvingDataSource` adds the header for both, through ExoPlayer's
+  `DefaultMediaSourceFactory` and the session's `DataSourceBitmapLoader`. The session adds its own size limit and cache.
+- **Covers on the screens:** Coil's image loader uses an OkHttp client with `MediaAuth` as its interceptor.
+Why: A token kept from when the service started would be old after pairing again. A playlist can still hold the URLs
+of the PC paired before, and that PC must not get the new one's token. Media3's own classes do this without a new
+library.
+Consequences:
+- Each request reads the saved pairing on its loading thread and waits for it. After the first read it's in memory.
+- This app works with an older server, which already takes the header. An older app can't stream or show the PC's
+  covers with the new server, so **update the app first**.
+- After pairing with another PC, streamed chapters in the old playlist stop loading. Playing the book again makes a new
+  playlist.
+- A redirect to another host must not take the header along. It is tested for covers (OkHttp). The player uses
+  Android's own HTTP client, which isn't tested for this.
+- Unit tests cover `MediaAuth` (AND-23), but not its use in the player, the notification or Coil. Not run on a phone
+  yet (AND-M61).

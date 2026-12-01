@@ -82,14 +82,54 @@ def test_auth01_other_devices_need_the_token(api):
     assert phone.get(f"{V1}/books", headers={"Authorization": f"Bearer {token}"}).status_code == 200
     assert phone.get(f"{V1}/books", headers={"authorization": f"bearer {token}"}).status_code == 200
     assert phone.get(f"{V1}/books", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert phone.get(f"{V1}/books", params={"token": "wrong"}).status_code == 401
     d = write_book(api, "paired-0123abcd", "Paired", ["One"])
-    url = f"{V1}/books/{d.name}/files/ch000.m4a"  # an <audio src> can only carry the token in the URL
+    url, bearer = f"{V1}/books/{d.name}/files/ch000.m4a", {"Authorization": f"Bearer {token}"}
     assert phone.get(url).status_code == 401
-    r = phone.get(url, params={"token": token})
+    r = phone.get(url, headers=bearer)
     assert r.status_code == 200 and r.content == AUDIO
-    part = phone.get(url, params={"token": token}, headers={"Range": "bytes=0-9"})
+    part = phone.get(url, headers={**bearer, "Range": "bytes=0-9"})
     assert part.status_code == 206 and part.content == AUDIO[:10]
+    for path in (url, f"{V1}/books", f"{V1}/info"):  # never from the URL, also the right one (D-067)
+        assert phone.get(path, params={"token": token}).status_code == 401, path
+
+
+def test_auth07_a_paired_browser_gets_a_cookie_for_files(api):
+    """What <audio>, <img> and download links need: they can't send a header (D-067)."""
+    phone, token = remote(api), api.ctx.tokens.token()
+    for headers in ({}, {"Authorization": "Bearer wrong"}, {"Cookie": f"{auth.COOKIE}={token}"}):
+        r = phone.post(f"{V1}/session", headers=headers)
+        assert r.status_code == 401 and "set-cookie" not in r.headers, headers
+    r = phone.post(f"{V1}/session", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200 and r.json() == {"ok": True} and token not in r.text
+    name, *attributes = (part.strip().lower() for part in r.headers["set-cookie"].split(";"))
+    assert name.startswith(auth.COOKIE + "=")
+    assert set(attributes) == {"httponly", "samesite=strict", "path=/api/v1"}  # no Secure: plain HTTP. No expiry
+
+    d = write_book(api, "paired-0123abcd", "Paired", ["One"])  # the client sends the cookie by itself now
+    url = f"{V1}/books/{d.name}/files/ch000.m4a"
+    assert phone.get(url).content == AUDIO
+    assert phone.get(url, headers={"Range": "bytes=0-9"}).content == AUDIO[:10]
+    r = phone.get(url, params={"download": 1})
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert phone.get(f"{V1}/drafts/nope/std.epub").status_code == 404  # let in, then not found
+    assert phone.get(f"{V1}/voices/nope/sample").status_code == 404
+    assert phone.get(url, headers={"Authorization": "Bearer wrong"}).status_code == 401  # a header comes first
+    api.ctx.tokens.token(new=True)  # --new-token
+    assert phone.get(url).status_code == 401
+
+
+def test_auth08_the_cookie_works_for_nothing_else(api):
+    phone, token = remote(api), api.ctx.tokens.token()
+    phone.cookies.set(auth.COOKIE, token)
+    write_book(api, "paired-0123abcd", "Paired", ["One"])
+    refused = [("GET", p) for p in ("/info", "/books", "/books/paired-0123abcd", "/drafts", "/jobs", "/qr?address=x.y",
+                                    "/voices/samples", "/books/a/files/b/c", "/books/a/files/", "/x/books/a/files/b")]
+    refused += [("DELETE", "/books/paired-0123abcd"), ("DELETE", "/books/paired-0123abcd/files/ch000.m4a"),
+                ("POST", "/session"), ("PUT", "/drafts/a/std.epub"), ("POST", "/voices/a/sample"), ("POST", "/drafts"),
+                ("DELETE", "/voices/samples")]
+    for method, path in refused:
+        assert phone.request(method, V1 + path).status_code == 401, (method, path)
+    assert (api.ctx.paths.library / "paired-0123abcd").is_dir()
 
 
 def test_auth02_the_pc_itself_and_the_page_need_none(api):
@@ -130,9 +170,11 @@ def test_auth03_token_is_kept_and_can_be_replaced(api):
 
 
 def test_auth04_page_sends_the_token(api):
-    """The page keeps a token from #token=… and sends it: a header on fetch, ?token= on src/href URLs."""
+    """The page keeps a token from #token=… and sends it as a header, never in a URL. Before it shows anything, it
+    gets the cookie for what the browser loads itself (D-067)."""
     from tests.test_api import STATIC
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "#token=" in js and "Authorization" in js and "history.replaceState" in js
-    for src in ("audio.src = tok(", "sampleAudio.src = tok(", 'src="${tok(', "href = tok(", 'href="${tok('):
-        assert src in js, src
+    assert "token=" not in js.replace("#token=", "") and "tok(" not in js
+    assert "fetch(`${API}/session`, { method: 'POST' })" in js
+    assert "Promise.all([loadStrings(), openSession()]).then(" in js

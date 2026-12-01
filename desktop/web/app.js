@@ -4,8 +4,8 @@ const API = '/api/v1';
 const $ = (s) => document.querySelector(s);
 
 // Pairing (D-037): a phone opens the QR code's address, …/#token=…. The token is kept in this browser and sent
-// with every API call: a header on fetch, ?token= on URLs the browser loads itself (audio, images, downloads).
-// The PC's own browser needs no token.
+// as a header with every fetch. What the browser loads itself (audio, images, downloads) can't have a header, so
+// openSession() gets a cookie for it; the token is never in a URL (D-067). The PC's own browser needs no token.
 let TOKEN = '';
 try { TOKEN = localStorage.getItem('ebookAudioToken') || ''; } catch (e) { /* storage blocked: header-less */ }
 if (location.hash.startsWith('#token=')) {
@@ -13,11 +13,16 @@ if (location.hash.startsWith('#token=')) {
   try { localStorage.setItem('ebookAudioToken', TOKEN); } catch (e) { /* kept for this visit only */ }
   history.replaceState(null, '', location.pathname + location.search);  // the token leaves the address bar
 }
-const tok = (url) => TOKEN ? `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}` : url;
 const plainFetch = window.fetch.bind(window);
 window.fetch = (url, opts = {}) => TOKEN && String(url).startsWith(API)
   ? plainFetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${TOKEN}` } })
   : plainFetch(url, opts);
+// On every load, before anything is shown: a browser paired earlier only has the token. If it fails, loadInfo() says
+// why (not paired), and only audio, covers and downloads don't load.
+async function openSession() {
+  if (!TOKEN) return;
+  try { await fetch(`${API}/session`, { method: 'POST' }); } catch (e) { /* the PC can't be reached */ }
+}
 // ---------------- languages (D-040): English, Simplified and Traditional Chinese. The text lives in
 // /static/i18n/<lang>.json; t(key, {name: …}) fills {name}. A missing key falls back to English, then to the key.
 const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
@@ -384,7 +389,7 @@ async function hear(btn) {
   sampleNote.textContent = t('sample.preparing');
   btn.after(sampleNote);
   const voice = btn.dataset.voice || $(btn.dataset.for).value;
-  sampleAudio.src = tok(`${API}/voices/${encodeURIComponent(voice)}/sample`);
+  sampleAudio.src = `${API}/voices/${encodeURIComponent(voice)}/sample`;
   try {
     await sampleAudio.play();
     if (sampleBtn === btn) { btn.textContent = '■'; btn.title = t('sample.stop'); sampleNote.remove(); loadSamples(); }
@@ -415,7 +420,7 @@ async function loadBooks() {
   const books = await getJSON('/books');
   $('#books').innerHTML = books.length ? books.map(b => `
     <div class="book" data-id="${b.id}">
-      ${b.cover ? `<img class="cover" src="${tok(`${API}/books/${b.id}/files/${b.cover}`)}">` : `<div class="cover"></div>`}
+      ${b.cover ? `<img class="cover" src="${API}/books/${b.id}/files/${b.cover}">` : `<div class="cover"></div>`}
       <div class="t">${esc(b.title)}</div>
       <div class="muted">${esc(b.author||'')}<br>${fmt(b.duration_ms)} · ${t('library.chapters', { n: b.chapters_total && b.chapters < b.chapters_total ? t('library.of', { n: b.chapters, total: b.chapters_total }) : b.chapters })}${b.converting ? ` · ${t('library.converting')}` : ''}</div>
     </div>`).join('') : `<div class="muted">${t('library.empty')}</div>`;
@@ -624,7 +629,7 @@ async function openReview(id) {
   // language than the book (D-043), on this browser's last voice for the book's language.
   setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.start_voice || $('#stdvoice').value);
   $('#rvspeed').value = draft.start_speed || $('#stdspeed').value;
-  $('#rvdownload').href = tok(`${API}/drafts/${id}/std.epub`);
+  $('#rvdownload').href = `${API}/drafts/${id}/std.epub`;
   $('#rvchecks').innerHTML = rep.checks.length
     ? `<div class="card checks"><b>${t('review.checks', { n: rep.checks.length })}</b>${list(rep.checks)}</div>` : '';
   // Ticked by default: the same chapters the Convert button would take.
@@ -714,7 +719,7 @@ async function openBook(id) {
   show('#reader'); $('#player').hidden = false;
   $('#rtitle').textContent = book.title; $('#rauthor').textContent = book.author || '';
   $('#chapters').innerHTML = book.chapters.map((c, i) => `<div data-i="${i}">${c.number}. ${esc(c.title)} <span class="muted">${fmt(c.duration_ms)}</span>`
-    + `<a class="dl" href="${tok(`${API}/books/${esc(book.id)}/files/${esc(c.audio)}?download=1`)}" download title="${esc(t('reader.download'))}" aria-label="${esc(t('reader.download_aria', { title: c.title }))}">⬇</a></div>`).join('');
+    + `<a class="dl" href="${API}/books/${esc(book.id)}/files/${esc(c.audio)}?download=1" download title="${esc(t('reader.download'))}" aria-label="${esc(t('reader.download_aria', { title: c.title }))}">⬇</a></div>`).join('');
   document.querySelectorAll('#chapters div').forEach(el => el.onclick = () => loadChapter(+el.dataset.i, 0, true));
   document.querySelectorAll('#chapters a.dl').forEach(a => a.onclick = e => e.stopPropagation());  // download only, no chapter switch
   loadChapter(0, 0, false);
@@ -731,7 +736,7 @@ function loadChapter(i, atMs, play) {
   spans = [...document.querySelectorAll('#text span')];
   spans.forEach(el => el.onclick = () => { audio.currentTime = ch.sentences[+el.dataset.i].start_ms / 1000; audio.play(); });
   starts = ch.sentences.map(s => s.start_ms); cur = -1;
-  audio.src = tok(`${API}/books/${book.id}/files/${ch.audio}`);
+  audio.src = `${API}/books/${book.id}/files/${ch.audio}`;
   audio.playbackRate = +$('#rate').value;
   audio.onloadedmetadata = () => { audio.currentTime = atMs / 1000; if (play) audio.play(); };
 }
@@ -795,6 +800,6 @@ $('#rate').onchange = () => audio.playbackRate = +$('#rate').value;
 $('#back').onclick = () => { audio.pause(); goTab('library'); $('#player').hidden = true; book = null; };
 
 showTab();
-loadStrings().then(() => {
+Promise.all([loadStrings(), openSession()]).then(() => {
   $('#ocrlang').value = ocrLangDefault(); ocrForFile(); loadInfo(); ttsBackend(); loadSamples(); refresh(); setInterval(refresh, 2000);
 });

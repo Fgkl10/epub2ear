@@ -10,7 +10,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -40,9 +44,17 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private var ticker: Job? = null
 
+    // The data source, media source and bitmap loader classes are Media3 "unstable" API (A-016)
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Chapters and the notification's cover come from the PC with the token in a header, not in their URLs (A-035)
+        val auth = graph.mediaAuth
+        val sources = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+            auth.header(spec.uri.toString())?.let { spec.withAdditionalHeaders(mapOf("Authorization" to it)) } ?: spec
+        }
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 true, // handle audio focus: pause for a call or another app's audio
@@ -80,7 +92,9 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(SleepCommands()).build()
+        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(SleepCommands())
+            .setBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(sources).build()) // it adds a cache
+            .build()
         sleepTicker = scope.launch { // the sleep timer counts real time spent playing, 4 times a second
             var last = SystemClock.elapsedRealtime()
             while (isActive) {

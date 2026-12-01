@@ -13,7 +13,7 @@ import socket
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -396,6 +396,14 @@ def set_tts(ctx: Ctx, choice: TtsChoice) -> dict:
     """Use another TTS backend from now on (kept across restarts). 409 while a conversion is queued or running, or
     when --tts / EPUB2EAR_TTS chose it. Voices of the old backend give way to the new one's defaults."""
     return ctx.speech.choose(choice.backend)
+
+
+@router.post("/session", response_model=Ok, tags=["server"])
+def session(ctx: Ctx, response: Response) -> dict:
+    """For a paired browser: sets the cookie that its audio, covers and downloads need (D-067). Apps send the header
+    with those requests too, and don't need this."""
+    auth.set_cookie(response, ctx.tokens.token())
+    return {"ok": True}
 
 
 @router.get("/qr", response_model=Address, responses=ERRORS, tags=["server"])

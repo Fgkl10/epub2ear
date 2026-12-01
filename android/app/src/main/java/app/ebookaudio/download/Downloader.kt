@@ -90,14 +90,14 @@ class Downloader(private val api: ApiClient, private val library: LocalLibrary) 
         library.dir(bookId).mkdirs()
         remote.cover?.let { name ->
             val cover = library.file(bookId, name)
-            if (!cover.exists()) fetch(api.fileRequestUrl(bookId, name), cover)
+            if (!cover.exists()) fetch(api.fileUrl(bookId, name), cover)
         }
         for (chapter in todo) {
             checkCancelled()
             progress.update(done, total, chapter.title)
             val dest = library.audio(bookId, chapter)
             keepOnlySameVersion(dest, chapter)
-            fetch(api.fileRequestUrl(bookId, chapter.audio), dest) { n ->
+            fetch(api.fileUrl(bookId, chapter.audio), dest) { n ->
                 progress.update(done + n, total, chapter.title)
             }
             partVersion(dest).delete()

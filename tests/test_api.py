@@ -38,6 +38,7 @@ STATIC = PROJECT / "desktop" / "web"
 # The whole v1 surface. Changing the API means changing this list on purpose (the Android app depends on it).
 EXPECTED_ROUTES = {
     ("GET", "/api/v1/info"),
+    ("POST", "/api/v1/session"),
     ("GET", "/api/v1/qr"),
     ("GET", "/api/v1/voices/{voice}/sample"),
     ("GET", "/api/v1/voices/samples"),
@@ -278,7 +279,7 @@ def test_api18_chapter_download_name(api, book):
     assert api.get(f"{V1}/books/{book.name}/files/missing.m4a", params={"download": 1}).status_code == 404
     assert api.get(f"{V1}/books/nope/files/ch000.m4a", params={"download": 1}).status_code == 404
     js = (STATIC / "app.js").read_text(encoding="utf-8")  # the reader's per-chapter button uses it
-    assert re.search(r"files/\$\{esc\(c\.audio\)\}\?download=1`\)\}\" download", js)  # through tok() (D-037)
+    assert re.search(r"files/\$\{esc\(c\.audio\)\}\?download=1\" download", js)
     assert "a.dl').forEach(a => a.onclick = e => e.stopPropagation())" in js  # downloading doesn't switch chapter
 
 
