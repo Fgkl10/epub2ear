@@ -24,7 +24,7 @@ keyword, then read only that entry.
 | ID | Title | Parts | Relation | File |
 |---|---|---|---|---|
 | A-001 | Kotlin + Jetpack Compose, one `:app` module | all | | [archive](decisions-archive.md) |
-| A-002 | Latest stable versions; compileSdk 37.2, JDK 21 | build | | here |
+| A-002 | Latest stable versions; compileSdk 37.2, JDK 21 | build | Update PRs from Dependabot: desktop D-068 | here |
 | A-003 | No DI framework, no Retrofit | api, app | | [archive](decisions-archive.md) |
 | A-004 | Books in app-private storage; no backups | library | | [archive](decisions-archive.md) |
 | A-005 | Cleartext HTTP to the PC | api | relies on D-037 | [archive](decisions-archive.md) |
