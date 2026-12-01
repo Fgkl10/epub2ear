@@ -38,7 +38,7 @@ keyword, then read only that entry.
 | D-010 | Single-worker in-memory job queue | server | | [archive](decisions-archive.md) |
 | D-011 | LAN discovery via mDNS plus a QR code | server | | [archive](decisions-archive.md) |
 | D-012 | Dependency-free single-file web UI | web | | [archive](decisions-archive.md) |
-| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy) | [archive](decisions-archive.md) |
+| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy); amended by D-062 (systems, Python versions) | [archive](decisions-archive.md) |
 | D-014 | Synthetic EPUB fixtures built at test time | tests | | [archive](decisions-archive.md) |
 | D-015 | Lenient HTML parser for XHTML | core | | [archive](decisions-archive.md) |
 | D-016 | Skip EPUB front matter | core | Amended by D-042 (Chinese titles) | [archive](decisions-archive.md) |
@@ -85,8 +85,9 @@ keyword, then read only that entry.
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
-| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033 | here |
+| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
+| D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060 | here |
 
 ---
 
@@ -1321,3 +1322,25 @@ pages also pass the 80% check (97%), although many of its chapters start mid-pag
   encrypted; no real DRM book was tried.
 - Existing installs need `pip install -r requirements.txt` once. It adds `mobi` and `standard-imghdr`. `loguru`, which
   `mobi` also needs, already came with Kokoro.
+
+## D-062 CI on Windows and Ubuntu, with Python 3.10 and 3.12
+Status: Accepted · Amends D-013, D-060
+**Context:** CI ran only on Ubuntu with Python 3.10. The app is used on Windows, and the README promises 3.10–3.12.
+Tests for Windows only never ran in CI. Branch protection on `master` requires a check named `test`, and a matrix job
+has another name for each combination, so turning `test` into a matrix would have blocked every PR.
+**Decision:**
+- The `python` job runs on `ubuntu-latest` and `windows-latest`, each with Python 3.10 and 3.12. One failure doesn't
+  stop the others. ffmpeg comes from apt, and on Windows from Chocolatey.
+- A last job keeps the name `test`. It always runs, and passes only if the result of `python` is `success`. Branch
+  protection is unchanged. `android` is still not required.
+- ruff runs once (Ubuntu, 3.10). mypy runs on both systems with 3.10, its target. It isn't run with 3.12, where pip
+  can install newer packages (such as a numpy that needs 3.12) whose types may not suit that target. Whether it would
+  fail there wasn't tried.
+**Why:** 3.10 and 3.12 are the oldest and newest supported versions, so they are the likeliest to differ. Without
+`if: always()`, a failed matrix would skip `test`, and GitHub counts a skipped required check as passed.
+**Consequences:**
+- All the tests passed on all four combinations the first time, with no changes to the code or tests.
+- The last job was tested on the PR with a temporary commit that failed only Windows + 3.12 (CI-01). Reading the
+  workflow wouldn't have proved it.
+- Python 3.11 isn't tested. CI still has no Kokoro, PyTorch or GPU (D-013).
+- The check takes about as long as its slowest combination, which was Windows: about 2.5 minutes, up from about 1.5.
