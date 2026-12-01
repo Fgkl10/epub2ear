@@ -103,6 +103,7 @@ fun ConvertScreen(
             is UiError.CantReach -> stringResource(R.string.convert_cant_reach, e.baseUrl)
             null -> null
         }
+        val actionErrorText = s.actionError?.let { res.errorText(it) }
         val cleaningTitle = stringResource(R.string.cleaning_title)
         val cleaningEmpty = stringResource(R.string.cleaning_empty)
         val convertingTitle = stringResource(R.string.converting_title)
@@ -112,7 +113,7 @@ fun ConvertScreen(
         val readyEmpty = stringResource(R.string.ready_empty)
         val all = s.drafts
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 88.dp)) {
-            errorText?.let { item { Message(it, isError = true) } }
+            listOfNotNull(actionErrorText, errorText).distinct().forEach { item { Message(it, isError = true) } }
             if (all == null) {
                 if (!s.tooOld) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
                 return@LazyColumn
