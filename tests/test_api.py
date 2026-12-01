@@ -157,7 +157,7 @@ def test_api06_old_variable_names_still_read(monkeypatch):
 
 # ---------------------------------------------------------------- page and static files
 
-def test_api06_page_and_static_files(api):
+def test_api28_page_and_static_files(api):
     r = api.get("/")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"] and "/static/app.js" in r.text
     assert "text/css" in api.get("/static/app.css").headers["content-type"]
