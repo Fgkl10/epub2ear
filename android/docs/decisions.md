@@ -54,6 +54,7 @@ keyword, then read only that entry.
 | A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone); errors amended by A-030 | here |
 | A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
 | A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020 | here |
+| A-032 | AZW3 and MOBI can be uploaded | convert, ui | desktop D-061; amends A-013 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -496,3 +497,16 @@ Why: It names the exact commit, and there is no number to update by hand. A `0.8
 Consequences:
 - The name doesn't show uncommitted changes.
 - A clone that hasn't fetched the newest tag counts from an older one. The commit in the name is still right.
+
+## A-032 AZW3 and MOBI can be uploaded
+Status: Accepted · Desktop D-061 · Amends A-013
+Context: The PC now cleans AZW3 and MOBI books. The app only uploads them.
+Decision: `ConvertRules.isUploadable` also accepts `.azw3` and `.mobi`. The file picker, "Open with" and Share also
+take `application/x-mobipocket-ebook`, `application/vnd.amazon.mobi8-ebook` and `application/vnd.amazon.ebook`. As in
+A-013, the file name decides, so `.azw` is refused. An already-cleaned book must still be an `.epub`.
+Why: Android's own list of types has the MOBI type but none for `.azw3`, so AZW3 files can also come as
+`application/octet-stream`, which was already accepted. Apps that know Kindle files may send one of the Amazon types.
+Consequences:
+- An older PC refuses these files with its own message. The API has no new fields, so its version didn't change.
+- A book with DRM uploads normally, then shows the PC's reason as the draft's error, in English like other PC messages.
+- Not run on a phone yet (AND-M58).

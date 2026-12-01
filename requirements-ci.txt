@@ -2,6 +2,7 @@
 # Kokoro and PyTorch are left out on purpose; tests use a fake TTS (see desktop/docs/decisions.md D-013).
 numpy
 ebooklib
+mobi==0.4.1     # the same version as in requirements.txt (D-061)
 beautifulsoup4
 lxml
 pymupdf

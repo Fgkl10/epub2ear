@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "epub2ear"
 version = "0.1.0"
-description = "Convert EPUB, PDF and TXT books into sentence-timestamped audiobooks with local Kokoro TTS, served over the LAN"
+description = "Convert EPUB, AZW3, MOBI, PDF and TXT books into sentence-timestamped audiobooks with local Kokoro TTS, served over the LAN"
 requires-python = ">=3.10,<3.13"
 dependencies = []
 
@@ -57,6 +57,6 @@ follow_imports = "silent"
 
 [[tool.mypy.overrides]]
 # No type information, or not installed in CI (the speech engines, D-013)
-module = ["cn2an.*", "fitz.*", "huggingface_hub.*", "jieba.*", "kokoro.*", "misaki.*", "opencc.*", "piper.*",
-          "pysbd.*", "torch.*"]
+module = ["cn2an.*", "fitz.*", "huggingface_hub.*", "jieba.*", "kokoro.*", "lxml.*", "misaki.*", "mobi.*",
+          "opencc.*", "piper.*", "pysbd.*", "torch.*"]
 ignore_missing_imports = true

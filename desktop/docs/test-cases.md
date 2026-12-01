@@ -25,7 +25,7 @@ starts passing, pytest reports XPASS as a failure, and you remove the marker and
 | LAY-01 | Dependencies go one way | Read every import in `desktop/core`, `ocr`, `tts`, `server` (ast, including imports inside functions) | `core` imports no other package (except `normalize()`'s import of `desktop.ocr` inside the function); `ocr` and `tts` import only `core`; `server` may import all three | Automated `test_lay01_dependencies_go_one_way` |
 | LAY-02 | Nothing imports server or web | Same scan over `core`, `ocr`, `tts`; the modules at the `desktop` root (`__init__.py`, `paths.py`); `desktop/web` | No import of `desktop.server` / `desktop.web`; the root modules import no package (D-056); `web` holds no Python | Automated `test_lay02_nothing_imports_server_or_web` |
 | LAY-03 | No web or GPU code where it doesn't belong | Same scan | No fastapi/starlette/uvicorn/pydantic/zeroconf/qrcode outside `server`; `core` never imports torch/kokoro/doctr/misaki; `ocr` and `tts` import them only inside functions | Automated `test_lay03_no_web_code_outside_server_and_no_gpu_imports_at_load` |
-| LAY-04 | OCR stays optional | In a fresh process: import `desktop.core.normalize`, clean a TXT | No `desktop.ocr`, `desktop.server`, `desktop.tts`, fastapi, torch or doctr module is loaded | Automated `test_lay04_cleaning_without_ocr_never_loads_it` |
+| LAY-04 | OCR stays optional | In a fresh process: import `desktop.core.normalize`, clean a TXT | No `desktop.ocr`, `desktop.server`, `desktop.tts`, `desktop.core.kindle`, mobi, fastapi, torch or doctr module is loaded | Automated `test_lay04_cleaning_without_ocr_never_loads_it` |
 | LAY-06 | No private names from other modules (D-060) | Read every file in `desktop/` and `tests/` (ast). Then run the same check on sample code with each kind of use, and with allowed names | No import, attribute (except on `self`, `cls`, `super()`) or `setattr()`/`getattr()` name starts with one `_`. In the sample, all 7 kinds are found, and the allowed names (`__future__`, `__name__`, its own names) aren't | Automated `test_lay06_no_private_names_from_other_modules`, `test_lay06_finds_every_kind_of_use` |
 | LAY-07 | Lint and types (D-060) | `python -m ruff check .` and `python -m mypy` with `requirements-dev.txt` installed | No findings. mypy checks `core` and `tts` only | Automated in CI, as steps of the `test` check. Also run on Windows, and by mypy with Linux as its target |
 | LAY-05 | Installed commands | `pyproject.toml` `[project.scripts]` | Exactly `epub2ear-server`, `epub2ear-normalize`, `epub2ear-convert` plus the old names `ebook-*` pointing to the same `main` (D-053), each importable | Automated `test_lay05_installed_commands_point_at_mains`; `pip install -e .` and `--help` of all three Manual (checked; the CUDA torch stayed) |
@@ -107,6 +107,43 @@ Tests: `tests/test_normalize.py`
 | NORM-22 | Single file, parts with intro text | 3+ `<h1>` parts that each carry text, `<h2>` chapters, flat TOC | **Gap (accepted, D-025):** cut by part only, a deliberate under-split | Gap |
 | NORM-19 | Single file with parts, chapters as anchors | Nested TOC: parts at the top level, chapters as anchors inside one file | **Gap:** only the parts become chapters (D-024); no sample has this shape | Gap |
 | NORM-12 | Prologue missing from the TOC | Real chapter before the first TOC entry | **Gap (accepted):** removed as front matter, but shown in the report for review | Gap |
+
+## AZW3 and MOBI (`core/kindle.py`, D-061)
+
+Tests: `tests/test_kindle.py`. `tests/data/` holds an AZW3, a MOBI6 and a both-format MOBI that Calibre made from made-up
+text. `python -m tests.make_kindle_fixtures <Calibre's ebook-convert.exe>` makes them again. KIN-09 to KIN-18 and KIN-20
+start from made-up folders like the ones KindleUnpack writes. KIN-19 calls `section_flags()` directly.
+
+| ID | Case | Steps / input | Expected | Status |
+|---|---|---|---|---|
+| KIN-01 | Cleaned like an EPUB | Clean the three files | The same 3 chapters, title, author, language and cover. Copyright page, note and mark, contents and bibliography removed. The report says what it was unpacked from | Automated `test_kin01_cleaned_like_an_epub` |
+| KIN-02 | KF8 first | Unpack each file with the MOBI6 builder refusing to run | AZW3 and the both-format MOBI don't need it; MOBI6 does | Automated `test_kin02_kf8_is_used_when_the_file_has_both` |
+| KIN-03 | Book id | Clean each file twice, with an upper-case extension, and load it directly | Same id each time, from the original file's hash; output next to the original | Automated `test_kin03_id_comes_from_the_original_file` |
+| KIN-04 | No title | A book with an empty title | Titled after the original file, not the temporary one | Automated `test_kin04_untitled_book_takes_the_file_name` |
+| KIN-05 | DRM | Each file with its encryption field set | Refused as protected by DRM; no temp folder left | Automated `test_kin05_drm_is_refused` |
+| KIN-06 | Unreadable files | Empty, not a book, cut short | One clear error; no temp folder left | Automated `test_kin06_unreadable_files_are_refused` |
+| KIN-07 | Print Replica | The unpacker (faked) writes only a PDF | Refused as Print Replica | Automated `test_kin07_print_replica_is_refused` |
+| KIN-08 | Temp folder | Leave the `with` block normally, and with an error of the caller's | Deleted both times; the caller's error is unchanged | Automated `test_kin08_temp_folder_goes_and_other_errors_stay` |
+| KIN-23 | Damaged unpacked EPUB | The temporary EPUB lacks a chapter file | EbookLib's error is raised, but the EPUB is closed and the temp folder deleted (before the fix, a copy of the book stayed) | Automated `test_kin23_temp_folder_goes_when_the_unpacked_epub_is_damaged` |
+| KIN-09 | Documents, links, nested TOC | Page breaks, an anchor just before one, a link across documents, a nested TOC | Right documents and targets; the nesting is kept | Automated `test_kin09_documents_links_and_nested_toc` |
+| KIN-10 | No NCX | Only a contents page with `filepos` links | Recognised as a contents page; its 5 chapters are cut | Automated `test_kin10_contents_page_without_an_ncx` |
+| KIN-11 | No text lost | Text beside blocks; page breaks inside a heading, a paragraph and inline tags | Every word kept, in order | Automated `test_kin11_no_text_is_lost` |
+| KIN-12 | No page breaks | One document, three chapters, a guide reference to its start | Anchors kept, the book isn't skipped, 3 chapters | Automated `test_kin12_one_document_keeps_its_anchors` |
+| KIN-13 | Guide | A copyright document; a "cover" in the same document as a chapter; a missing target | Only the copyright document is skipped | Automated `test_kin13_guide_skips_front_matter_but_never_a_chapter` |
+| KIN-14 | Unmarked position | A TOC entry at position 0 | Found by its title | Automated `test_kin14_position_without_an_anchor` |
+| KIN-15 | Encodings | Windows-1252, Chinese UTF-8, none declared; a NUL | Text is right, the NUL is gone | Automated `test_kin15_encodings` |
+| KIN-16 | Inserted `<meta>` | The unpacker's `<meta>` inside another tag | Removed; the text is right | Automated `test_kin16_inserted_meta_tag_restores_the_text` |
+| KIN-17 | Bad XML, no text | An unescaped `&` in titles; a book with no text | The first is read; the second raises `ValueError` | Automated `test_kin17_damaged_titles_and_no_text` |
+| KIN-18 | Flat TOC with sections | 3 chapters with 3 sections each, no heading tags, one section right after a short chapter title | 3 chapters with all their sections' text | Automated `test_kin18_sections_stay_in_their_chapter` |
+| KIN-19 | When entries are sections | `第一章` in its part's document, `第一节` after a short title, numbered chapters mid-document; too few opened documents, too little text in them, entries far into them | Labelled chapters stay. Nothing becomes a section when page breaks don't show the chapters | Automated `test_kin19_section_flags` |
+| KIN-20 | Nested TOC | A book whose TOC is nested | The section rule doesn't run | Automated `test_kin20_nested_toc_is_left_alone` |
+| KIN-21 | Server | Upload the three files and a DRM one | 3 reviews with the right chapters; the DRM draft ends as `error` with the reason | Automated `test_kin21_server_cleans_kindle_books` |
+| KIN-22 | Server refusals | `.azw` to clean; the three files as cleaned books | 400 `invalid`; 400 `not_cleaned`; no drafts left | Automated `test_kin22_server_refusals` |
+| KIN-M01 | Real books | AZW3, MOBI6 and both-format Calibre copies of the six sample EPUBs, compared with the EPUBs | Same number of chapters in all 18, same titles in 17 (differences in D-061). MOBI6 builder: the same characters as the unpacked HTML, no broken links | Manual, pass (2026-12-01) |
+| KIN-M02 | One chapter with real speech | A separate server with its own data, through the API: clean the AZW3 and MOBI6 fixtures and a real AZW3, try a DRM file, convert chapter 2 of the MOBI6 book with Kokoro | 3, 3 and 16 chapters, the DRM message, 21.075 s of audio that matches the timestamps | Manual, pass (2026-12-01) |
+| KIN-M03 | Web page | Pick an AZW3 and a MOBI on the Clean page. Upload one on the Convert page. Play a converted one | Both can be picked. The Convert page offers to clean it. Sentences are highlighted as they play | Manual, **not run** (only the served page's `accept` list was checked) |
+| KIN-G01 | Files from other tools | Books made by a store or KindleGen, and a real DRM book | **Gap:** not tested, no samples | Gap |
+| KIN-G02 | Page breaks only at parts | MOBI6 with a flat TOC, 3+ parts that each start a page, unlabelled chapters inside them | **Gap (accepted, D-061):** cut by part only, with all the text kept | Gap |
 
 ## Scanned PDF cleaner (`ocr/engine.py`, `ocr/scanned.py`, `ocr/words.py`)
 
@@ -503,7 +540,7 @@ in Firefox.
 | UI-01 | Home loads | Open `http://localhost:8000` | LAN URL, QR code, voice list (default selected), and library are shown | Manual |
 | UI-02 | Convert progress | Approve a book | The job card under "Converting" shows a progress bar with done/total sentences, and the library refreshes when the job changes | Manual |
 | UI-19 | Tabs | Click Clean / Convert / Library; reload the page | Only that page shows, its tab is marked, and a reload stays on it (`#clean`, `#convert`, `#library`); Approve & convert lands on Convert, closing the reader lands on Library | Manual |
-| UI-20 | OCR dropdown | Load the Clean page; pick a PDF, then an EPUB | "OCR (PDF only)" is visibly greyed out (also in dark mode), with a line under the form saying EPUB and TXT need no OCR; a PDF makes it usable and hides the line; an EPUB greys it out again; the hover text explains the three modes | Manual (checked in Chrome) |
+| UI-20 | OCR dropdown | Load the Clean page; pick a PDF, then an EPUB | "OCR (PDF only)" is visibly greyed out (also in dark mode), with a line under the form saying EPUB, AZW3, MOBI and TXT need no OCR (AZW3 and MOBI added by D-061, not rechecked in a browser); a PDF makes it usable and hides the line; an EPUB greys it out again; the hover text explains the three modes | Manual (checked in Chrome) |
 | UI-20b | Scan language (D-054) | Load the Clean page in English and in Traditional Chinese; pick a PDF; set OCR to Never, back to Auto; pick an EPUB | "Scan language" / 掃描語言 defaults to the page's language (English / 中文); disabled without a file, enabled for the PDF, disabled for Never and for the EPUB (the field reaching the PC: SRV-28b) | Manual, pass (2026-11-30, headless Chrome on a test server: 8 checks) |
 | UI-23 | Form messages | Clean an EPUB; upload a bad file | "Uploading <name>…" under the form with the button disabled, then "<name>: uploaded, cleaning below. When it is done it moves to the Convert page." (or the error in red) under the same form, with no pop-up | Manual (checked in Chrome) |
 | UI-22 | Hear a voice | Pick a voice, click ▶ next to it (Clean form with "convert right after cleaning" ticked, the Convert tab's voice picker, review page); click again | "…" while the first sample is made (up to ~10 s when the model loads), then ■ while ~5 s of that voice play; a second click stops; ▶ on another list stops the first sample | Manual |

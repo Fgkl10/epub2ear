@@ -160,7 +160,7 @@ its answer lacks them, Convert and Review ask to update epub2ear on the PC (A-02
 ```mermaid
 flowchart TD
   A["Convert tab: Add a book"] --> B["Upload screen"]
-  O["Open with / Share from another app"] --> P{Paired?}
+  O["Open with / Share from another app<br/>(EPUB, AZW3, MOBI, PDF, TXT)"] --> P{Paired?}
   P -- no --> PR[Pair screen] --> B
   P -- yes --> B
   B --> C{Already cleaned?}

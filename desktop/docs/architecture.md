@@ -17,7 +17,7 @@ Nothing imports `server` or `web`. `desktop/__init__.py` only sets the model cac
 
 Three commands, installed into the venv once with `pip install -e .` (`pyproject.toml`):
 
-- `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/PDF/TXT into
+- `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/AZW3/MOBI/PDF/TXT into
   `<name>.std.epub` plus `<name>.std.report.txt` for manual review (D-019). `--ignore-language` skips the language
   check (English or Chinese, D-042).
 - `epub2ear-convert <file.std.epub>` (`desktop.tts.build:main`): the command-line converter.
@@ -57,6 +57,7 @@ flowchart LR
 
     subgraph core ["desktop/core"]
         PARSE["parse.py<br/>load_book()"]
+        KINDLE["kindle.py<br/>AZW3 / MOBI → temporary EPUB<br/>(mobi package, D-061)"]
         SEG["segment.py<br/>split_text()"]
         NORM["normalize.py<br/>clean → .std.epub<br/>(epub2ear-normalize)"]
         LANG["language.py<br/>check_language() → en / zh"]
@@ -108,6 +109,8 @@ flowchart LR
     NORM --> REVIEW --> CLI
     SVC -- "Drafts clean worker" --> NORM
     NORM --> PARSE
+    NORM -- "Kindle file<br/>(lazy import)" --> KINDLE
+    PARSE -- "Kindle file<br/>(lazy import)" --> KINDLE
     CLI --> BUILD
     REVIEW -- "Approve" --> API
     SVC -- "Jobs convert worker<br/>(approved .std.epub)" --> BUILD
@@ -154,9 +157,10 @@ flowchart LR
 | `core/assets.py` | The asset types every owner shares (D-052, D-056). `tts` and `ocr` can't import each other, so they are in `core`. | `AssetOwner`, `AssetGroup`, `Asset`, `Fact`, `Voice`, `AssetNotFound`/`AssetRefused`/`AssetBusy` |
 | `core/background.py` | What `ZhModel`, `PiperVoices` and `ZhOcr` share (D-056): the lock, the item being installed, an error per item, the thread, and refusing a second install or a delete of the item being installed. Each keeps its own progress, "installed" check and file deletion. | `BackgroundInstall` (`start()`, `deleting()`, `item`, `errors`, `lock`), `InstallBusy` |
 | `core/files.py` | Reads or replaces a file that another thread may be using (D-058, D-059). | `read_text(path)`, `replace_file(tmp, target)` |
-| `core/parse.py` | Read EPUB / PDF / TXT (`.md` too) into a uniform `Book` of `Chapter`s (D-005). Skips EPUB front matter (D-016), removes footnote paragraphs (D-027) and note-reference markers (D-026), and extracts the cover. | `load_book(path) -> Book`, `clean_body(html)` (shared with `normalize.py`) |
+| `core/kindle.py` | Unpacks AZW3 and MOBI into a temporary EPUB (D-061). Uses the KF8 book when there is one, else rebuilds MOBI6 as an EPUB with one document per page break, and nests the sections of a flat TOC under their chapters. Refuses DRM, Print Replica and damaged files with `ValueError`. Imported only for a Kindle file, and it imports `mobi` only to unpack one. | `as_epub(path)` (context manager), `mobi6_to_epub(folder, out)`, `section_flags(entries, sizes)` |
+| `core/parse.py` | Read EPUB / AZW3 / MOBI (through `kindle.py`) / PDF / TXT (`.md` too) into a uniform `Book` of `Chapter`s (D-005). Skips EPUB front matter (D-016), removes footnote paragraphs (D-027) and note-reference markers (D-026), and extracts the cover. | `load_book(path, unpacked=None) -> Book`, `KINDLE_TYPES`; shared with `normalize.py`: `clean_body(html)`, `read_epub(path)` (always closes the file, D-061) |
 | `core/segment.py` | Split chapter text into paragraphs of sentences: pysbd for English, a rule of its own for Chinese (after 。！？ with their closing quotes, D-042). Splits sentences over 350 chars (Chinese: 120) at soft breaks. Attaches punctuation-only fragments to the previous sentence. | `split_text(text, lang="en") -> list[list[str]]` |
-| `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033), read with the OCR language the user picked (D-054). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr, ocr_lang) -> (path, Report)`, `OCR_MODES`, `OCR_LANGS` |
+| `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs, and AZW3 and MOBI unpacked into one (D-061), are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033), read with the OCR language the user picked (D-054). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr, ocr_lang) -> (path, Report)`, `OCR_MODES`, `OCR_LANGS` |
 | `ocr/engine.py` | Detects scanned PDFs (nearly every page one full-page image, or a page with no text and an image covering half of it, D-054), renders pages at 200 dpi, splits two-page scans at the gutter, and runs the OCR engine on each book page: docTR for English, `ChineseEngine` for Chinese. docTR is optional (`requirements-ocr.txt`) and imported only here, so CI and text books never need it; a missing install raises `ValueError` with the install command. Frees the GPU after OCR. `ChineseEngine` starts `paddle_worker.py` with `.venv-ocr-zh`'s Python (`EPUB2EAR_OCR_ZH_PYTHON` overrides it) and returns one `Word` per line, lines below confidence 0.5 dropped. | `is_scanned(path)`, `split_spread(img)`, `ocr_pdf(path, progress, lang) -> (pages, cover)`, `make_engine(lang)` (tests replace it), `zh_python()` |
 | `ocr/zh_install.py` | Installs and removes the Chinese OCR from Settings (D-055): `zh_ocr` keeps the state; `install()` runs venv → pip (GPU build when `nvidia-smi` runs, else CPU; cache and temp in `models/pip-cache`, up to 3 tries) → model warm-up in a thread; `remove()` deletes the venv, models and cache, refused while installing or while `engine.zh_workers()` > 0. A venv set by `EPUB2EAR_OCR_ZH_PYTHON` is read-only. | `zh_ocr.status() / install() / remove()`, `gpu_found()` |
 | `ocr/assets.py` | The OCR engines as asset owners (D-056): turns `zh_ocr.status()` into one row. Not TTS engines, so they are never in `/settings/tts`. | `OWNERS` (id → owner), `ZhOcrAssets` (`id`, `scan_languages`) |
@@ -352,6 +356,10 @@ Python 3.10–3.12, PyTorch (CUDA build recommended), `kokoro`, `misaki[zh]` (ji
 G2P) and `opencc-python-reimplemented` (Traditional → Simplified for pronunciation, D-043), `ebooklib`, `beautifulsoup4`, `lxml`,
 `pymupdf`, `pysbd`, `fastapi`, `uvicorn`, `python-multipart`, `zeroconf`, `qrcode`, `ifaddr` (the PC's addresses), and
 **ffmpeg on PATH**.
+
+`mobi` (KindleUnpack, GPL-3.0-only) unpacks AZW3 and MOBI. It is pinned to 0.4.1 in `requirements.txt` and
+`requirements-ci.txt` (D-061). The unpacked book is in the system's temp folder (`epub2ear-kindle-*`) only while it is
+read. A process that is killed meanwhile leaves that folder behind.
 
 For development: ruff and mypy, pinned in `requirements-dev.txt`, with their settings in `pyproject.toml` (D-060).
 No module uses another module's `_private` names; `tests/test_layers.py` checks it, also for the tests (LAY-06).

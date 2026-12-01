@@ -219,8 +219,8 @@
     <string name="confirm_discard_review">丢弃这本已清理的书？上传的文件和清理后的版本将从电脑上删除。</string>
 
     <!-- upload -->
-    <string name="pick_file_hint">请选择 EPUB、PDF 或 TXT 文件。</string>
-    <string name="only_formats">只能转换 .epub、.pdf 和 .txt 格式的书。</string>
+    <string name="pick_file_hint">请选择 EPUB、AZW3、MOBI、PDF 或 TXT 文件。</string>
+    <string name="only_formats">只能转换 .epub、.azw3、.mobi、.pdf 和 .txt 格式的书。</string>
     <string name="choose_file">选择文件</string>
     <string name="choose_another">选择其他文件</string>
     <string name="already_cleaned">已清理（.std.epub）</string>
@@ -232,7 +232,7 @@
     <string name="ocr_always">始终</string>
     <string name="ocr_never">从不</string>
     <string name="ocr_lang_title">扫描语言</string>
-    <string name="ocr_hint">OCR 用于识别扫描版 PDF。EPUB 和 TXT 文件自带文字，无需 OCR。</string>
+    <string name="ocr_hint">OCR 用于识别扫描版 PDF。EPUB、AZW3、MOBI 和 TXT 文件自带文字，无需 OCR。</string>
     <string name="cleaned_is_epub">已清理的书必须是 .epub（.std.epub）。</string>
     <string name="upload_convert">上传并转换</string>
     <string name="upload_clean_convert">上传、清理并转换</string>

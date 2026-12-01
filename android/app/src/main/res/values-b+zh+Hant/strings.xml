@@ -219,8 +219,8 @@
     <string name="confirm_discard_review">捨棄這本已清理的書？上傳的檔案和清理後的版本將從電腦上刪除。</string>
 
     <!-- upload -->
-    <string name="pick_file_hint">請選擇 EPUB、PDF 或 TXT 檔案。</string>
-    <string name="only_formats">只能轉換 .epub、.pdf 和 .txt 格式的書。</string>
+    <string name="pick_file_hint">請選擇 EPUB、AZW3、MOBI、PDF 或 TXT 檔案。</string>
+    <string name="only_formats">只能轉換 .epub、.azw3、.mobi、.pdf 和 .txt 格式的書。</string>
     <string name="choose_file">選擇檔案</string>
     <string name="choose_another">選擇其他檔案</string>
     <string name="already_cleaned">已清理（.std.epub）</string>
@@ -232,7 +232,7 @@
     <string name="ocr_always">一律</string>
     <string name="ocr_never">永不</string>
     <string name="ocr_lang_title">掃描語言</string>
-    <string name="ocr_hint">OCR 用於辨識掃描版 PDF。EPUB 和 TXT 檔案本身就有文字，不需要 OCR。</string>
+    <string name="ocr_hint">OCR 用於辨識掃描版 PDF。EPUB、AZW3、MOBI 和 TXT 檔案本身就有文字，不需要 OCR。</string>
     <string name="cleaned_is_epub">已清理的書必須是 .epub（.std.epub）。</string>
     <string name="upload_convert">上傳並轉換</string>
     <string name="upload_clean_convert">上傳、清理並轉換</string>

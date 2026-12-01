@@ -36,7 +36,7 @@
 
 ## 簡介
 
-epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名稱裡雖然有 epub，但不只支援 EPUB：**EPUB、PDF 和 TXT 都能轉**（掃描版 PDF 需安裝選用的 OCR）。它使用
+epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名稱裡雖然有 epub，但不只支援 EPUB：**EPUB、AZW3、MOBI、PDF 和 TXT 都能轉**（Kindle 書必須沒有 DRM 保護；掃描版 PDF 需安裝選用的 OCR）。它使用
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 語音合成模型，不需要雲端服務，也不需要註冊帳號。另有兩個可選引擎：同樣在本機執行的
 [Piper](https://github.com/OHF-Voice/piper1-gpl)，以及需要你自己金鑰的雲端服務 Azure AI 語音。每個句子各自合成，
 所以應用程式知道每一句的準確起訖時間。Android 應用程式藉此**標示正在朗讀的句子**，輕觸任何句子即可跳到那裡。
@@ -65,7 +65,7 @@ epub2ear（電子書聽書）在**本機**把電子書轉換為有聲書。名�
 ```mermaid
 flowchart LR
   subgraph PC["Windows 電腦"]
-    SRC["EPUB / PDF / TXT"] --> CLEAN["清理與分章<br/>(desktop/core, desktop/ocr)"]
+    SRC["EPUB / AZW3 / MOBI / PDF / TXT"] --> CLEAN["清理與分章<br/>(desktop/core, desktop/ocr)"]
     CLEAN --> REVIEW["審閱<br/>(網頁或手機)"]
     REVIEW --> TTS["Kokoro 語音合成<br/>逐句產生<br/>(desktop/tts)"]
     TTS --> LIB[("library/<br/>chNNN.m4a + book.json")]
@@ -250,7 +250,7 @@ cd android
 ### 使用
 
 - **書庫：** 電腦上的書可以串流播放或下載，下載的書可離線播放。
-- **轉換：** 網頁能做的事這裡都能做。新增書籍（`.epub`、`.pdf`、`.txt`，或已清理的 `.std.epub`），審閱清理報告和章節，
+- **轉換：** 網頁能做的事這裡都能做。新增書籍（`.epub`、`.azw3`、`.mobi`、`.pdf`、`.txt`，或已清理的 `.std.epub`），審閱清理報告和章節，
   選擇語音、速度和章節，轉換，查看進度，取消或捨棄。也可以在檔案管理員、通訊軟體或瀏覽器中用 **開啟方式** 或 **分享** 把書傳送到本應用程式。
 - **播放器：** 顯示本章文字並標示目前的句子，輕觸句子即可從那裡播放。提供上一句 / 下一句按鈕、文字大小、封面檢視，
   以及**睡眠定時**（15–60 分鐘、任意分鐘數或播完本章，最後 10 秒漸弱）。顯示文字時螢幕保持開啟。
@@ -296,6 +296,8 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 「電腦拒絕了這個配對碼」 | 權杖已更換（`--new-token`），請重新掃描 QR 碼 |
 | 書被判定為「不是英文或中文」 | 目前只有英文和中文語音。如果書確實是其中一種語言，可在命令列使用 `--ignore-language` |
 | 關閉螢幕後播放停止 | 請見[背景播放](#背景播放) |
+| AZW3 或 MOBI 書被拒絕 | 不支援有 DRM 保護的書、KFX 格式和 Print Replica（固定版面）的書 |
+| 更新後顯示「No module named 'mobi'」 | 重新執行 `.venv\Scripts\pip install -r requirements.txt` |
 | 掃描版 PDF 沒有文字 | 安裝 `requirements-ocr.txt`，並把 OCR 設為 **一律** |
 | 中文掃描版被拒絕或出現亂碼 | 把掃描語言設為 **中文**，並安裝中文 OCR（⚙ 設定 ▸ 中文 OCR ▸ 下載） |
 | 轉換很慢 | 檢查 PyTorch 是否偵測到顯示卡：`python -c "import torch; print(torch.cuda.is_available())"` |
@@ -367,5 +369,5 @@ git push origin v0.5.0      # -> 產生附有 epub2ear-0.5.0.apk 的 GitHub Rele
 原始碼以 [MIT 授權條款](LICENSE)釋出。
 
 第三方元件遵循各自的授權條款。Kokoro-82M 和 Kokoro-82M-v1.1-zh 模型為 Apache-2.0。部分 Python 相依套件為 **AGPL-3.0**，主要是
-[PyMuPDF](https://pymupdf.readthedocs.io/) 和 [EbookLib](https://github.com/aerkalov/ebooklib)。
+[PyMuPDF](https://pymupdf.readthedocs.io/) 和 [EbookLib](https://github.com/aerkalov/ebooklib)。用於讀取 AZW3 和 MOBI 的 [mobi](https://github.com/iscc/mobi)（KindleUnpack）為 **GPL-3.0-only**。
 如果你要散布打包後的版本，請確認這些條款符合你的用途。可選的 Piper 引擎（`requirements-piper.txt`）為 **GPL-3.0**，不屬於本專案；每個 Piper 語音另有自己的授權，見其模型卡。

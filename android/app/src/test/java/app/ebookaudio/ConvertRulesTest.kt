@@ -151,8 +151,11 @@ class ConvertRulesTest {
 
     @Test
     fun files() {
-        listOf("a.epub", "B.PDF", "notes.txt", "x.std.epub").forEach { assertTrue(it, ConvertRules.isUploadable(it)) }
-        listOf("a.mobi", "a.epub.zip", "pdf", "a.docx").forEach { assertFalse(it, ConvertRules.isUploadable(it)) }
-        assertTrue(ConvertRules.canBeCleaned("x.std.epub") && !ConvertRules.canBeCleaned("x.pdf"))
+        listOf("a.epub", "B.PDF", "notes.txt", "x.std.epub", "a.mobi", "A.MOBI", "a.azw3", "a.AZW3")
+            .forEach { assertTrue(it, ConvertRules.isUploadable(it)) }
+        listOf("a.azw", "a.kfx", "a.mobi.zip", "a.epub.zip", "pdf", "a.docx")
+            .forEach { assertFalse(it, ConvertRules.isUploadable(it)) }
+        assertTrue(ConvertRules.canBeCleaned("x.std.epub"))
+        listOf("x.pdf", "x.azw3", "x.mobi").forEach { assertFalse(it, ConvertRules.canBeCleaned(it)) }
     }
 }

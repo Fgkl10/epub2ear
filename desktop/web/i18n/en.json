@@ -82,7 +82,7 @@
   "ocr.never": "Never",
   "ocr.lang": "Scan language",
   "ocr.lang_title": "The language of the scanned book: OCR reads English and Chinese with different engines.",
-  "ocr.hint": "OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB and TXT files have their own text, so they need no OCR.",
+  "ocr.hint": "OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB, AZW3, MOBI and TXT files have their own text, so they need no OCR.",
   "ocr.missing": "Reading a {language} scan needs the {language} OCR, which isn't installed. Download it in Settings.",
   "ocr.installing": "The {language} OCR is still installing: wait for it in Settings before cleaning a {language} scan.",
   "ocr.open_settings": "Open Settings",

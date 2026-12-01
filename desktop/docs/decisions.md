@@ -86,6 +86,7 @@ keyword, then read only that entry.
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 | D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033 | here |
+| D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
 
 ---
 
@@ -1267,3 +1268,56 @@ the tools keeps a new version from failing an unrelated PR.
 - The other packages in `requirements-ci.txt` aren't pinned, so a new version with other types can still fail mypy.
 - LAY-06 also refuses a private attribute of another object of the same class or file. Nothing needed one.
 - `server` and `ocr` aren't type-checked.
+
+## D-061 AZW3 and MOBI unpacked into a temporary EPUB
+Status: Accepted · Extends D-005, D-019 · Uses D-020, D-024
+**Context:** The user wanted AZW3 and MOBI books. KF8 (AZW3, and MOBI files that hold both formats) contains an EPUB's
+files. MOBI6 (older MOBI) is one HTML file whose links are byte positions (`filepos`), and KindleUnpack's package file
+labels it `text/html`, which EbookLib doesn't read as a chapter.
+**Decision:**
+- **Unpack, then clean as an EPUB.** `core/kindle.py` `as_epub()` unpacks the book into a temporary EPUB that exists
+  only inside its `with` block. `load_book()` and `normalize()` read that. The report, the default output name, the
+  hash and so the book id come from the original file. A book without a title takes the original file's name.
+- **`mobi` 0.4.1** (KindleUnpack, GPL-3.0-only) is a required dependency, which the user chose. It is pinned, because we
+  call `unpackBook()` and rely on the files it writes. `mobi.extract()` leaves its temp folder behind when it fails.
+  It is imported only for a Kindle file (LAY-04).
+- **KF8 first.** When a file holds both formats, KF8 is used, because it keeps the headings and the nested TOC.
+- **MOBI6 is rebuilt as an EPUB:**
+  - It is cut into one document per page break, and its links, TOC and guide point at those documents. In one file,
+    contents-page links would all be `#…`, which D-020 ignores.
+  - An anchor that opens its document becomes a link to the whole document, except in a book with only one document.
+    An anchor just before a page break moves to the next document.
+  - A guide reference never covers a whole document that also holds a chapter from the TOC.
+  - Text beside block elements gets its own `<p>`. `body_blocks()` reads only the innermost blocks, and a page break
+    inside a block leaves more such text.
+- **Sections in a flat MOBI6 TOC.** Calibre's MOBI6 loses the TOC's nesting and turns heading tags into font sizes.
+  Without them, the samples were cut into 644 chapters instead of 38, 30 instead of 11 and 180 instead of 25.
+  `section_flags()` finds the sections, and they are nested again so that D-024 applies.
+  - The first TOC entry in a document opens it when at most 20 characters come before it. Later ones are sections.
+  - A later entry stays a chapter when it has the same kind of label as an entry that opens a document (`第N章`,
+    `Chapter N`, `N …`).
+  - It does this only when at least 3 documents are opened this way and they hold at least 80% of the text. A nested
+    TOC is left alone.
+- **DRM is refused** with a clear message, and never removed. Print Replica gets its own message. KFX and damaged files
+  share one. `.azw` and `.prc` aren't accepted.
+- **Every EPUB is opened by `parse.read_epub()`**, which passes EbookLib an open file and closes it. Given a path,
+  EbookLib leaves the file open when it fails. Windows then couldn't delete the temporary EPUB, so a copy of the book
+  stayed in the temp folder.
+**Why:** One cleaner for every format keeps its rules in one place. Calibre was not used as the converter: it is a large
+separate install that users and CI would need, and it rewrites a book's structure. Font sizes can't replace the headings:
+in two samples, chapters and sections have the same size. The label rule is what keeps Smart Notes' chapters. Its
+pages also pass the 80% check (97%), although many of its chapters start mid-page.
+**Consequences:**
+- Calibre copies of the six sample EPUBs in AZW3, MOBI6 and both-format MOBI all give the original's number of chapters.
+  17 of the 18 also give the same titles. In Smart Notes' MOBI6, "9 Separate and Interlocking Tasks" starts in the same
+  place but is called "THE SIX STEPS TO SUCCESSFUL WRITING", its part's title. No AZW3 or both-format copy lost text.
+- The cleaned MOBI6 text can differ when Calibre drops a book's styles. Wrapped footnote lines that D-027 recognises
+  by class are read aloud (61 lines in Smart Notes). A superscript class becomes a real `<sup>`, whose digits the
+  cleaner drops as a note mark, so "10¹²⁰" is read as "10". That also happens in any EPUB that uses `<sup>` for
+  exponents.
+- A flat MOBI6 TOC whose page breaks are only at parts, with unlabelled chapters inside, is cut by part (KIN-G02).
+- Text beside block elements in KF8 and in ordinary EPUBs is still not read, as before.
+- **No book made by a store or KindleGen was tested**, only Calibre's (KIN-G01). The DRM test marks a file as
+  encrypted; no real DRM book was tried.
+- Existing installs need `pip install -r requirements.txt` once. It adds `mobi` and `standard-imghdr`. `loguru`, which
+  `mobi` also needs, already came with Kokoro.

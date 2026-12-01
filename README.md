@@ -36,7 +36,7 @@
 
 ## Overview
 
-epub2ear converts EPUB, PDF and TXT books into audiobooks **locally**. Despite the name, it is not only for EPUB: **PDF and TXT work too** (scanned PDFs with the optional OCR). It uses the
+epub2ear converts EPUB, AZW3, MOBI, PDF and TXT books into audiobooks **locally**. Despite the name, it is not only for EPUB: **AZW3, MOBI, PDF and TXT work too** (Kindle books must be DRM-free; scanned PDFs with the optional OCR). It uses the
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model, so no cloud service and no account
 are needed. Two other engines are optional: [Piper](https://github.com/OHF-Voice/piper1-gpl), also local, and
 Azure AI Speech, a cloud service that needs your own key. Each sentence is synthesized separately, so the app knows exactly when each sentence starts and ends. The
@@ -68,7 +68,7 @@ books over Wi-Fi (or a VPN) and plays them offline.
 ```mermaid
 flowchart LR
   subgraph PC["Windows PC"]
-    SRC["EPUB / PDF / TXT"] --> CLEAN["Clean & split<br/>(desktop/core, desktop/ocr)"]
+    SRC["EPUB / AZW3 / MOBI / PDF / TXT"] --> CLEAN["Clean & split<br/>(desktop/core, desktop/ocr)"]
     CLEAN --> REVIEW["Review<br/>(web page or phone)"]
     REVIEW --> TTS["Kokoro TTS<br/>sentence by sentence<br/>(desktop/tts)"]
     TTS --> LIB[("library/<br/>chNNN.m4a + book.json")]
@@ -285,7 +285,7 @@ Install the APK on your phone either way:
 ### Use
 
 - **Library:** books on the PC can be streamed or downloaded. Downloaded books play offline.
-- **Convert:** everything the web page does. Add a book (`.epub`, `.pdf`, `.txt`, or an already-cleaned `.std.epub`),
+- **Convert:** everything the web page does. Add a book (`.epub`, `.azw3`, `.mobi`, `.pdf`, `.txt`, or an already-cleaned `.std.epub`),
   review the cleaning report and chapters, pick voice, speed and chapters, convert, follow the progress, cancel or
   discard. You can also send books to the app with **Open with** or **Share** from a file manager, chat app or browser.
 - **Player:** shows the chapter text with the current sentence highlighted. Tap a sentence to play from it. There are
@@ -342,6 +342,8 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | "The PC refused this code" | The token changed (`--new-token`). Scan the QR code again |
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | Playback stops with the screen off | See [Background playback](#background-playback) |
+| An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |
+| "No module named 'mobi'" after an update | Run `.venv\Scripts\pip install -r requirements.txt` again |
 | A scanned PDF has no text | Install `requirements-ocr.txt` and choose OCR **Always** |
 | A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (⚙ Settings ▸ Chinese OCR ▸ Download) |
 | Conversion is slow | Check that PyTorch sees the GPU: `python -c "import torch; print(torch.cuda.is_available())"` |
@@ -416,6 +418,6 @@ The source code is released under the [MIT License](LICENSE).
 
 Third-party components keep their own licenses. The Kokoro-82M and Kokoro-82M-v1.1-zh models are Apache-2.0. Some Python dependencies are
 **AGPL-3.0**, notably [PyMuPDF](https://pymupdf.readthedocs.io/) and [EbookLib](https://github.com/aerkalov/ebooklib).
-If you redistribute a bundled build, check that those terms fit your use. The optional Piper engine
+[mobi](https://github.com/iscc/mobi) (KindleUnpack), which reads AZW3 and MOBI, is **GPL-3.0-only**. If you redistribute a bundled build, check that those terms fit your use. The optional Piper engine
 (`requirements-piper.txt`) is **GPL-3.0** and not part of this project. Each Piper voice has its own license: see
 its model card.

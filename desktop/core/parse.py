@@ -1,4 +1,4 @@
-"""Read EPUB / TXT / PDF into a uniform Book structure.
+"""Read EPUB / AZW3 / MOBI / TXT / PDF into a uniform Book structure.
 
 Chapter text uses one paragraph per line ("\n"-separated), which is what
 segment.split_text expects.
@@ -43,17 +43,28 @@ def unwrap(text: str) -> str:
     return re.sub(r"\s*\n\s*", " ", _CJK_WRAP.sub("", text)).strip()
 
 
-def load_book(path: str | Path) -> Book:
+KINDLE_TYPES = (".azw3", ".mobi")  # unpacked into a temporary EPUB (kindle.py, D-061)
+
+
+def load_book(path: str | Path, unpacked: Path | None = None) -> Book:
+    """unpacked: for a Kindle file, the EPUB that kindle.as_epub() already made from it."""
     path = Path(path)
     ext = path.suffix.lower()
     if ext == ".epub":
         book = _load_epub(path)
+    elif ext in KINDLE_TYPES:
+        if unpacked is not None:
+            book = _load_epub(unpacked, path.stem)
+        else:
+            from .kindle import as_epub  # only for a Kindle file: it needs the mobi package
+            with as_epub(path) as epub_path:
+                book = _load_epub(epub_path, path.stem)
     elif ext == ".pdf":
         book = _load_pdf(path)
     elif ext in (".txt", ".md"):
         book = _load_txt(path)
     else:
-        raise ValueError(f"Unsupported file type: {ext} (use .epub, .pdf or .txt)")
+        raise ValueError(f"Unsupported file type: {ext} (use .epub, .azw3, .mobi, .pdf or .txt)")
     book.chapters = [c for c in book.chapters if len(c.text.strip()) >= MIN_CHAPTER_CHARS]
     if not book.chapters:
         raise ValueError("No readable text found in this book.")
@@ -62,7 +73,7 @@ def load_book(path: str | Path) -> Book:
 
 # ---------------------------------------------------------------- EPUB
 
-_BLOCK_TAGS = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "dd", "dt", "td", "figcaption"]
+BLOCK_TAGS = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "dd", "dt", "td", "figcaption"]
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 # Front matter that is never read aloud (decision D-016). Detected from the book's own labels
@@ -261,7 +272,7 @@ def _lines(text: str) -> list[str]:
 def body_blocks(body) -> list[tuple[object, list[str]]]:
     """Leaf text blocks of a cleaned body in reading order: (element, its paragraph lines).
     A body without block tags becomes one pseudo-block (element = body)."""
-    leaf = [b for b in body.find_all(_BLOCK_TAGS) if not b.find(_BLOCK_TAGS)]
+    leaf = [b for b in body.find_all(BLOCK_TAGS) if not b.find(BLOCK_TAGS)]
     if not leaf:
         lines = _lines(body.get_text("\n"))
         return [(body, lines)] if lines else []
@@ -307,18 +318,27 @@ def _flatten_toc(toc, out: dict[str, list[str]], anchored: set[str]) -> None:
             add(entry.href, entry.title)
 
 
-def _load_epub(path: Path) -> Book:
-    import ebooklib
+def read_epub(path: Path):
+    """The EbookLib book. Every EPUB is opened here: given a path, EbookLib leaves the file open when it fails, and
+    Windows can't delete an open file (a Kindle book's temporary EPUB, D-061)."""
     from ebooklib import epub
 
-    eb = epub.read_epub(str(path), options={"ignore_ncx": False})
+    with path.open("rb") as f:
+        return epub.read_epub(f, options={"ignore_ncx": False})
+
+
+def _load_epub(path: Path, untitled: str = "") -> Book:
+    """untitled: the title of a book without one (default: the file's name)."""
+    import ebooklib
+
+    eb = read_epub(path)
 
     def meta(name: str) -> str:
         vals = eb.get_metadata("DC", name)
-        return vals[0][0].strip() if vals else ""
+        return (vals[0][0] or "").strip() if vals else ""  # None for an empty element
 
     creators = [v[0].strip() for v in eb.get_metadata("DC", "creator") if v[0]]
-    book = Book(title=meta("title") or path.stem, author=", ".join(creators), language=meta("language"))
+    book = Book(title=meta("title") or untitled or path.stem, author=", ".join(creators), language=meta("language"))
     opf = {attrs.get("name"): attrs.get("content", "") for _, attrs in eb.get_metadata("OPF", "meta")}
     book.normalized = opf.get("ebook-audio:normalized") == "1"
     book.source_hash = opf.get("ebook-audio:source-sha1", "")

@@ -50,7 +50,7 @@
     <div class="tab" id="tab-clean">
       <h2 data-i18n="clean.heading">Clean a book</h2>
       <form id="form" class="card row">
-        <input type="file" id="file" accept=".epub,.pdf,.txt" required>
+        <input type="file" id="file" accept=".epub,.azw3,.mobi,.pdf,.txt" required>
         <label data-i18n-title="ocr.title" title="PDF only. Auto: OCR when the PDF is a scan. Always: OCR every page (garbled text layer, partly scanned book). Never: the PDF's own text only.">
           <span data-i18n="ocr.label">OCR (PDF only)</span> <select id="ocr" disabled><option value="auto" data-i18n="ocr.auto">Auto</option><option value="always" data-i18n="ocr.always">Always</option><option value="never" data-i18n="ocr.never">Never</option></select></label>
         <label data-i18n-title="ocr.lang_title" title="The language of the scanned book: OCR reads English and Chinese with different engines.">
@@ -64,7 +64,7 @@
         </span>
         <button class="primary" type="submit" id="go" data-i18n="clean.go">Clean</button>
       </form>
-      <div class="muted formmsg" id="ocrhint" data-i18n="ocr.hint">OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB and TXT files have their own text, so they need no OCR.</div>
+      <div class="muted formmsg" id="ocrhint" data-i18n="ocr.hint">OCR reads scanned PDFs. Pick a PDF to choose a mode; EPUB, AZW3, MOBI and TXT files have their own text, so they need no OCR.</div>
       <div class="formmsg" id="ocrassethint" hidden><span id="ocrassethinttext"></span> <button type="button" id="ocrassetopen" data-i18n="ocr.open_settings">Open Settings</button></div>
       <div class="muted formmsg" id="cleanmsg"></div>
       <h2 data-i18n="clean.list">Cleaning</h2>

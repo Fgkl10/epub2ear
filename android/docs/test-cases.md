@@ -32,7 +32,7 @@ Status legend: Automated · Manual · Gap
 
 | ID | Case | Steps / input | Expected | Status |
 |---|---|---|---|---|
-| AND-07 | What the app works out itself (A-028) | Status labels, "New only", approve label, Approve with nothing ticked or when the PC says no, mixed-voice warning, uploadable names | Same results as `desktop/web/app.js`. Labels are values (`StatusLabel`, `ApproveLabel`, `MixedVoice`) that the screens localize (A-017) | Automated `ConvertRulesTest` |
+| AND-07 | What the app works out itself (A-028) | Status labels, "New only", approve label, Approve with nothing ticked or when the PC says no, mixed-voice warning, uploadable names (with .azw3 and .mobi, A-032) | Same results as `desktop/web/app.js`. Labels are values (`StatusLabel`, `ApproveLabel`, `MixedVoice`) that the screens localize (A-017) | Automated `ConvertRulesTest` |
 | AND-07d | Lists, buttons, jobs shown, default chapters | Moved to the PC (A-028) | desktop RULE-02 to RULE-05, RULE-09 | Automated `tests/test_rules.py` |
 | AND-07e | Remembered and start voice (A-025) | `rememberedVoice` with nothing saved (en / zh app), a saved language and voice, a voice or language the PC no longer offers; `startVoiceFor` with and without the PC's `start_voice` (A-028) | App language's default; the saved voice; the language's default; the PC's voice first, else the one saved for the book's language | Automated `ConvertRulesTest.rememberedVoice`, `ConvertRulesTest.startVoiceForABook` |
 | AND-07f | Voice in another language (A-025) | `otherLanguage` for a Chinese voice on an English book, the reverse, a match, an unknown voice, no report | `zh`, `en`, then null for the rest | Automated `ConvertRulesTest.voiceInAnotherLanguage` |
@@ -64,6 +64,7 @@ Status legend: Automated · Manual · Gap
 | AND-M18 | Cancel a conversion | Start a ~70-sentence chapter, cancel while running | Job "cancelled" partway (55/71 seen) | Manual, pass (2026-11-28) |
 | AND-M19 | Discard a draft | Discard a draft in review | Gone from the list and the PC | Manual, pass (2026-11-28) |
 | AND-M20 | Open with / Share | Share a .txt from the file manager; open an .epub from WeChat with "Open with other app" | The app opens Add a book with the file chosen | Manual, pass (2026-11-28) |
+| AND-M58 | AZW3 and MOBI (A-032) | With an updated PC: pick an .azw3 and a .mobi; open one with "Open with" and share one from a file manager; try an .azw, and an .azw3 as "Already cleaned" | The books upload and are cleaned; the .azw and the cleaned .azw3 are refused | Manual, **not run** (the file name rules are automated: AND-07) |
 | AND-M21 | Delete from PC | Book → ⋮ → Delete from PC → confirm | Gone from the PC tab | Manual, pass (2026-11-28) |
 | AND-G03 | Delete from PC while converting | Delete a book whose conversion runs | The 409 message on the book screen | Gap (409 mapping covered by AND-08, not run on the phone) |
 | AND-G04 | Leaving the Upload screen during an upload | Press Back while uploading | The upload is cancelled (A-012) | Gap (known limitation, not tested) |

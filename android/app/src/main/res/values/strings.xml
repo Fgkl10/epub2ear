@@ -231,8 +231,8 @@
     <string name="confirm_discard_review">Discard this cleaned book? The uploaded file and the cleaned version are deleted on the PC.</string>
 
     <!-- upload -->
-    <string name="pick_file_hint">Pick an EPUB, PDF or TXT file.</string>
-    <string name="only_formats">Only .epub, .pdf and .txt books can be converted.</string>
+    <string name="pick_file_hint">Pick an EPUB, AZW3, MOBI, PDF or TXT file.</string>
+    <string name="only_formats">Only .epub, .azw3, .mobi, .pdf and .txt books can be converted.</string>
     <string name="choose_file">Choose a file</string>
     <string name="choose_another">Choose another file</string>
     <string name="already_cleaned">Already cleaned (.std.epub)</string>
@@ -244,7 +244,7 @@
     <string name="ocr_always">always</string>
     <string name="ocr_never">never</string>
     <string name="ocr_lang_title">Scan language</string>
-    <string name="ocr_hint">OCR reads scanned PDFs. EPUB and TXT files have their own text, so they need no OCR.</string>
+    <string name="ocr_hint">OCR reads scanned PDFs. EPUB, AZW3, MOBI and TXT files have their own text, so they need no OCR.</string>
     <string name="cleaned_is_epub">A cleaned book is an .epub (.std.epub).</string>
     <string name="upload_convert">Upload &amp; convert</string>
     <string name="upload_clean_convert">Upload, clean &amp; convert</string>

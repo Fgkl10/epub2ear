@@ -82,7 +82,7 @@
   "ocr.never": "永不",
   "ocr.lang": "掃描語言",
   "ocr.lang_title": "掃描版書籍的語言：OCR 以不同的引擎辨識英文和中文。",
-  "ocr.hint": "OCR 用於辨識掃描版 PDF。選擇 PDF 後即可選擇模式；EPUB 和 TXT 檔案本身就有文字，不需要 OCR。",
+  "ocr.hint": "OCR 用於辨識掃描版 PDF。選擇 PDF 後即可選擇模式；EPUB、AZW3、MOBI 和 TXT 檔案本身就有文字，不需要 OCR。",
   "ocr.missing": "辨識{language}掃描版需要{language} OCR，但它尚未安裝。請在「設定」中下載。",
   "ocr.installing": "{language} OCR 仍在安裝中：請在「設定」中等候安裝完成，再清理{language}掃描版。",
   "ocr.open_settings": "開啟設定",

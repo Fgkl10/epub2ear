@@ -580,7 +580,7 @@ $('#stdform').onsubmit = async (e) => {
   }
   const err = await readError(r);
   // An original book on this page: offer to clean it instead of only refusing (D-032 follow-up).
-  if (err.code === NOT_CLEANED && /\.(epub|pdf|txt)$/i.test(file.name)) {
+  if (err.code === NOT_CLEANED && /\.(epub|azw3|mobi|pdf|txt)$/i.test(file.name)) {
     formMsg('#stdmsg', t('msg.not_cleaned', { name: file.name }), true);
     if (confirm(t('confirm.clean', { name: file.name }))) {
       formMsg('#stdmsg', t('msg.uploading_clean', { name: file.name }));
