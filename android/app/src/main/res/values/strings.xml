@@ -17,6 +17,7 @@
     <string name="pause">Pause</string>
     <string name="pair_with_pc">Pair with the PC</string>
     <string name="cant_reach_pc">Can\'t reach the PC</string>
+    <string name="bad_answer">Something other than epub2ear answered. If this Wi-Fi has a login page, sign in first, or turn on your VPN.</string>
     <string name="server_too_old">Update epub2ear on the PC: this app needs a newer version to convert books. Your library, downloads and playback still work.</string>
     <string name="not_paired_error">This phone isn\'t paired with the PC: scan the QR code on the PC\'s page again.</string>
     <string name="duration_h_min">%1$d h %2$d min</string>

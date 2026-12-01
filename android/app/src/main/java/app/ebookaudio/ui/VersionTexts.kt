@@ -13,7 +13,6 @@ import app.ebookaudio.R
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.graph
 import app.ebookaudio.pairing.Pairing
-import kotlinx.serialization.SerializationException
 import java.io.IOException
 
 /**
@@ -44,8 +43,6 @@ private fun pcVersion(pairing: Pairing): String {
             version = ApiClient(pairing.baseUrl, pairing.token, graph.http).info().version
         } catch (e: IOException) {
             failed = true // the speech engine section below shows why
-        } catch (e: SerializationException) {
-            failed = true // not the PC's answer, such as a Wi-Fi login page
         }
     }
     val v = version

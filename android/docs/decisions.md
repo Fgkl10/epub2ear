@@ -55,7 +55,8 @@ keyword, then read only that entry.
 | A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
 | A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020; used by A-033 | here |
 | A-032 | AZW3 and MOBI can be uploaded | convert, ui | desktop D-061; amends A-013 | here |
-| A-033 | Settings shows the PC's version and the app's | ui, api | desktop D-063; uses A-031 | here |
+| A-033 | Settings shows the PC's version and the app's | ui, api | desktop D-063; uses A-031; amended by A-034 | here |
+| A-034 | An answer that isn't the PC's is an `IOException` | api, all screens | amends A-033 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -531,7 +532,26 @@ Consequences:
 - Opening Settings sends one more request, and it isn't repeated while Settings stays open.
 - The reason for "couldn't check" isn't shown next to it. The speech engine section usually shows it, from its own
   requests.
-- An answer that isn't the PC's, such as a Wi-Fi login page, also shows "couldn't check". **Known gap, older than this:**
-  the speech engine section catches only `IOException`, so such an answer can still crash Settings there. Found by
-  reading the code, not reproduced.
-- The screen has no automated test; the model does (AND-03c). Not run on a phone yet (AND-M60).
+- An answer that isn't the PC's, such as a Wi-Fi login page, also shows "couldn't check" (A-034).
+- The screen has no automated test; the model does (AND-03c). Checked on the phone, except after Unpair (AND-M60).
+
+## A-034 An answer that isn't the PC's is an `IOException`
+Status: Accepted · Amends A-033
+Context: A Wi-Fi login page can answer at the PC's address with a 200 and HTML. `ApiClient` then threw a
+`SerializationException`, but nearly every screen catches only `IOException`. So Settings (the speech engine section)
+could crash, and so could pairing, Library, Book, Convert, Review and Upload. A-033 handled it only for the version
+line. Found by reading the code, not seen on a phone.
+Decision: `ApiClient` turns every answer it can't decode into `BadAnswer`, an `IOException`. `errorText` says in the
+app's language that something other than epub2ear answered, and suggests signing in to the Wi-Fi or turning on the VPN.
+- For drafts and jobs, a missing field is still `ServerTooOld` (A-028), which is checked first.
+- **Downloads behave as before:** moving an old download still gives up on bad data (`OldDownloads`), and "download
+  all" still says "Bad data from the PC". Both catch `BadAnswer` before `IOException`. `Downloader` decodes the book
+  itself, so a queued chapter still fails alone.
+Why: One place covers every call, including new ones, and a screen can't forget it. Catching it on each screen had
+already missed some.
+Consequences:
+- Pairing, Library and Convert show their usual "can't reach the PC" text, as they do for any `IOException` while
+  loading.
+- A damaged answer from the real PC gets the same text, because the app can't tell the two apart.
+- Voice samples, covers and audio aren't JSON, so this doesn't check them.
+- Automated for every JSON call (AND-08f). The screens themselves weren't tried against a login page (AND-G14).

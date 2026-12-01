@@ -2,6 +2,7 @@ package app.ebookaudio
 
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.ApiError
+import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.ErrorCodes
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.api.ServerTooOld
@@ -113,6 +114,37 @@ class ApiClientTest {
         // the library doesn't need the new fields
         ok("""[{"id": "b", "title": "Story"}]""")
         assertEquals("Story", api.books().single().title)
+    }
+
+    @Test
+    fun anAnswerThatIsntThePcsIsAnIOException() = runBlocking { // AND-08f: such as a Wi-Fi login page (A-034)
+        val file = UploadFile("novel.epub", 5) { "hello".byteInputStream() }
+        val calls = mapOf<String, suspend () -> Any>(
+            "info" to { api.info() }, "books" to { api.books() }, "book" to { api.book("b") },
+            "deleteBook" to { api.deleteBook("b") }, "drafts" to { api.drafts() }, "draft" to { api.draft("d") },
+            "draftChapter" to { api.draftChapter("d", 1) }, "jobs" to { api.jobs() },
+            "approve" to { api.approve("d", "af_heart", 1.0, listOf(1)) }, "cancelDraft" to { api.cancelDraft("d") },
+            "discardDraft" to { api.discardDraft("d") }, "cancelJob" to { api.cancelJob("j") },
+            "ttsSettings" to { api.ttsSettings() }, "setTts" to { api.setTts("piper") },
+            "voiceSamples" to { api.voiceSamples() }, "deleteVoiceSamples" to { api.deleteVoiceSamples() },
+            "upload" to { api.upload(file, "af_heart", 1.0, false, "auto") },
+            "uploadCleaned" to { api.uploadCleaned(file, "af_heart", 1.0) },
+        )
+        for (body in listOf("<!doctype html><title>Sign in</title>", "", "\"hello\"")) {
+            calls.forEach { (name, call) ->
+                ok(body)
+                try {
+                    call(); throw AssertionError("$name accepted: $body")
+                } catch (_: BadAnswer) {
+                }
+            }
+        }
+        // missing fields: damaged data too, except for drafts and jobs (AND-08d)
+        ok("{}")
+        try {
+            api.info(); throw AssertionError("expected BadAnswer")
+        } catch (_: BadAnswer) {
+        }
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.ebookaudio.R
+import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.api.ServerTooOld
 import java.io.IOException
@@ -32,5 +33,6 @@ fun durationText(ms: Long): String {
 fun Resources.errorText(e: IOException): String = when (e) {
     is NotPaired -> getString(R.string.not_paired_error)
     is ServerTooOld -> getString(R.string.server_too_old)
+    is BadAnswer -> getString(R.string.bad_answer)
     else -> e.message ?: getString(R.string.cant_reach_pc)
 }

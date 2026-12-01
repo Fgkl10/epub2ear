@@ -12,7 +12,7 @@ flowchart TD
   Q -- invalid --> P
   Q -- valid --> I[GET /api/v1/info with the token]
   I -- 401 --> E1[Error: token not accepted, scan again] --> P
-  I -- unreachable --> E2[Error: server running? ZeroTier on?<br/>pick another address on the PC] --> P
+  I -- "unreachable, or not the PC's answer (A-034)" --> E2[Error: server running? ZeroTier on?<br/>pick another address on the PC] --> P
   I -- api_version 1 --> V[Save baseUrl, token, PC name] --> L
 ```
 
