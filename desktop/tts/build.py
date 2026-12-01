@@ -33,6 +33,7 @@ from typing import Callable
 
 import numpy as np
 
+from ..core.files import replace_file
 from ..core.language import LANGUAGE_NAMES, check_language, detect_language
 from ..core.parse import Book, load_book
 from ..core.segment import split_text
@@ -325,7 +326,7 @@ def build_book(
         manifest["complete"] = wanted <= {c["number"] for c in manifest["chapters"]}
         tmp = manifest_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(manifest_path)
+        replace_file(tmp, manifest_path)  # the server may be reading it (D-058)
 
     def check_cancel() -> None:
         if cancel is not None and cancel.is_set():
