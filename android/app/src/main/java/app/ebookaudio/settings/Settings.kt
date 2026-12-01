@@ -35,8 +35,16 @@ data class Position(val chapter: Int, val ms: Long) {
  */
 data class ConvertVoice(val voices: Map<String, String> = emptyMap(), val lang: String? = null, val speed: Double = 1.0)
 
+/** Reads and saves the remembered voice for converting. */
+interface VoiceMemory {
+    suspend fun convertVoice(): ConvertVoice
+
+    /** Remembers [voice] for its language [lang] (null: a voice the PC doesn't list) and [speed]. */
+    suspend fun rememberConvertVoice(lang: String?, voice: String, speed: Double)
+}
+
 /** Small settings in app-private DataStore: the paired PC, playback speed, and each book's position. */
-class Settings(private val context: Context) {
+class Settings(private val context: Context) : VoiceMemory {
     private val baseUrl = stringPreferencesKey("base_url")
     private val token = stringPreferencesKey("token")
     private val pcName = stringPreferencesKey("pc_name")
@@ -56,15 +64,16 @@ class Settings(private val context: Context) {
         ConvertVoice(voices, p[convertLang], p[convertSpeed]?.toDouble() ?: 1.0)
     }
 
-    suspend fun convertVoice(): ConvertVoice = convertVoiceFlow.first()
+    override suspend fun convertVoice(): ConvertVoice = convertVoiceFlow.first()
 
-    /** Remembers [voice] for its language [lang] (null: a voice the PC doesn't list) and [speed]. */
-    suspend fun rememberConvertVoice(lang: String?, voice: String, speed: Double) = context.store.edit {
-        if (lang != null && voice.isNotBlank()) {
-            it[convertVoiceKey(lang)] = voice
-            it[convertLang] = lang
+    override suspend fun rememberConvertVoice(lang: String?, voice: String, speed: Double) {
+        context.store.edit {
+            if (lang != null && voice.isNotBlank()) {
+                it[convertVoiceKey(lang)] = voice
+                it[convertLang] = lang
+            }
+            it[convertSpeed] = speed.toFloat()
         }
-        it[convertSpeed] = speed.toFloat()
     }
 
     val pairing: Flow<Pairing?> = context.store.data.map { p ->

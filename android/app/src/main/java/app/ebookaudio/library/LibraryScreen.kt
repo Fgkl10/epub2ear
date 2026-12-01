@@ -1,5 +1,6 @@
 package app.ebookaudio.library
 
+import android.content.res.Resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,14 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,85 +48,46 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ebookaudio.R
-import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookSummary
-import app.ebookaudio.api.NotPaired
-import app.ebookaudio.download.Downloads
 import app.ebookaudio.download.DownloadsButton
 import app.ebookaudio.graph
 import app.ebookaudio.ui.Format
+import app.ebookaudio.ui.UiError
 import app.ebookaudio.ui.durationText
 import app.ebookaudio.ui.errorText
+import app.ebookaudio.ui.libraryViewModel
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /** Two lists: the books on this phone (play offline) and the books on the PC (browse, stream, download). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings: () -> Unit, onPair: () -> Unit) {
-    val context = LocalContext.current
-    val graph = context.graph
+fun LibraryScreen(
+    onOpen: (String) -> Unit,
+    onDownloads: () -> Unit,
+    onSettings: () -> Unit,
+    onPair: () -> Unit,
+    vm: LibraryViewModel = libraryViewModel(),
+) {
+    val library = LocalContext.current.graph.library
     val res = LocalResources.current
-    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val queue by graph.queue.items.collectAsState()
-    var adding by remember { mutableStateOf(emptySet<String>()) } // books whose chapters are being queued
-    var local by remember { mutableStateOf(graph.library.books()) }
-    var tab by rememberSaveable { mutableIntStateOf(if (local.isEmpty()) 1 else 0) }
-    var api by remember { mutableStateOf<ApiClient?>(null) }
-    var remote by remember { mutableStateOf<List<BookSummary>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var notPaired by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
+    val s by vm.uiState.collectAsStateWithLifecycle()
+    val api = s.api
 
-    LifecycleResumeEffect(Unit) {
-        local = graph.library.books()
-        refresh++
-        onPauseOrDispose { }
+    LifecycleResumeEffect(vm) {
+        val following = vm.resume()
+        onPauseOrDispose { following.cancel() }
     }
-    LaunchedEffect(refresh) {
-        loading = true
-        try {
-            api = graph.api()
-            notPaired = api == null
-            remote = api?.books()
-            error = null
-        } catch (e: NotPaired) {
-            notPaired = true
-            error = res.getString(R.string.not_paired_error)
-        } catch (e: IOException) {
-            error = res.getString(R.string.library_cant_reach, api?.baseUrl.orEmpty())
-        } finally {
-            loading = false
-        }
+    LaunchedEffect(vm, res) {
+        vm.messages.collect { snackbar.showSnackbar(res.libraryMessage(it)) }
     }
-    LaunchedEffect(queue) { // a chapter finished, or left the list
-        local = withContext(Dispatchers.IO) { graph.library.books() }
-    }
-
-    fun downloadAll(client: ApiClient, bookId: String) {
-        adding = adding + bookId
-        scope.launch {
-            val message = try {
-                val added = Downloads.addAll(context, client, bookId)
-                if (added.isEmpty()) res.getString(R.string.nothing_to_download)
-                else res.getQuantityString(R.plurals.added_chapters, added.size, added.size,
-                    Format.size(added.sumOf { it.sizeBytes }))
-            } catch (e: IOException) {
-                res.errorText(e)
-            } catch (_: IllegalArgumentException) {
-                res.getString(R.string.dl_bad_data)
-            } finally {
-                adding = adding - bookId
-            }
-            snackbar.showSnackbar(message)
-        }
+    val error = when (val e = s.error) {
+        is UiError.Failed -> res.errorText(e.cause)
+        is UiError.CantReach -> stringResource(R.string.library_cant_reach, e.baseUrl)
+        null -> null
     }
 
     Scaffold(
@@ -142,7 +98,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings:
                 title = { Text(stringResource(R.string.library_title)) },
                 actions = {
                     DownloadsButton(onDownloads)
-                    IconButton(onClick = { local = graph.library.books(); refresh++ }) {
+                    IconButton(onClick = vm::refresh) {
                         Icon(Icons.Filled.Refresh, stringResource(R.string.refresh))
                     }
                     IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
@@ -151,40 +107,41 @@ fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings:
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 },
-                    text = { Text(stringResource(R.string.tab_on_phone, local.size)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_on_pc)) })
+            PrimaryTabRow(selectedTabIndex = s.tab) {
+                Tab(selected = s.tab == 0, onClick = { vm.selectTab(0) },
+                    text = { Text(stringResource(R.string.tab_on_phone, s.local.size)) })
+                Tab(selected = s.tab == 1, onClick = { vm.selectTab(1) },
+                    text = { Text(stringResource(R.string.tab_on_pc)) })
             }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (tab == 0) {
-                if (local.isEmpty()) {
+            if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (s.tab == 0) {
+                if (s.local.isEmpty()) {
                     Message(stringResource(R.string.library_empty_phone))
                 }
                 LazyColumn {
-                    items(local, key = { it.id }) { book ->
+                    items(s.local, key = { it.id }) { book ->
                         BookRow(
                             title = book.title,
                             author = book.author,
-                            cover = graph.library.cover(book),
-                            line = phoneLine(book, graph.library.sizeBytes(book.id)),
+                            cover = library.cover(book),
+                            line = phoneLine(book, library.sizeBytes(book.id)),
                             onClick = { onOpen(book.id) },
                         )
                     }
                 }
             } else {
-                if (notPaired) {
+                if (s.notPaired) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(error ?: stringResource(R.string.not_paired_yet))
                         Button(onClick = onPair) { Text(stringResource(R.string.pair_with_pc)) }
                     }
                 } else {
                     error?.let { Message(it, isError = true) }
-                    val list = remote.orEmpty()
-                    if (remote != null && list.isEmpty()) Message(stringResource(R.string.pc_library_empty))
+                    val list = s.remote.orEmpty()
+                    if (s.remote != null && list.isEmpty()) Message(stringResource(R.string.pc_library_empty))
                     LazyColumn {
                         items(list, key = { it.id }) { book ->
-                            val onPhone = local.firstOrNull { it.id == book.id }
+                            val onPhone = s.local.firstOrNull { it.id == book.id }
                             BookRow(
                                 title = book.title,
                                 author = book.author,
@@ -193,9 +150,8 @@ fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings:
                                 onClick = { onOpen(book.id) },
                             ) {
                                 // also when the counts match: the summary doesn't say whether a chapter changed
-                                val client = api
-                                if (client != null && book.chapters > 0) {
-                                    IconButton(onClick = { downloadAll(client, book.id) }, enabled = book.id !in adding) {
+                                if (api != null && book.chapters > 0) {
+                                    IconButton(onClick = { vm.downloadAll(book.id) }, enabled = book.id !in s.adding) {
                                         Icon(Icons.Filled.Download, stringResource(R.string.download_all_of, book.title))
                                     }
                                 }
@@ -206,6 +162,13 @@ fun LibraryScreen(onOpen: (String) -> Unit, onDownloads: () -> Unit, onSettings:
             }
         }
     }
+}
+
+private fun Resources.libraryMessage(m: LibraryMessage): String = when (m) {
+    LibraryMessage.NothingNew -> getString(R.string.nothing_to_download)
+    is LibraryMessage.Added -> getQuantityString(R.plurals.added_chapters, m.chapters, m.chapters, Format.size(m.bytes))
+    is LibraryMessage.Failed -> errorText(m.cause)
+    LibraryMessage.BadData -> getString(R.string.dl_bad_data)
 }
 
 @Composable

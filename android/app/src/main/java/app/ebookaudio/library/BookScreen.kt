@@ -1,6 +1,7 @@
 package app.ebookaudio.library
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -46,11 +47,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,24 +63,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
 import app.ebookaudio.R
-import app.ebookaudio.api.ApiClient
-import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookChapter
-import app.ebookaudio.download.Downloads
 import app.ebookaudio.download.DownloadsButton
 import app.ebookaudio.download.QueueItem
 import app.ebookaudio.download.QueuedIcon
-import app.ebookaudio.download.addable
 import app.ebookaudio.graph
 import app.ebookaudio.player.Playlist
 import app.ebookaudio.player.rememberNowPlaying
 import app.ebookaudio.ui.Format
+import app.ebookaudio.ui.bookViewModel
 import app.ebookaudio.ui.errorText
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * One book: play or continue it, download all that is converted, the picked chapters (long press) or one, and see
@@ -96,64 +90,34 @@ fun BookScreen(
     onBack: () -> Unit,
     onPlayer: () -> Unit,
     onDownloads: () -> Unit,
+    vm: BookViewModel = bookViewModel(bookId),
 ) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val activity = LocalActivity.current
     val res = LocalResources.current
-    val graph = context.graph
+    val graph = LocalContext.current.graph
     val library = graph.library
-    var local by remember { mutableStateOf(library.book(bookId)) }
-    var server by remember { mutableStateOf<Book?>(null) }
-    var api by remember { mutableStateOf<ApiClient?>(null) }
-    var serverError by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    val s by vm.uiState.collectAsStateWithLifecycle()
+    val local = s.local
+    val server = s.server
+    val api = s.api
+    val queued = s.queued
+    val selecting = s.selecting
+    val toGet = s.toGet
+    val chosen = s.chosen
     var menu by remember { mutableStateOf(false) }
-    var confirmPcDelete by remember { mutableStateOf(false) }
-    var pcMessage by remember { mutableStateOf<String?>(null) }
-    val queue by graph.queue.items.collectAsState()
-    val queued = queue.filter { it.bookId == bookId }
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var picked by rememberSaveable { mutableStateOf(emptyList<Int>()) } // chapter numbers
     val position by remember(bookId) { graph.settings.positionFlow(bookId) }.collectAsState(null)
     val speed by graph.settings.speedFlow.collectAsState(1f)
     val now by rememberNowPlaying(controller)
 
-    var refresh by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(bookId) {
-        refresh++
-        onPauseOrDispose { }
-    }
-    var downloading by remember { mutableStateOf(false) }
-    LaunchedEffect(queued.isEmpty()) {
-        if (downloading && queued.isEmpty()) refresh++ // this book's downloads ended (not: started)
-        downloading = queued.isNotEmpty()
-    }
-    // On opening, coming back, and when this book's downloads end: a conversion may have finished more chapters.
-    // Not before the first resume: the manifest can be megabytes, and a restarted effect doesn't stop its request.
-    LaunchedEffect(bookId, refresh) {
-        if (refresh == 0) return@LaunchedEffect
-        api = graph.api()
-        try {
-            server = api?.book(bookId)
-            serverError = null
-        } catch (e: IOException) {
-            serverError = res.errorText(e)
+    LifecycleResumeEffect(vm) {
+        val following = vm.resume()
+        onPauseOrDispose {
+            following.cancel()
+            vm.pause(recreating = activity?.isChangingConfigurations == true)
         }
     }
-    LaunchedEffect(queued) { local = library.book(bookId) } // a chapter finished, or left the list
-
-    // What can be added to the downloads: missing or changed, and not already waiting or downloading
-    val toGet = server?.let { queued.addable(bookId, Versions.toDownload(local, it)) }.orEmpty()
-    val selectable = toGet.map { it.number }.toSet()
-    val chosen = toGet.filter { it.number in picked }
-    LaunchedEffect(selectable, server) {
-        if (server != null) picked = picked.filter { it in selectable }
-    }
-    fun stopSelecting() {
-        selecting = false
-        picked = emptyList()
-    }
-    BackHandler(enabled = selecting) { stopSelecting() }
+    LaunchedEffect(s.gone) { if (s.gone) onBack() }
+    BackHandler(enabled = selecting) { vm.stopSelecting() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -162,12 +126,12 @@ fun BookScreen(
                 TopAppBar(
                     title = { Text(pluralStringResource(R.plurals.n_selected, chosen.size, chosen.size)) },
                     navigationIcon = {
-                        IconButton(onClick = { stopSelecting() }) {
+                        IconButton(onClick = vm::stopSelecting) {
                             Icon(Icons.Filled.Close, stringResource(R.string.stop_selecting))
                         }
                     },
                     actions = {
-                        TextButton(onClick = { picked = selectable.toList() }, enabled = chosen.size < selectable.size) {
+                        TextButton(onClick = vm::selectAll, enabled = chosen.size < s.selectable.size) {
                             Text(stringResource(R.string.select_all))
                         }
                     },
@@ -185,9 +149,9 @@ fun BookScreen(
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.select_chapters)) },
                                     enabled = toGet.isNotEmpty(),
-                                    onClick = { menu = false; selecting = true })
+                                    onClick = { menu = false; vm.startSelecting() })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_pc)) },
-                                    onClick = { menu = false; confirmPcDelete = true })
+                                    onClick = { menu = false; vm.open(BookDialog.DELETE_FROM_PC) })
                             }
                         }
                     },
@@ -198,10 +162,7 @@ fun BookScreen(
             if (selecting) {
                 Surface(tonalElevation = 3.dp) {
                     Button(
-                        onClick = {
-                            server?.let { Downloads.add(context, it, chosen) }
-                            stopSelecting()
-                        },
+                        onClick = vm::downloadChosen,
                         enabled = chosen.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
@@ -213,7 +174,8 @@ fun BookScreen(
     ) { padding ->
         val book = server ?: local
         if (book == null) {
-            Message(serverError ?: stringResource(R.string.loading), isError = serverError != null)
+            Message(s.serverError?.let { res.errorText(it) } ?: stringResource(R.string.loading),
+                isError = s.serverError != null)
             return@Scaffold
         }
         val have = local?.chapters?.associateBy { it.number } ?: emptyMap()
@@ -256,19 +218,20 @@ fun BookScreen(
                         Text(if (p != null) stringResource(R.string.continue_at, p.chapter, Format.clock(p.ms))
                             else stringResource(R.string.play))
                     }
-                    val s = server
-                    if (s != null && toGet.isNotEmpty() && !selecting) {
-                        OutlinedButton(onClick = { Downloads.add(context, s, toGet) }) {
+                    if (toGet.isNotEmpty() && !selecting) {
+                        OutlinedButton(onClick = { vm.download(toGet) }) {
                             Text(stringResource(R.string.download_all, toGet.size, Format.size(toGet.sumOf { it.sizeBytes })))
                         }
                     }
                     if (queued.any { it.waiting }) {
-                        OutlinedButton(onClick = { Downloads.remove(context) { it.bookId == bookId && it.waiting } }) {
+                        OutlinedButton(onClick = vm::stopDownload) {
                             Text(stringResource(R.string.stop_download))
                         }
                     }
                     if (local != null) {
-                        TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.delete_from_phone)) }
+                        TextButton(onClick = { vm.open(BookDialog.DELETE_FROM_PHONE) }) {
+                            Text(stringResource(R.string.delete_from_phone))
+                        }
                     }
                 }
             }
@@ -279,11 +242,16 @@ fun BookScreen(
                             Modifier.fillMaxWidth().clickable(onClick = onDownloads).padding(vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     }
-                    pcMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
-                    if (server == null && api != null && serverError == null && pcMessage == null) {
+                    s.pcDelete?.let { result ->
+                        Text(when (result) {
+                            PcDelete.Deleted -> stringResource(R.string.deleted_from_pc)
+                            is PcDelete.Failed -> res.errorText(result.cause)
+                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    if (server == null && api != null && s.serverError == null && s.pcDelete == null) {
                         Text(stringResource(R.string.loading_chapters), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (server == null && serverError != null) {
+                    if (server == null && s.serverError != null) {
                         Text(stringResource(R.string.pc_out_of_reach),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -292,9 +260,6 @@ fun BookScreen(
             items(numbers, key = { it }) { number ->
                 val chapter = onPc[number] ?: have.getValue(number)
                 val state = if (server == null) Versions.State.DOWNLOADED else Versions.state(have[number], onPc[number])
-                fun toggle() {
-                    picked = if (number in picked) picked - number else picked + number
-                }
                 ChapterRow(
                     chapter = chapter,
                     state = state,
@@ -302,62 +267,42 @@ fun BookScreen(
                     playing = now?.bookId == bookId && now?.chapter == number,
                     playable = have.containsKey(number) || server != null,
                     selecting = selecting,
-                    selectable = number in selectable,
-                    selected = number in selectable && number in picked,
+                    selectable = number in s.selectable,
+                    selected = number in s.selectable && number in s.picked,
                     onPlay = { play(number, 0) },
-                    onToggle = { toggle() },
-                    onSelect = { selecting = true; picked = listOf(number) },
-                    onDownload = { server?.let { Downloads.add(context, it, listOf(chapter)) } },
-                    onRetry = { Downloads.retry(context) { it.isFor(bookId, number) } },
+                    onToggle = { vm.toggle(number) },
+                    onSelect = { vm.startSelecting(number) },
+                    onDownload = { vm.download(listOf(chapter)) },
+                    onRetry = { vm.retry(number) },
                 )
             }
         }
     }
 
-    if (confirmPcDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmPcDelete = false },
+    when (s.dialog) {
+        BookDialog.DELETE_FROM_PC -> AlertDialog(
+            onDismissRequest = { vm.open(null) },
             title = { Text(stringResource(R.string.delete_from_pc_title)) },
             text = {
                 Text(stringResource(R.string.delete_from_pc_text) +
                     if (local != null) " " + stringResource(R.string.copy_stays) else "")
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmPcDelete = false
-                    val a = api ?: return@TextButton
-                    scope.launch {
-                        try {
-                            a.deleteBook(bookId) // 409 while it's converting (A-014)
-                            if (local == null) onBack()
-                            else { server = null; pcMessage = res.getString(R.string.deleted_from_pc) }
-                        } catch (e: IOException) {
-                            pcMessage = res.errorText(e)
-                        }
-                    }
-                }) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmPcDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = { TextButton(onClick = vm::deleteFromPc) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { vm.open(null) }) { Text(stringResource(R.string.cancel)) } },
         )
-    }
-
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+        BookDialog.DELETE_FROM_PHONE -> AlertDialog(
+            onDismissRequest = { vm.open(null) },
             title = { Text(stringResource(R.string.delete_from_phone_title)) },
             text = { Text(stringResource(R.string.delete_from_phone_text)) },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmDelete = false
                     if (controller?.currentMediaItem?.mediaId?.startsWith("$bookId|") == true) controller.stop()
-                    scope.launch {
-                        Downloads.deleteFromPhone(context, bookId)
-                        local = library.book(bookId)
-                    }
+                    vm.deleteFromPhone()
                 }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { vm.open(null) }) { Text(stringResource(R.string.cancel)) } },
         )
+        null -> {}
     }
 }
 

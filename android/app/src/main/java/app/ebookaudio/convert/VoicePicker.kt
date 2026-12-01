@@ -42,7 +42,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import app.ebookaudio.R
-import app.ebookaudio.api.ApiClient
+import app.ebookaudio.api.ConvertApi
 import app.ebookaudio.api.VoiceLanguage
 import app.ebookaudio.ui.DropdownField
 
@@ -72,7 +72,7 @@ class SamplePlayer(
         })
     }
 
-    fun toggle(api: ApiClient, voice: String, book: MediaController?) {
+    fun toggle(api: ConvertApi, voice: String, book: MediaController?) {
         val again = playing == voice || preparing == voice
         stop()
         if (again) return
@@ -153,7 +153,7 @@ fun VoiceAndSpeed(
     speed: Double,
     onVoice: (String) -> Unit,
     onSpeed: (Double) -> Unit,
-    api: ApiClient?,
+    api: ConvertApi?,
     sample: SamplePlayer,
     book: MediaController?,
 ) {

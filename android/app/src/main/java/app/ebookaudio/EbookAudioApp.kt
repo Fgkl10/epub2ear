@@ -4,9 +4,12 @@ import android.app.Application
 import android.content.Context
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.convert.SampleStore
+import app.ebookaudio.download.AppDownloads
+import app.ebookaudio.download.DownloadActions
 import app.ebookaudio.download.DownloadQueue
 import app.ebookaudio.download.QueueRunner
 import app.ebookaudio.library.LocalLibrary
+import app.ebookaudio.pairing.Pairing
 import app.ebookaudio.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +46,21 @@ class AppGraph(context: Context) {
     /** Work that must finish even when the screen that started it is gone (saving a position). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** A client for the paired PC, or null before pairing. */
-    suspend fun api(): ApiClient? = settings.pairing.first()?.let { ApiClient(it.baseUrl, it.token, http) }
+    val downloads: DownloadActions = AppDownloads(context.applicationContext, queue)
+
+    private var client: Pair<Pairing, ApiClient>? = null
+
+    /**
+     * A client for the paired PC, or null before pairing. It stays the same object while the pairing does, so a
+     * ViewModel can tell that the phone was paired again (A-029).
+     */
+    suspend fun api(): ApiClient? {
+        val pairing = settings.pairing.first() ?: return null
+        return synchronized(this) {
+            client?.takeIf { it.first == pairing }?.second
+                ?: ApiClient(pairing.baseUrl, pairing.token, http).also { client = pairing to it }
+        }
+    }
 }
 
 val Context.graph: AppGraph get() = (applicationContext as EbookAudioApp).graph
