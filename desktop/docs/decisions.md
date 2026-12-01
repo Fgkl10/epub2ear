@@ -1596,8 +1596,11 @@ Status: Accepted · Related to D-010, D-029
 - **`server/power.py`:** `keep_awake(on)` calls `SetThreadExecutionState` with `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`, and
   with `ES_CONTINUOUS` alone to take it back. The screen can still turn off. It does nothing on other systems. If the
   call fails, it prints a message and the work goes on.
-- **`Worker` calls it:** on when it takes an item, off when its queue is empty or its thread ends, also after a failed
-  or cancelled item. The queue only has queued work, so "queued or running" needs no other check.
+- **`Worker` calls it:** on when it takes an item, off when its queue has been empty for `linger_s` seconds or its
+  thread ends, also after a failed or cancelled item. The queue only has queued work, so "queued or running" needs no
+  other check. The wait is the queue's own timeout, in the same thread.
+- **30 more minutes after the last conversion** (the user's choice, added with android A-036), however it ended
+  (`jobs.AWAKE_AFTER_S`). A phone can then see that it finished and download the chapters. Cleaning has no such wait.
 - **Cleaning counts too** (the user's choice). A long OCR scan, or "clean & convert" before its job exists, could
   otherwise be interrupted. The clean and convert workers each make their own request.
 **Why:** The request belongs to the thread that made it, so the same thread must take it back. Job listeners can't do
@@ -1608,7 +1611,8 @@ that: cancelling a queued job calls them in a request's thread. In the worker, o
   Standby on battery ends them 5 minutes after the sleep timeout. Its page for `SetThreadExecutionState` doesn't
   mention this. We assume it's the same, and haven't tested it. The guide says to plug the PC in.
 - Only the server does this. `epub2ear-convert` and `epub2ear-normalize` don't.
-- Once both queues are empty, the PC can sleep as usual, even while a phone downloads chapters.
+- The 30 minutes is fixed and downloads don't extend it. After that the PC can sleep as usual, even while a phone
+  downloads chapters.
 - Checked on a PC with Modern Standby, by reading Windows' state from another process (PWR-M01). Not checked:
   `powercfg /requests` (it needs an admin terminal), and a conversion that runs past the sleep timeout (PWR-G01).
 

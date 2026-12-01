@@ -72,6 +72,11 @@
             </intent-filter>
         </service>
 
+        <!-- Download on a "Conversion finished" notice (A-036). -->
+        <receiver
+            android:name=".convert.NoticeDownloadReceiver"
+            android:exported="false" />
+
         <!-- Keeps the in-app language choice on Android 8–12; Android 13+ stores it itself (A-019). -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
@@ -82,7 +87,7 @@
                 android:value="true" />
         </service>
 
-        <!-- WorkManager runs downloads as a foreground service of this type (A-006). -->
+        <!-- WorkManager downloads and follows conversions in a foreground service of this type (A-006, A-036). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

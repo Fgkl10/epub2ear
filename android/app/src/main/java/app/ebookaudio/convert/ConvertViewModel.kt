@@ -65,11 +65,13 @@ sealed interface ConfirmAction {
 
 /**
  * The Convert screen's state (A-029). It belongs to the activity, because switching tabs drops the screen's
- * navigation entry. [connect] gives the paired PC, the same object until the phone is paired again.
+ * navigation entry. [connect] gives the paired PC, the same object until the phone is paired again. [follower] is told
+ * about the conversions to follow (A-036).
  */
 class ConvertViewModel(
     private val connect: suspend () -> ConvertApi?,
     private val memory: VoiceMemory,
+    private val follower: ConversionFollower = ConversionFollower.None,
     private val pollMs: Long = 2_000,
 ) : ViewModel() {
     private val state = MutableStateFlow(ConvertUiState())
@@ -112,6 +114,7 @@ class ConvertViewModel(
         try {
             val jobs = a.jobs()
             val drafts = a.drafts()
+            if (state.value.api === a) follower.seen(a.baseUrl, drafts, jobs)
             show { s ->
                 // the dialog can stay open for long: it closes when its book can't be converted like this any more
                 val dialog = s.dialog?.takeIf { q -> drafts.any { it.id == q.detail.id && it.actions.convert } }
@@ -200,7 +203,10 @@ class ConvertViewModel(
         val id = q.detail.id
         update(a) { it.copy(dialog = null, starting = it.starting + id) }
         viewModelScope.launch {
-            attempt(a) { a.approve(id, q.voice, q.speed, q.picked.sorted()) }
+            attempt(a) {
+                val job = a.approve(id, q.voice, q.speed, q.picked.sorted())
+                if (state.value.api === a) follower.started(a.baseUrl, q.detail.file, job.jobId, id)
+            }
             refresh()
             update(a) { it.copy(starting = it.starting - id) }
         }

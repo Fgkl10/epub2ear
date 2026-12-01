@@ -105,7 +105,8 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
         busy = true
         scope.launch {
             try {
-                a.approve(draftId, voice, speed, picked.sorted())
+                val job = a.approve(draftId, voice, speed, picked.sorted())
+                graph.conversions.started(a.baseUrl, draft?.file.orEmpty(), job.jobId, draftId)
                 onApproved()
             } catch (e: IOException) {
                 error = res.errorText(e)

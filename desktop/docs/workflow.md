@@ -330,9 +330,9 @@ The clean worker and the convert worker each do this in their own thread:
 flowchart TD
     A["wait for an item<br/>(the PC may sleep)"] --> B["keep_awake(True)"]
     B --> C["clean or convert it<br/>(a cancelled job returns at once, a failure is printed)"]
-    C --> D{queue empty?}
-    D -- "no: take the next one" --> C
-    D -- yes --> E["keep_awake(False)"]
+    C --> D{"another item now, or (conversions only)<br/>within 30 minutes?"}
+    D -- "yes: take it" --> C
+    D -- no --> E["keep_awake(False)"]
     E --> A
 ```
 

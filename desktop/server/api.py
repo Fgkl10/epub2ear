@@ -267,6 +267,7 @@ class Job(BaseModel):
     error: str | None
     created: float
     draft_id: str | None
+    chapters: list[int] | None = Field(None, description="The 1-based chapters it converts (null = all)")
     visible: bool = Field(description="Worth showing: not ended, failed, or queued in the last 10 minutes")
     actions: JobActions
 

@@ -7,7 +7,7 @@ import time
 import pytest
 
 from desktop.paths import DataPaths
-from desktop.server import power
+from desktop.server import jobs, power
 from desktop.server.context import AppContext
 from desktop.server.worker import Worker
 from tests.helpers import STORY, V1, Client, RecordingTTS, upload_draft, wait_draft
@@ -87,8 +87,45 @@ def test_pwr02_off_when_the_thread_ends_with_items_queued():
     assert awake.states() == [True, False]
 
 
+def test_pwr07_stays_awake_a_while_after_the_last_item():
+    awake, done = Recorder(), threading.Semaphore(0)
+    worker = Worker(lambda item: done.release(), awake, linger_s=2)
+    worker.start()
+    for item in "ab":  # "b" comes while it lingers: the request just goes on
+        worker.put(item)
+        assert done.acquire(timeout=5)
+        time.sleep(0.5)
+        assert awake.states() == [True]
+    ended = time.monotonic()
+    awake.wait_off()
+    assert time.monotonic() - ended > 1.2  # the wait started again after "b": else at most 1 s is left
+    worker.put("c")
+    assert done.acquire(timeout=5) and awake.states() == [True, False, True]
+    assert worker.close(5)  # doesn't wait for the rest of the linger time
+    assert awake.states() == [True, False, True, False]
+    assert len({t for _, t in awake.calls}) == 1
+
+
+def test_pwr07_only_conversions_linger(monkeypatch, tmp_path):
+    assert jobs.AWAKE_AFTER_S == 30 * 60
+    awake = Recorder()
+    monkeypatch.setattr(power, "keep_awake", awake)
+    ctx = AppContext(DataPaths(tmp_path))
+    ctx.speech.tts = RecordingTTS(ctx.paths)
+    with Client(ctx) as client:
+        draft_id = upload_draft(client, "story.txt", STORY.encode())
+        wait_draft(client, draft_id, "review")
+        awake.wait_off()  # cleaning ends its request at once
+        assert client.post(f"{V1}/drafts/{draft_id}/approve", json={}).status_code == 200
+        wait_draft(client, draft_id, "done")
+        time.sleep(0.3)
+        assert awake.states() == [True, False, True]  # still awake for the phone
+    assert ctx.close() and awake.states() == [True, False, True, False]
+
+
 def test_pwr03_cleaning_and_converting_each_keep_it_awake(monkeypatch, tmp_path):
     awake = Recorder()
+    monkeypatch.setattr(jobs, "AWAKE_AFTER_S", 0)
     monkeypatch.setattr(power, "keep_awake", awake)
     ctx = AppContext(DataPaths(tmp_path))
     ctx.speech.tts = RecordingTTS(ctx.paths)
@@ -109,6 +146,7 @@ def test_pwr03_cleaning_and_converting_each_keep_it_awake(monkeypatch, tmp_path)
 
 def test_pwr04_off_after_a_job_cancelled_while_queued(monkeypatch, tmp_path):
     awake = Recorder()
+    monkeypatch.setattr(jobs, "AWAKE_AFTER_S", 0)
     monkeypatch.setattr(power, "keep_awake", awake)
     ctx = AppContext(DataPaths(tmp_path))
     job = ctx.jobs.make(tmp_path / "x.epub", "x.epub", "af_heart", 1.0)

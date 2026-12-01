@@ -68,7 +68,7 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `POST /drafts/{id}/approve` | JSON `{voice?, speed?, chapters?}` (or no body: the voice and speed of the last approval or the upload, every chapter) → `{job_id}`. A voice that doesn't speak the book's language (`report.language`) is replaced by that language's default voice; the job and draft show the one used (D-043). `chapters` is a list of 1-based numbers, added to the book's one library entry (replacing those chapters, keeping the others; D-035); null or a list of every chapter means all, and is saved as null. 400 for an empty, repeated or out-of-range list; 409 unless the draft is in review or done |
 | `POST /drafts/{id}/cancel` | Cancel the draft's queued or running conversion → its `Job`; the draft goes back to review (D-038). 409 if it isn't converting |
 | `DELETE /drafts/{id}` | Discard a draft and its files; 409 while cleaning or converting |
-| `GET /jobs` | All conversion jobs (`Job`: queued/running/done/error/cancelled, `done`/`total` sentences, message, `draft_id`, `book_id`, `visible`, `actions: {cancel}`) |
+| `GET /jobs` | All conversion jobs (`Job`: queued/running/done/error/cancelled, `done`/`total` sentences, message, `draft_id`, `book_id`, `chapters`: the 1-based numbers it converts, or null for all, `visible`, `actions: {cancel}`). Kept in memory only: none are left after a restart |
 | `GET /jobs/{id}` | One job's progress |
 | `POST /jobs/{id}/cancel` | Stop a conversion → the `Job`. A queued job never starts; a running one stops at the next sentence. Finished chapters and cached sentences are kept, so approving the draft again resumes. 409 if the job has already ended (D-038) |
 | `GET /books` | Library summary (`BookSummary`: title, author, cover, chapters converted, `chapters_total`, duration, size, `complete` = all chapters converted, `converting` = a job for it is queued or running) |
@@ -162,7 +162,7 @@ With a PC older than D-057 they ask the user to update it (android A-028). Older
 | `GET /books/{id}` | Book screen, downloads, version check, Download all from the On the PC tab (A-027) |
 | `GET /books/{id}/files/{name}` | Audio and covers: download (with `Range`) and streaming |
 | `DELETE /books/{id}` | Delete from PC (A-014; 409 while converting) |
-| `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible) |
+| `GET /drafts`, `GET /jobs` | The Convert tab (polled every 2 s while visible). While a conversion is followed, also by the app's background job, drafts first: every 10 s in the first 2 minutes after one is added, else about every 30 s. A job's `chapters` are what its notice downloads (an older PC doesn't send them: all chapters) (A-036) |
 | `POST /drafts` (multipart: file, voice, speed, auto, ocr, ocr_lang) | Upload a book to clean (A-026: the scan language) |
 | `POST /drafts/cleaned` (multipart: file, voice, speed) | Upload an already-cleaned .std.epub; converts at once |
 | `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text; Convert's voice dialog: the book's voice and language, mixed-voice check (A-025) |

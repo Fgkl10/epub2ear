@@ -49,12 +49,16 @@ import app.ebookaudio.download.DownloadsScreen
 import app.ebookaudio.graph
 import app.ebookaudio.library.BookScreen
 import app.ebookaudio.library.LibraryScreen
+import app.ebookaudio.library.LocalLibrary
 import app.ebookaudio.pairing.PairScreen
 import app.ebookaudio.player.MiniPlayer
 import app.ebookaudio.player.PlayerConnection
 import app.ebookaudio.player.PlayerScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+
+/** Where a tapped notice about a conversion leads (A-036): to a book, or to Convert when [bookId] is null. */
+data class NoticeTap(val bookId: String?)
 
 /** An AppCompatActivity so the in-app language choice also applies on Android 8–12 (A-019). */
 class MainActivity : AppCompatActivity() {
@@ -63,20 +67,27 @@ class MainActivity : AppCompatActivity() {
     /** A book file handed in by "Open with" or Share (A-013), until the upload screen takes it. */
     private val incoming = MutableStateFlow<Uri?>(null)
 
+    /** A tapped notice, until the app has gone there. */
+    private val tapped = MutableStateFlow<NoticeTap?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         connection = PlayerConnection(this)
         if (savedInstanceState == null) {
             incoming.value = bookUri(intent)
-            Downloads.resume(this) // in case the app was closed between queuing chapters and starting the job (A-027)
+            tapped.value = noticeTap(intent)
+            // in case the app was closed between saving a list and starting its job, or its job was stopped
+            Downloads.resume(this) // (A-027)
+            graph.conversions.resume() // (A-036)
         }
-        setContent { AppTheme { AppNav(connection, incoming) } }
+        setContent { AppTheme { AppNav(connection, incoming, tapped) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         bookUri(intent)?.let { incoming.value = it }
+        noticeTap(intent)?.let { tapped.value = it }
     }
 
     override fun onStart() {
@@ -94,6 +105,22 @@ class MainActivity : AppCompatActivity() {
         Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         else -> null
     }
+
+    /** Other apps can start this activity too, so the book id is checked. Opening it from Recents isn't a new tap. */
+    private fun noticeTap(intent: Intent?): NoticeTap? = when {
+        intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+        intent.action == OPEN_CONVERT -> NoticeTap(null)
+        intent.action == OPEN_BOOK ->
+            intent.getStringExtra(EXTRA_BOOK)?.takeIf { LocalLibrary.isId(it) }?.let { NoticeTap(it) }
+        else -> null
+    }
+
+    companion object {
+        // not ACTION_VIEW, which hands in a file to upload
+        const val OPEN_BOOK = "app.ebookaudio.OPEN_BOOK"
+        const val OPEN_CONVERT = "app.ebookaudio.OPEN_CONVERT"
+        const val EXTRA_BOOK = "book"
+    }
 }
 
 private val TABS = listOf("library", "convert")
@@ -103,7 +130,7 @@ private val TABS = listOf("library", "convert")
  * under every screen but the player and pairing.
  */
 @Composable
-fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
+fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>, tapped: MutableStateFlow<NoticeTap?>) {
     val graph = LocalContext.current.graph
     val paired by produceState<Boolean?>(null) { value = graph.settings.pairing.first() != null }
     val controller by connection.controller.collectAsState()
@@ -128,6 +155,17 @@ fun AppNav(connection: PlayerConnection, incoming: MutableStateFlow<Uri?>) {
         incoming.value = null
         upload = uri
         if (graph.settings.pairing.first() != null) nav.navigate("upload") else nav.navigate("pair")
+    }
+
+    val tap by tapped.collectAsState()
+    LaunchedEffect(tap) {
+        val to = tap ?: return@LaunchedEffect
+        tapped.value = null
+        val entry = nav.currentBackStackEntry
+        val shown = if (entry?.destination?.route == "book/{id}") entry.arguments?.getString("id") else null
+        if (to.bookId == null) nav.toTab("convert")
+        // not launchSingleTop: another book would get the open book's ViewModel
+        else if (to.bookId != shown) nav.navigate("book/${to.bookId}")
     }
 
     Surface(Modifier.fillMaxSize()) {

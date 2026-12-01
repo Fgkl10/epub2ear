@@ -171,6 +171,12 @@ adb install -r path\to\epub2ear.apk
 - **Convert:** everything the web page does. Add a book (`.epub`, `.azw3`, `.mobi`, `.pdf`, `.txt`, or an already-cleaned `.std.epub`),
   review the cleaning report and chapters, pick voice, speed and chapters, convert, follow the progress, cancel or
   discard. You can also send books to the app with **Open with** or **Share** from a file manager, chat app or browser.
+- **Conversion notices:** the app shows a conversion's progress as a notification, then says when it has finished or
+  failed. **Download** on the "finished" notice gets just the chapters that were converted. (If the whole book was
+  converted, or the PC runs an older version, it gets every chapter that is missing or changed on the phone.) The app
+  follows conversions you start in it, and others it sees while the **Convert** screen is open. Allow notifications
+  for the app. The phone may delay the notice or the download, or stop the checks, for example to save battery (see
+  below). Opening the app can start them again. If the PC's server restarts during a conversion, there is no notice.
 - **Player:** shows the chapter text with the current sentence highlighted. Tap a sentence to play from it. There are
   previous/next sentence buttons, text size, a cover view and a **sleep timer** (15–60 minutes, any number of
   minutes, or the end of the chapter, with a 10-second fade-out). The screen stays on while the text is shown.
@@ -221,7 +227,7 @@ For connection, playback and speed problems, see the README's [Troubleshooting](
 
 | Problem | What to try |
 |---|---|
-| The PC goes to sleep during a conversion | On Windows, the server keeps the PC awake while it cleans or converts (the screen can still turn off). Keep the PC plugged in, because on battery Windows may still put it to sleep. Closing the lid or choosing Sleep can also stop the work, and the command-line tools don't keep the PC awake |
+| The PC goes to sleep during a conversion | On Windows, the server keeps the PC awake while it cleans or converts, and for 30 minutes after the last conversion so that a phone can download it (the screen can still turn off). A longer download doesn't extend this. Keep the PC plugged in, because on battery Windows may still put it to sleep. Closing the lid or choosing Sleep can also stop the work, and the command-line tools don't keep the PC awake |
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | "The upload is too large" | Start the server with a higher limit, e.g. `--max-upload-mb 2048` |
 | An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |

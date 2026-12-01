@@ -303,4 +303,17 @@
     <string name="dl_downloading">正在下载</string>
     <string name="dl_failed">下载失败：%1$s</string>
     <string name="dl_bad_data">电脑返回的数据有误</string>
+
+    <!-- notifications about conversions -->
+    <string name="conv_channel">转换进度</string>
+    <string name="conv_ended_channel">转换结果</string>
+    <string name="conv_checking">正在查询电脑…</string>
+    <string name="conv_cleaning">清理中</string>
+    <string name="conv_waiting">等待转换</string>
+    <string name="conv_converting">转换中</string>
+    <plurals name="conv_others">
+        <item quantity="other">另有 %1$d 本书</item>
+    </plurals>
+    <string name="conv_finished">转换完成</string>
+    <string name="conv_failed">转换失败</string>
 </resources>

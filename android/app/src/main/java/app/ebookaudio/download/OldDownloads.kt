@@ -5,7 +5,7 @@ import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.NotPaired
 import java.io.IOException
 
-/** Moving a download queued before A-027 to the download list. */
+/** Moving a background job's chapters to the download list: one queued before A-027, or from a notice (A-036). */
 object OldDownloads {
     enum class Result { MOVED, RETRY, GIVE_UP }
 

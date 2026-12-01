@@ -11,11 +11,14 @@ from . import power
 
 class Worker:
     """Nothing runs until start(). The thread is a daemon: Ctrl+C ends the server without waiting for it (D-036).
-    It keeps the PC awake until its queue is empty. keep_awake is only called in that thread (D-070)."""
+    It keeps the PC awake until its queue has been empty for linger_s seconds. keep_awake is only called in that
+    thread (D-070)."""
 
-    def __init__(self, handle: Callable[[str], None], keep_awake: Callable[[bool], None] | None = None) -> None:
+    def __init__(self, handle: Callable[[str], None], keep_awake: Callable[[bool], None] | None = None,
+                 linger_s: float = 0) -> None:
         self._handle = handle
         self._keep_awake = keep_awake or power.keep_awake
+        self._linger_s = linger_s
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._closing = False
@@ -32,7 +35,13 @@ class Worker:
         awake = False
         try:
             while True:
-                item_id = self._queue.get()
+                try:
+                    # Awake: only wait linger_s for another item (0: don't wait). Else wait for as long as it takes
+                    item_id = self._queue.get(timeout=self._linger_s if awake else None)
+                except queue.Empty:
+                    self._keep_awake(False)  # an item added just now is taken next, which turns it on again
+                    awake = False
+                    continue
                 if item_id is None or self._closing:
                     return
                 if not awake:
@@ -42,10 +51,6 @@ class Worker:
                     self._handle(item_id)
                 except Exception:  # noqa: BLE001 - one item's failure (e.g. draft.json can't be written) mustn't end the thread
                     traceback.print_exc()
-                # An item added right after this check is taken at once, which turns it on again
-                if self._queue.empty():
-                    self._keep_awake(False)
-                    awake = False
         finally:
             if awake:
                 self._keep_awake(False)

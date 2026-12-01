@@ -16,6 +16,8 @@ from .speech import Speech
 from .status import JobStatus
 from .worker import Worker
 
+AWAKE_AFTER_S = 30 * 60  # the PC stays awake this long after the last job, so a phone can fetch the chapters (D-070)
+
 
 class Jobs:
     def __init__(self, paths: DataPaths, speech: Speech) -> None:
@@ -24,7 +26,7 @@ class Jobs:
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
         self._listeners: list[Callable[[dict], None]] = []
-        self._worker = Worker(self._convert)
+        self._worker = Worker(self._convert, linger_s=AWAKE_AFTER_S)
 
     def start(self) -> None:
         self._worker.start()
@@ -56,8 +58,8 @@ class Jobs:
         return {
             "id": uuid.uuid4().hex[:12], "file": filename, "voice": voice, "speed": speed,
             "status": JobStatus.QUEUED, "done": 0, "total": 0, "message": "Waiting", "book_id": book_id,
-            "error": None, "created": time.time(), "draft_id": draft_id, "_path": str(path),
-            "_chapters": chapters, "_cancel": threading.Event(),
+            "error": None, "created": time.time(), "draft_id": draft_id, "chapters": chapters, "_path": str(path),
+            "_cancel": threading.Event(),
         }
 
     def submit(self, job: dict) -> None:
@@ -132,7 +134,7 @@ class Jobs:
             # The job gets the cleaned .std.epub the user approved (D-029).
             job["message"] = "Loading TTS model"
             out = build_book(job["_path"], None, job["voice"], job["speed"], progress, self.speech.backend(),
-                             chapters=job["_chapters"], merge=True, cancel=job["_cancel"], paths=self.paths)
+                             chapters=job["chapters"], merge=True, cancel=job["_cancel"], paths=self.paths)
             job.update(status=JobStatus.DONE, book_id=out.name, message="Done")
         except Cancelled:
             job.update(status=JobStatus.CANCELLED, message="Cancelled")

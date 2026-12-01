@@ -345,6 +345,11 @@ def test_api20_convert_chosen_chapters_into_one_book(api):
     assert (b["chapters"], b["complete"]) == (2, True)
     m = api.get(f"{V1}/books/{b['id']}").json()
     assert [(c["number"], c["voice"]) for c in m["chapters"]] == [(1, "af_heart"), (2, "bf_emma")]
+    approve_draft(api, draft_id, chapters=[1, 2])  # all of them: null
+    # each job says what it converted, so a phone can download just that (android A-036). In any order: jobs made
+    # within one tick of the clock aren't sorted by time
+    converted = [j["chapters"] for j in api.get(f"{V1}/jobs").json()]
+    assert len(converted) == 3 and all(chapters in converted for chapters in (None, [1], [2]))
 
 
 def test_api21_edited_chapter_counts_as_not_converted(api):

@@ -130,6 +130,7 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
     fun upload(asCleaned: Boolean) {
         val a = api ?: return
         val f = file ?: return
+        val converts = asCleaned || auto // else it waits for review
         message = null
         sent = 0
         scope.launch {
@@ -137,12 +138,13 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
                 val upload = UploadFile(f.name, f.size) {
                     context.contentResolver.openInputStream(f.uri) ?: throw IOException(res.getString(R.string.cant_read, f.name))
                 }
-                withContext(Dispatchers.IO) {
+                val created = withContext(Dispatchers.IO) {
                     if (asCleaned) a.uploadCleaned(upload, voice, speed) { sent = it }
                     else a.upload(upload, voice, speed, auto, if (ConvertRules.isPdf(f.name)) ocr else "auto", ocrLang) {
                         sent = it
                     }
                 }
+                if (converts) graph.conversions.started(a.baseUrl, f.name, created.jobId, created.draftId)
                 onUploaded()
             } catch (e: IOException) {
                 sent = -1
