@@ -102,7 +102,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 `install.ps1` 会先检查电脑，在做任何改动之前告诉你缺少什么。然后把所有内容安装到此文件夹的 `.venv` 中：PyTorch（有 NVIDIA 显卡时约 2.5 GB，否则安装较小的 CPU 版），以及 `constraints.txt` 中固定版本的依赖包。`-CheckOnly` 只检查不安装，`-Cpu` 选择 CPU 版。`-ExecutionPolicy Bypass` 只对这一次运行有效。
 
-**更新：** 先停止服务器，运行 `git pull`，然后再次运行同一条 `install.ps1` 命令。
+**更新：** 先安装最新的应用（见[获取 APK](#获取-apk)）。然后停止服务器，运行 `git pull`，再次运行同一条 `install.ps1` 命令。0.8.0 及更早的应用无法从当前服务器在线播放，也无法显示电脑上的封面，但下载仍然可用。在更新的正式版本发布之前，请使用 Actions 中的 `master` 构建。如果浏览器中已打开网页，请刷新。
 
 不使用 `install.ps1`，手动安装（Python 3.10、3.11 或 3.12）：
 
