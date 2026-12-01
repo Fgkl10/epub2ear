@@ -20,15 +20,21 @@ from .library import Library
 from .samples import Samples
 from .speech import Speech
 
+DEFAULT_MAX_UPLOAD_MB = 1024
+
 
 class AppContext:
     """tts: --tts. port and advertise: what the pairing QR codes point at. version: main() reads it once at start, so
-    a `git pull` doesn't change what a running server reports (D-063)."""
+    a `git pull` doesn't change what a running server reports (D-063). this_pc_only: --host 127.0.0.1, no phone can
+    connect. max_upload_mb: --max-upload-mb (both D-066)."""
 
     def __init__(self, paths: DataPaths, tts: str | None = None, port: int = 8000,
-                 advertise: str | None = None, version: str = UNKNOWN) -> None:
+                 advertise: str | None = None, version: str = UNKNOWN, this_pc_only: bool = False,
+                 max_upload_mb: int = DEFAULT_MAX_UPLOAD_MB) -> None:
         self.paths = paths
         self.port = port
+        self.this_pc_only = this_pc_only
+        self.max_upload_mb = max_upload_mb
         self.advertise = advertise
         self.version = version
         self.tokens = TokenStore(paths)

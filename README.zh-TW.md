@@ -186,7 +186,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 
 | 指令 | 主要參數 |
 |---|---|
-| `epub2ear-server` | `--port`（預設 8000）、`--open`（開啟網頁）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
+| `epub2ear-server` | `--port`（預設 8000）、`--host 127.0.0.1`（只允許本機連線）、`--max-upload-mb MB`（預設 1024）、`--open`（開啟網頁）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
 | `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ocr-lang en\|zh`（掃描語言）、`--ignore-language` |
 | `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
 
@@ -220,6 +220,9 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 
 **手機連不到電腦？** 有些路由器會隔離 Wi-Fi 裝置（「AP 隔離」）。這時可以用 [ZeroTier](https://www.zerotier.com/)
 等 VPN 把兩部裝置連起來，然後在頁面上展開 **其他位址**，選擇 VPN 位址（或輸入位址後按 **顯示 QR 碼**），再掃描一次。
+
+**安全性：** 伺服器使用未加密的 HTTP。能夠監聽網路流量的人可以看到存取權杖和你的書籍，還能用權杖刪除書籍。所有已配對的裝置共用一個權杖。
+請只在信任的網路中使用，或透過 ZeroTier 等會加密流量的 VPN 使用，切勿將連接埠開放到網際網路。如果不用手機，請以 `--host 127.0.0.1` 啟動。
 
 ## Android 應用程式
 
@@ -312,6 +315,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 手機顯示無法連線到電腦 | 檢查 8000 連接埠的防火牆規則，確認兩部裝置在同一個網路，或使用 VPN 位址（請見[連接手機](#連接手機)） |
 | 「電腦拒絕了這個配對碼」 | 權杖已更換（`--new-token`），請重新掃描 QR 碼 |
 | 書被判定為「不是英文或中文」 | 目前只有英文和中文語音。如果書確實是其中一種語言，可在命令列使用 `--ignore-language` |
+| 顯示「The upload is too large」（上傳的檔案太大） | 啟動伺服器時提高上限，例如 `--max-upload-mb 2048` |
 | 關閉螢幕後播放停止 | 請見[背景播放](#背景播放) |
 | AZW3 或 MOBI 書被拒絕 | 不支援有 DRM 保護的書、KFX 格式和 Print Replica（固定版面）的書 |
 | 更新後顯示「No module named 'mobi'」 | 停止伺服器，重新執行 `install.ps1`（或 `.venv\Scripts\pip install -r requirements.txt`） |

@@ -186,7 +186,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只转换一章（也�
 
 | 命令 | 主要参数 |
 |---|---|
-| `epub2ear-server` | `--port`（默认 8000）、`--open`（打开网页）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
+| `epub2ear-server` | `--port`（默认 8000）、`--host 127.0.0.1`（只允许本机连接）、`--max-upload-mb MB`（默认 1024）、`--open`（打开网页）、`--advertise ADDRESS`、`--new-token`、`--tts BACKEND` |
 | `epub2ear-normalize` | `--out`、`--ocr auto\|always\|never`、`--ocr-lang en\|zh`（扫描语言）、`--ignore-language` |
 | `epub2ear-convert` | `--voice`、`--speed`、`--chapters`、`--list-chapters`、`--out`、`--ignore-language`、`--tts BACKEND` |
 
@@ -220,6 +220,9 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只转换一章（也�
 
 **手机连不上电脑？** 有些路由器会隔离 Wi-Fi 设备（“AP 隔离”）。这时可以用 [ZeroTier](https://www.zerotier.com/)
 等 VPN 把两台设备连起来，然后在页面上展开 **其他地址**，选择 VPN 地址（或输入地址后点 **显示二维码**），再扫描一次。
+
+**安全：** 服务器使用未加密的 HTTP。能够监听网络流量的人可以看到访问令牌和你的图书，还能用令牌删除图书。所有已配对的设备共用一个令牌。
+请只在可信任的网络中使用，或通过 ZeroTier 等会加密流量的 VPN 使用，切勿将端口开放到互联网。如果不用手机，请用 `--host 127.0.0.1` 启动。
 
 ## Android 应用
 
@@ -312,6 +315,7 @@ Android 系统，尤其是很多厂商定制系统，会为了省电停止后台
 | 手机提示无法连接电脑 | 检查 8000 端口的防火墙规则，确认两台设备在同一网络，或者使用 VPN 地址（见[连接手机](#连接手机)） |
 | “电脑拒绝了此配对码” | 令牌已更换（`--new-token`），请重新扫描二维码 |
 | 书被判定为“不是英文或中文” | 目前只有英文和中文声音。如果书确实是其中一种语言，可在命令行使用 `--ignore-language` |
+| 提示 “The upload is too large”（上传的文件太大） | 启动服务器时提高上限，例如 `--max-upload-mb 2048` |
 | 熄屏后播放停止 | 见[后台播放](#后台播放) |
 | AZW3 或 MOBI 书被拒绝 | 不支持有 DRM 保护的书、KFX 格式和 Print Replica（固定版面）的书 |
 | 更新后提示 “No module named 'mobi'” | 停止服务器，重新运行 `install.ps1`（或 `.venv\Scripts\pip install -r requirements.txt`） |

@@ -101,6 +101,41 @@ def test_ctx10_open_only_with_the_option(monkeypatch, tmp_path):
     assert started == [(None, settings), ("http://localhost:8798", settings)]  # the same settings both ways
 
 
+def test_ctx13_this_pc_only(monkeypatch, tmp_path, capsys):
+    """--host 127.0.0.1 (D-066): no mDNS and no QR codes, in /info either."""
+    seen = []
+
+    def run(app, **kw):
+        info = Client(app.state.ctx).get(f"{V1}/info").json()
+        seen.append((kw["host"], info["urls"], info["qr_svg"], info["url"]))
+
+    _run_main(monkeypatch, tmp_path, "--port", "8798", run=run)
+    assert seen[0][0] == "0.0.0.0" and seen[0][3] == "http://192.0.2.10:8798" and len(seen[0][1]) == 1
+    assert "scan the QR code" in capsys.readouterr().out
+
+    def run_main_alone(*args):  # like _run_main, but advertising fails
+        monkeypatch.setattr(server_app, "advertise", lambda port, addresses: pytest.fail("advertised"))
+        monkeypatch.setattr(network, "phone_addresses", lambda override=None: pytest.fail("looked for addresses"))
+        monkeypatch.setattr("sys.argv", ["epub2ear-server", "--port", "8798", "--host", "127.0.0.1", *args])
+        server_app.main()
+
+    monkeypatch.setenv(network.ADVERTISE_ENV, "my-pc.example")  # ignored
+    run_main_alone()
+    assert seen[1] == ("127.0.0.1", [], None, "http://localhost:8798")
+    assert "can't connect (--host 127.0.0.1)" in capsys.readouterr().out
+    opened = []
+    monkeypatch.setattr(server_app, "run_and_open", lambda app, url, **kw: opened.append((url, kw["host"])))
+    run_main_alone("--open")
+    assert opened == [("http://localhost:8798", "127.0.0.1")]
+
+
+def test_ctx14_the_upload_limit_option(monkeypatch, tmp_path):
+    seen = []
+    for args in ([], ["--max-upload-mb", "5"]):
+        _run_main(monkeypatch, tmp_path, *args, run=lambda app, **kw: seen.append(app.state.ctx.max_upload_mb))
+    assert seen == [1024, 5]
+
+
 @pytest.mark.parametrize("result", [True, False, OSError("no browser")])
 def test_ctx11_the_page_opens_once_the_server_listens(monkeypatch, capsys, result):
     with socket.socket() as s:
@@ -146,7 +181,9 @@ def test_ctx12_nothing_opens_when_the_port_is_taken(monkeypatch):
     assert stopped.value.code not in (0, None)
 
 
-@pytest.mark.parametrize("args", [["--tts", "nope"], ["--advertise", "http://x"], ["--advertise", "my-pc:9000"]])
+@pytest.mark.parametrize("args", [["--tts", "nope"], ["--advertise", "http://x"], ["--advertise", "my-pc:9000"],
+                                  ["--host", "192.168.1.5"], ["--host", "127.0.0.1", "--advertise", "my-pc"],
+                                  ["--max-upload-mb", "0"], ["--max-upload-mb", "big"]])
 def test_ctx04_bad_arguments_change_nothing(monkeypatch, tmp_path, args):
     _interrupted_data(tmp_path)
     (tmp_path / "server-token").write_text("old-token", encoding="utf-8")

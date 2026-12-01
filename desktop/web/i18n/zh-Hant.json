@@ -3,6 +3,7 @@
   "app.tagline": "使用本機 Kokoro、Piper 或 Azure TTS 將電子書轉換為有聲書。手機應用程式連線位址：",
   "app.unpaired": "這部裝置尚未配對：請掃描電腦頁面上顯示的 QR 碼。",
   "app.not_paired": "未配對",
+  "app.this_pc_only": "無（伺服器只接受本機連線）",
   "app.version": "epub2ear 版本：{version}",
   "lang.label": "語言",
 

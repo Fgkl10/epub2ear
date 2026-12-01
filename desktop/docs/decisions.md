@@ -62,7 +62,7 @@ keyword, then read only that entry.
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
-| D-037 | Pairing a phone: token and address choice | server, web | | here |
+| D-037 | Pairing a phone: token and address choice | server, web | Extended by D-066 (checked before the body is read, `--host`) | here |
 | D-038 | Cancel a conversion, chapter versions | tts, server, web | Older books amended by D-059 | here |
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
@@ -82,15 +82,16 @@ keyword, then read only that entry.
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
 | D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh`; extended by D-063 (`desktop/version.py`) | here |
-| D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
+| D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028; extended by D-066 (`too_large`) | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 | D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
 | D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060; extended by D-065 | here |
 | D-063 | One version number, from the git tags | server, web, CI | Extends D-033 (`pyproject.toml`), D-056 (`desktop/version.py`); android A-033 | here |
-| D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned) | here |
+| D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned); extended by D-066 (`--host` with `--open`) | here |
 | D-065 | A smoke test with the real Kokoro, run by hand | tests | Extends D-013, D-062 | here |
+| D-066 | `--host`, an upload limit, pairing checked before the upload is read; plain HTTP stays | server, web | Extends D-037, D-057 (`too_large`), D-064 (`--open`) | here |
 
 ---
 
@@ -1455,3 +1456,38 @@ component with its own docs. A skip has its own exit code, so it can't be taken 
 - It uses the language's default voice. For Chinese, that is v1.1-zh's if it is installed, so one run never tests both
   Chinese models.
 - A process that is killed leaves its folder (`epub2ear-smoke-*`) in the system's temp folder.
+
+## D-066 `--host`, an upload limit, and pairing checked before the upload is read
+Status: Accepted · Extends D-037, D-057, D-064
+**Context:** The server always listened on every address, and an upload could be any size. FastAPI reads a whole
+upload into a temporary file before it runs a dependency or a route. So a check in a route comes too late, and
+`require_pairing` did too: a 20 MB upload from a device that wasn't paired was read to the end before its 401. Any
+device on the network could fill the disk.
+**Decision:**
+- **`server/limits.py` `BodyLimit`**, a middleware for everything under `/api/v1/`:
+  1. It checks the pairing first, so nothing is read from a device that isn't paired. The dependency from D-037 stays
+     too.
+  2. A `Content-Length` over the limit is refused unread.
+  3. It counts the body as it arrives, because a chunked one has no `Content-Length`, and stops at the limit. FastAPI
+     would answer a failed read with its own 400, so the middleware answers instead. Starlette closes its temporary
+     files.
+- The answer is 413 with the code `too_large` and a message that names the limit and the option. The default is
+  1024 MB (the user's choice; scans can be hundreds of MB), and `--max-upload-mb` changes it.
+- **`--host`** takes only `0.0.0.0` (the default) or `127.0.0.1`. With `127.0.0.1` no phone can connect. So there is no
+  mDNS, `/info` has no `urls` or QR code, the page and the console say so, and `--advertise` is refused
+  (`EPUB2EAR_ADVERTISE` is ignored). `--open` still opens `localhost`.
+- **Plain HTTP and one token for all devices stay** (the user's choice). The READMEs say to use the server only on a
+  trusted network or through a VPN that encrypts traffic, such as ZeroTier.
+**Why:** Only a middleware sees a request before FastAPI reads its body. With one LAN address as the host, `localhost`
+wouldn't answer, and the PC's page at that address needs pairing (D-037): nothing could show the first QR code. A home
+PC can't easily get a certificate that browsers trust. A self-signed one needs a new app, a new pairing of every phone,
+and a warning in every other browser.
+**Consequences:**
+- The limit is for the whole request: the file and the few hundred bytes of form around it.
+- It is per upload. A paired device can still fill the disk with many uploads, and during each one the PC holds both
+  the temporary file and the draft's copy. Making a draft also reads its whole file into memory for its hash, as before.
+- A client that is still sending gets the answer: checked on the same PC with Python's HTTP client (LIM-05) and in
+  Chrome (LIM-M01). In Chrome it isn't instant: 8–12 s for 512 MB. The app wasn't tried (LIM-G01). The message is in
+  English, like other messages from the PC.
+- An unknown path under `/api/v1/` is now a 401 for a device that isn't paired, not a 404.
+- Anyone who can watch the network can still read the token and the books (AUTH-06).

@@ -357,15 +357,15 @@ sequenceDiagram
     M->>M: parse the arguments
     M->>M: app_version(): git describe, else the installed package's version, else unknown.<br/>Read once, shown at start, in /info and in the page's footer (D-063)
     M->>M: AppContext(DataPaths.from_env(), version, …): nothing started or written yet
-    M->>M: check --tts and --advertise: a bad one exits here, with no data changed
+    M->>M: check the options (--tts, --advertise, --host, --max-upload-mb): a bad one exits here, with no data changed
     M->>M: old_books(): a book.json in an old format exits here too, and prints the upgrade commands (D-059, 4c)
     M->>M: create library/ if missing
     M->>M: clean_leftovers(): delete *.tmp.m4a and *.npy.tmp under library/ and cache/ (D-036).<br/>Before any worker starts: it could delete a file being written
     M->>M: ctx.tokens.token(): read <data>/server-token, or make it (--new-token: make a new one) (D-037)
     M->>M: phone_addresses(--advertise): the default (local) address first, then the others, for mDNS. The console shows only the page URL, the addresses and their QR codes are on the page
     M->>Z: register _epub2ear._tcp.local. (every IPv4 address, port, path=/api/v1)
-    Note over M,Z: on failure: print a hint and keep running without mDNS
-    M->>V: run create_app(ctx) on 0.0.0.0:port (timeout_graceful_shutdown = 1 s)
+    Note over M,Z: on failure: print a hint and keep running without mDNS.<br/>With --host 127.0.0.1: no addresses, mDNS or QR code (D-066)
+    M->>V: run create_app(ctx) on 0.0.0.0:port, or 127.0.0.1:port with --host (timeout_graceful_shutdown = 1 s)
     Note over M,V: with --open: once uvicorn listens, a daemon thread opens the page (D-064).<br/>If the port is taken: nothing opens, exit code 3
     V->>V: lifespan: ctx.start() loads the drafts (cleaning → error, queued/converting → review, resume on approve),<br/>then starts the two workers. It stops nothing at shutdown (D-036)
     P->>V: scan the QR code: http://<address>:<port>/#token=… (see 4b)
@@ -417,6 +417,19 @@ sequenceDiagram
     P->>API: fetch with Authorization: Bearer <token>, <audio>/<img>/download URLs with ?token=
     API-->>P: 200 (a wrong or missing token: 401 "Pair this device: scan the QR code shown on the PC")
     Note over API,P: epub2ear-server --new-token: every phone has to scan again
+```
+
+### 4e. Before a request's body is read (`server/limits.py`, D-066)
+
+```mermaid
+flowchart TD
+  R["Request under /api/v1/"] --> P{"From the PC's own page,<br/>or with the token?"}
+  P -- no --> E1["401 not_paired, nothing read"]
+  P -- yes --> L{"Content-Length over<br/>--max-upload-mb?"}
+  L -- yes --> E2["413 too_large, nothing read"]
+  L -- "no, or none (chunked)" --> F["FastAPI reads the body into a temporary file,<br/>each part is counted"]
+  F -- "over the limit" --> E3["Stop reading, close the temporary file,<br/>413 too_large instead of FastAPI's 400"]
+  F -- "all read" --> D["require_pairing (D-037), then the route"]
 ```
 
 ### 4a. What a Ctrl+C at any point leaves behind (D-036)
