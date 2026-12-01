@@ -1533,11 +1533,16 @@ Status: Accepted · Related to D-062, D-064, android A-002, A-020
 - **Actions** (`/`): all updates in one PR.
 - **Gradle** (`/android`: the version catalog and the Gradle wrapper): minor and patch updates in one PR, and one PR
   for each major update. At most 3 are open at a time (2 for actions).
-- **A version must be 7 days old** (`cooldown`) before it is suggested.
+- **A version must be 7 days old** (`cooldown`) before it is suggested, **except for `androidx.*`**, which has no wait.
+  In the first run, 7 of the 28 Gradle dependencies (core-ktx, activity, lifecycle and Media3) had every version
+  rejected, although the run passed. Google's Maven gives no date for those versions, and Dependabot rejects a version
+  without a date (dependabot-core issues #16043 and #16055, both open on 2026-12-01). Its 3-day default does the same,
+  so removing `cooldown` wouldn't help. Remove the exception once that's fixed.
 - **Not Python.** `constraints.txt` is worked out as a whole, together with the PyTorch version (D-064). Dependabot
   can't run the command that makes it.
 **Why:** A merged Gradle update goes into the APK signed with the release key (A-020), so 7 days leave time for a bad
-release to be noticed. Major updates can need code changes, and in a group one of them would block the others.
+release to be noticed. For AndroidX, updates without that wait are better than none: they are still PRs that someone
+has to merge. Major updates can need code changes, and in a group one of them would block the others.
 **Consequences:**
 - **Branch protection doesn't require `android`** (D-062), so a Gradle PR can be merged while that job fails. Check it
   by hand before merging. Nothing is merged automatically.
