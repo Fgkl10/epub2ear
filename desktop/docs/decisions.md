@@ -97,6 +97,7 @@ keyword, then read only that entry.
 | D-069 | Short READMEs; a user guide in three languages; developer docs only in English | repo | Amends D-041; checked by DOC-03, DOC-04 | here |
 | D-070 | The PC stays awake while a book is cleaned or converted (Windows) | server | Related to D-010, D-029 (the two workers) | here |
 | D-071 | TXT encodings: GB18030, Big5 or cp1252, by how many characters are common | core | Amends D-042 | here |
+| D-072 | The page loads the library again only when a status or a chapter count changes | web | Related to D-049, D-057 | here |
 
 ---
 
@@ -1650,3 +1651,22 @@ became garbage with no error:
 - Accented text in other languages can still become garbage: short pieces of a Hungarian book did, because some
   accented letters happen to form common characters (`ég` → 間). Pieces of 1,000 characters or more were right. Such
   books are refused anyway (D-018).
+
+## D-072 The page loads the library again only when a status or a chapter count changes
+**Status:** Accepted · Related to D-049, D-057
+**Context:** The page asks for the jobs and drafts every 2 s, and loaded the whole library (`GET /books`) when
+`status + done` of a job changed. `done` counts sentences, so a conversion loaded it on many of these refreshes.
+**Decision:** `librarySig(jobs, drafts)` is a pure function of each job's id and status, and each draft's id and number
+of `converted` chapters. The library loads when its result differs from the one at the last successful load. That
+starts as `null`, so the first load also happens without jobs. A failed load is tried again on the next refresh.
+**Also fixed:** `getJSON` doesn't look at the HTTP status. When `GET /books` answered with a JSON error, the page showed
+"No books yet." and counted it as loaded. The next change of `done` hid this; with fewer loads, it would have stayed
+longer. `loadBooks` now throws unless the answer is OK. `getJSON` itself is unchanged, as other calls use it.
+**Why:** The drafts are asked for anyway, and have `converted`, so the API needs no change. The server works it out
+again only when the cleaned file's or `book.json`'s modification time changes.
+**Consequences:**
+- In a one-chapter conversion with 107 refreshes, the page loaded the library 2 times instead of 32 (UI-42).
+- A new or deleted draft also loads it once, even if its book isn't in the library.
+- Converting a chapter again doesn't change the count. Its new length shows when the job's status changes.
+- A book changed by something else, such as the command-line tools, shows on the next change or page reload. With its
+  cleaned draft on the page, a new number of its chapters is such a change.

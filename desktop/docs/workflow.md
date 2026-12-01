@@ -281,7 +281,7 @@ sequenceDiagram
     loop every 2 s
         UI->>API: GET /api/v1/drafts, GET /api/v1/jobs (the app may poll GET /jobs/{id})
         API-->>UI: each draft with stage, default_chapters, actions,<br/>each job with visible, actions (rules.py, D-057)
-        UI->>API: GET /api/v1/books (when the job signature changes)
+        UI->>API: GET /api/v1/books (first load, when a job's status or a draft's converted count changes,<br/>a job or draft comes or goes, or after a failed load, D-072)
     end
     C->>C: normalize(upload, drafts/<id>/book.std.epub, progress, ocr, ocr_lang)
     C-->>UI: message "Reading scanned pages n/N" (OCR)

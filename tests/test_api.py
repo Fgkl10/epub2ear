@@ -123,10 +123,10 @@ def test_api03_page_calls_only_existing_v1_routes():
 
 
 def test_ui41_page_loads_the_library_without_jobs():
-    """Text only: '' is the value for "no jobs", so starting with it left the Library tab blank."""
+    """Text only: it must start with a value that librarySig never returns, or the Library tab can stay blank."""
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    assert "let lastJobsSig = null;" in js
-    assert "{ await loadBooks(); lastJobsSig = sig; }" in js  # saved after loading, so a failure is tried again
+    assert "let lastLibrarySig = null;" in js
+    assert "{ await loadBooks(); lastLibrarySig = sig; }" in js  # saved after loading, so a failure is tried again
 
 
 def test_api04_backend_has_no_http_in_it():

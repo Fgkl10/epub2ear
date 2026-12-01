@@ -417,7 +417,9 @@ $('#samplesdel').onclick = async () => {
 const goTab = (tab) => { show('#home'); location.hash = tab; showTab(); };
 
 async function loadBooks() {
-  const books = await getJSON('/books');
+  const r = await fetch(`${API}/books`);
+  if (!r.ok) throw new Error(`GET /books: ${r.status}`);  // not "No books yet.": refresh() tries again
+  const books = await r.json();
   $('#books').innerHTML = books.length ? books.map(b => `
     <div class="book" data-id="${b.id}">
       ${b.cover ? `<img class="cover" src="${API}/books/${b.id}/files/${b.cover}">` : `<div class="cover"></div>`}
@@ -505,7 +507,13 @@ async function quickConvert(id, btn) {
   pollNow();
 }
 
-let lastJobsSig = null;  // the jobs when the library was last loaded. Not '': that's "no jobs", and it must load then too
+// What the library depends on (D-072): each job's status, and how many chapters each draft has in the library.
+// Not a job's `done`: it counts sentences, so the library would load again on nearly every refresh.
+function librarySig(jobs, drafts) {
+  return JSON.stringify([jobs.map(j => [j.id, j.status]), drafts.map(d => [d.id, (d.converted || []).length])]);
+}
+
+let lastLibrarySig = null;  // librarySig when the library was last loaded. null: not loaded yet, so it loads without jobs too
 const pollNow = () => refresh();  // one extra refresh; the 2 s interval keeps running
 async function refresh() {
   try {
@@ -519,8 +527,8 @@ async function refresh() {
         <div class="row" style="justify-content:space-between"><span class="muted">${esc(j.error || j.message)}</span><span>${stop}</span></div>${j.status === JOB.RUNNING ? `<div class="bar"><div style="width:${pct}%"></div></div>`:''}</div>`;
     }).join('')}</div>` : `<div class="muted">${t('job.empty')}</div>`;
     document.querySelectorAll('[data-canceljob]').forEach(el => el.onclick = () => cancelConversion(`/jobs/${el.dataset.canceljob}`));
-    const sig = jobs.map(j => j.status + j.done).join();
-    if (sig !== lastJobsSig) { await loadBooks(); lastJobsSig = sig; }  // only once loaded: a failure is tried again
+    const sig = librarySig(jobs, drafts);
+    if (sig !== lastLibrarySig) { await loadBooks(); lastLibrarySig = sig; }  // only once loaded: a failure is tried again
   } catch (e) { /* server restarting: try again on the next tick */ }
 }
 
