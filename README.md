@@ -218,7 +218,7 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 o
 
 | Command | Main options |
 |---|---|
-| `epub2ear-server` | `--port` (default 8000), `--open` (opens the page), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
+| `epub2ear-server` | `--port` (default 8000), `--host 127.0.0.1` (only this PC can connect), `--max-upload-mb MB` (default 1024), `--open` (opens the page), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
 | `epub2ear-normalize` | `--out`, `--ocr auto\|always\|never`, `--ocr-lang en\|zh` (the scan's language), `--ignore-language` |
 | `epub2ear-convert` | `--voice`, `--speed`, `--chapters`, `--list-chapters`, `--out`, `--ignore-language`, `--tts BACKEND` |
 
@@ -255,6 +255,11 @@ The API reference is at <http://localhost:8000/docs> while the server runs. The 
 **The phone can't reach the PC?** Some routers isolate Wi-Fi clients ("AP isolation"). In that case, connect both
 devices through a VPN such as [ZeroTier](https://www.zerotier.com/). Then open **Other addresses** on the page, pick
 the VPN address (or type one and press **Show QR**), and scan again.
+
+**Security:** the server uses plain HTTP. Anyone who can watch the network traffic can read the access token and your
+books, and the token also lets them delete books. All paired devices share one token. Use the server only on a network
+you trust, or through a VPN that encrypts the traffic, such as ZeroTier, and never open its port to the internet. If
+you don't use a phone, start it with `--host 127.0.0.1`.
 
 ## Android app
 
@@ -362,6 +367,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | The phone says it can't reach the PC | Check the firewall rule for port 8000, check that both devices are on the same network, or use a VPN address (see [Connecting a phone](#connecting-a-phone)) |
 | "The PC refused this code" | The token changed (`--new-token`). Scan the QR code again |
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
+| "The upload is too large" | Start the server with a higher limit, e.g. `--max-upload-mb 2048` |
 | Playback stops with the screen off | See [Background playback](#background-playback) |
 | An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |
 | "No module named 'mobi'" after an update | Stop the server and run `install.ps1` again (or `.venv\Scripts\pip install -r requirements.txt`) |

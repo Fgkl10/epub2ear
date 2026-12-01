@@ -92,6 +92,11 @@ async function loadInfo() {
   setVoiceLanguages(info.languages);
   OCR_ASSETS = info.ocr_assets || {};
   showAssets('#ocrassets', ocrOwners());
+  document.querySelector('.addrbox').hidden = !addrs.length;
+  if (!addrs.length) {  // --host 127.0.0.1 (D-066)
+    $('#url').textContent = t('app.this_pc_only');
+    return;
+  }
   // The QR code starts on the default (local) address, or on the one picked last time in this browser.
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('ebookAudioAddress') || '{}'); } catch (e) { /* none */ }

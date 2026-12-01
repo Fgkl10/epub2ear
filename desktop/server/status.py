@@ -41,6 +41,7 @@ class ErrorCode(_Text):
     INVALID = "invalid"
     NOT_FOUND = "not_found"
     CONFLICT = "conflict"
+    TOO_LARGE = "too_large"
     UNAVAILABLE = "unavailable"
     NOT_PAIRED = "not_paired"
     NOT_CLEANED = "not_cleaned"

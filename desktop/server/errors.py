@@ -34,6 +34,11 @@ class Conflict(ServiceError):
     code = ErrorCode.CONFLICT
 
 
+class TooLarge(ServiceError):
+    status = 413
+    code = ErrorCode.TOO_LARGE
+
+
 class Unavailable(ServiceError):
     """A service the server depends on failed (Azure's voice list, D-048)."""
     status = 503

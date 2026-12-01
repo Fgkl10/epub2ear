@@ -25,8 +25,9 @@ from ..tts.manifest import MIGRATE_COMMAND, old_books
 from ..version import app_version
 from . import network
 from .api import API_VERSION, PREFIX, router, service_error
-from .context import AppContext
+from .context import DEFAULT_MAX_UPLOAD_MB, AppContext
 from .errors import Invalid, ServiceError
+from .limits import BodyLimit
 
 STATIC = PROJECT / "desktop" / "web"
 SERVICE_TYPE = "_epub2ear._tcp.local."
@@ -44,6 +45,7 @@ def create_app(ctx: AppContext) -> FastAPI:
     app.state.ctx = ctx
     app.include_router(router)
     app.add_exception_handler(ServiceError, service_error)
+    app.add_middleware(BodyLimit, max_mb=ctx.max_upload_mb)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -117,11 +119,27 @@ def run_and_open(app: FastAPI, url: str, **settings) -> None:
         sys.exit(STARTUP_FAILURE)
 
 
+ALL_ADDRESSES, THIS_PC = "0.0.0.0", "127.0.0.1"
+
+
+def _megabytes(text: str) -> int:
+    value = int(text)  # a ValueError becomes argparse's own message
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
 def main() -> None:
     import uvicorn
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
+    # Not a single LAN address: the server wouldn't answer at localhost, and the PC's page at that address would need
+    # pairing, so nothing could show the first QR code (D-066)
+    ap.add_argument("--host", choices=[ALL_ADDRESSES, THIS_PC], default=ALL_ADDRESSES,
+                    help=f"{THIS_PC}: only this PC can connect, no phone. Default: {ALL_ADDRESSES}, every address")
+    ap.add_argument("--max-upload-mb", type=_megabytes, default=DEFAULT_MAX_UPLOAD_MB, metavar="MB",
+                    help="the largest upload, in MB (default: %(default)s)")
     ap.add_argument("--open", action="store_true", help="open the page in the browser when the server has started")
     ap.add_argument("--advertise", metavar="ADDRESS",
                     help=f"the address the QR code uses by default (also ${network.ADVERTISE_ENV}); "
@@ -132,8 +150,12 @@ def main() -> None:
                     help="the TTS backend (also $EPUB2EAR_TTS); then the page can't change it. "
                          "Default: the one picked on the page, else kokoro")
     args = ap.parse_args()
-    ctx = AppContext(DataPaths.from_env(), tts=args.tts, port=args.port, version=app_version())
+    this_pc_only = args.host == THIS_PC
+    ctx = AppContext(DataPaths.from_env(), tts=args.tts, port=args.port, version=app_version(),
+                     this_pc_only=this_pc_only, max_upload_mb=args.max_upload_mb)
     # Bad arguments stop the server here, before anything in the data folder is changed.
+    if args.advertise and this_pc_only:
+        ap.error(f"--advertise is for phones, and --host {THIS_PC} lets none connect")
     try:
         ctx.speech.check_choice()
     except ValueError as e:
@@ -162,19 +184,23 @@ def main() -> None:
     if args.new_token:
         print("  Made a new pairing token: scan the QR code again on every phone.")
 
-    addresses = network.phone_addresses(ctx.advertise)
-    adv = advertise(args.port, [a["address"] for a in addresses if _is_ipv4(a["address"])])
+    adv = None
+    if not this_pc_only:
+        addresses = network.phone_addresses(ctx.advertise)
+        adv = advertise(args.port, [a["address"] for a in addresses if _is_ipv4(a["address"])])
     # No phone addresses here: a phone needs the token, which only the QR code on the page carries (D-037). The page
     # lists every address with its own QR code.
+    phone = (f"can't connect (--host {THIS_PC})" if this_pc_only
+             else f"scan the QR code at http://localhost:{args.port}")
     print(f"\n  epub2ear server {ctx.version}\n  On this PC:  http://localhost:{args.port}\n"
-          f"  Phone:        scan the QR code at http://localhost:{args.port}\n"
+          f"  Phone:        {phone}\n"
           f"  API docs:     http://localhost:{args.port}/docs\n"
           f"  Speech:       {ctx.speech.backend().name}\n"
           f"  Data folder:  {ctx.paths.root}\n")
     try:
         # On Ctrl+C uvicorn waits for open connections to close; a phone downloading a chapter could hold it for
         # minutes. After SHUTDOWN_GRACE_S it cuts them off (an interrupted download resumes with HTTP Range).
-        settings = {"host": "0.0.0.0", "port": args.port, "log_level": "warning",
+        settings = {"host": args.host, "port": args.port, "log_level": "warning",
                     "timeout_graceful_shutdown": SHUTDOWN_GRACE_S}
         if args.open:
             run_and_open(create_app(ctx), f"http://localhost:{args.port}", **settings)

@@ -74,7 +74,8 @@ class Info(BaseModel):
     name: str = Field(description="The PC's host name")
     url: str = Field(description="The address the phone connects to by default (the local one, or --advertise)")
     qr_svg: str | None = Field(description="QR code to pair a phone at url (holds the token), or null")
-    urls: list[Address] = Field(description="Every address of the PC, the default first, each with its own QR code")
+    urls: list[Address] = Field(description="Every address of the PC, the default first, each with its own QR code. "
+                                            "Empty with --host 127.0.0.1: no phone can connect (D-066)")
     voices: list[str] = Field(description="Every voice, all languages (apps before D-043 read only this)")
     default_voice: str = Field(description="The English default voice")
     languages: list[VoiceLanguage] = Field(description="The voices by the language they speak (D-043)")
@@ -329,6 +330,7 @@ class Ok(BaseModel):
 
 
 ERRORS ={400: {"model": Error}, 404: {"model": Error}, 409: {"model": Error}}
+UPLOAD_ERRORS = {**ERRORS, 413: {"model": Error, "description": "Larger than --max-upload-mb (D-066, limits.py)"}}
 
 
 async def service_error(_request: Request, exc: ServiceError) -> JSONResponse:
@@ -350,9 +352,11 @@ def _address(ctx: AppContext, host: str, adapter: str, port: int) -> dict:
 @router.get("/info", response_model=Info, tags=["server"])
 def info(ctx: Ctx) -> dict:
     """Server facts for the page and the app. Holds the pairing token (in each QR code), so it needs pairing too."""
-    urls = [_address(ctx, a["address"], a["adapter"], ctx.port) for a in network.phone_addresses(ctx.advertise)]
-    return {"api_version": API_VERSION, "version": ctx.version, "name": socket.gethostname(), "url": urls[0]["url"],
-            "qr_svg": urls[0]["qr_svg"], "urls": urls,
+    addresses = [] if ctx.this_pc_only else network.phone_addresses(ctx.advertise)
+    urls = [_address(ctx, a["address"], a["adapter"], ctx.port) for a in addresses]
+    return {"api_version": API_VERSION, "version": ctx.version, "name": socket.gethostname(),
+            "url": urls[0]["url"] if urls else network.base_url("localhost", ctx.port),
+            "qr_svg": urls[0]["qr_svg"] if urls else None, "urls": urls,
             "ocr_modes": list(OCR_MODES), "ocr_langs": list(OCR_LANGS), "ocr_assets": ctx.assets.ocr_owners(),
             **ctx.speech.voices()}
 
@@ -427,7 +431,7 @@ def voice_sample(ctx: Ctx, voice: str) -> FileResponse:
 
 # ---------------------------------------------------------------- drafts: clean and review
 
-@router.post("/drafts", response_model=DraftCreated, responses=ERRORS, tags=["drafts"])
+@router.post("/drafts", response_model=DraftCreated, responses=UPLOAD_ERRORS, tags=["drafts"])
 def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: str | None = Form(None), speed: float = Form(1.0),
                  auto: bool = Form(False), ocr: str = Form("auto"), ocr_lang: str = Form("en")) -> dict:
     """Upload an .epub, .azw3, .mobi, .pdf or .txt to clean. auto=true converts right after cleaning, with no review stop.
@@ -436,7 +440,7 @@ def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: str | None = For
     return {"draft_id": draft["id"]}
 
 
-@router.post("/drafts/cleaned", response_model=CleanedCreated, responses=ERRORS, tags=["drafts"])
+@router.post("/drafts/cleaned", response_model=CleanedCreated, responses=UPLOAD_ERRORS, tags=["drafts"])
 def create_cleaned(ctx: Ctx, file: UploadFile = File(...), voice: str | None = Form(None),
                    speed: float = Form(1.0)) -> dict:
     """Upload a book that is already cleaned (a .std.epub from the CLI or Sigil); it converts right away."""
@@ -467,7 +471,7 @@ def download_std(ctx: Ctx, draft_id: str) -> FileResponse:
     return FileResponse(path, media_type="application/epub+zip", filename=name)
 
 
-@router.put("/drafts/{draft_id}/std.epub", response_model=Replaced, responses=ERRORS, tags=["drafts"])
+@router.put("/drafts/{draft_id}/std.epub", response_model=Replaced, responses=UPLOAD_ERRORS, tags=["drafts"])
 def replace_std(ctx: Ctx, draft_id: str, file: UploadFile = File(...)) -> dict:
     """Replace the cleaned book with a version edited in Sigil; the book keeps its library id."""
     return {"chapters": ctx.drafts.replace_std(draft_id, file.file)}
