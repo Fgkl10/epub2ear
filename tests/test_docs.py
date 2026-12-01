@@ -132,13 +132,17 @@ def differences(english: str, translation: str) -> list[str]:
     a, b = sections(english), sections(translation)
     if [s["level"] for s in a] != [s["level"] for s in b]:
         return [f"headings: {[s['title'] for s in a]} / {[s['title'] for s in b]}"]
-    return [f"{x['title']}: {key}: {only(x[key], y[key])} / {only(y[key], x[key])}"
+    return [f"{x['title']}: {key}: {shown(x[key], y[key])}"
             for x, y in zip(a, b, strict=True) for key in x if key != "title" and x[key] != y[key]]
 
 
-def only(mine, other):
-    """For the message: what the other one lacks. Everything, if that's nothing (another order or number of times)."""
-    return ([v for v in mine if v not in other] if isinstance(mine, list) else None) or mine
+def shown(en, other) -> str:
+    """What only one of them has. Everything, if that's nothing (another order or number of times) or not a list."""
+    if isinstance(en, list):
+        only_en, only_other = [v for v in en if v not in other], [v for v in other if v not in en]
+        if only_en or only_other:
+            return f"only English {only_en}, only translation {only_other}"
+    return f"English {en}, translation {other}"
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
