@@ -153,6 +153,7 @@ flowchart LR
 | `paths.py` | Where the data folders are (D-056). Only the entry points call `from_env()` (`EPUB2EAR_DATA`, else the project); everything else is given a `DataPaths`. At the `desktop` root, so every package may import it; it imports none (LAY-02). | `DataPaths(root)` (`library`, `drafts`, `cache`, `samples`), `DataPaths.from_env()` |
 | `core/assets.py` | The asset types every owner shares (D-052, D-056). `tts` and `ocr` can't import each other, so they are in `core`. | `AssetOwner`, `AssetGroup`, `Asset`, `Fact`, `Voice`, `AssetNotFound`/`AssetRefused`/`AssetBusy` |
 | `core/background.py` | What `ZhModel`, `PiperVoices` and `ZhOcr` share (D-056): the lock, the item being installed, an error per item, the thread, and refusing a second install or a delete of the item being installed. Each keeps its own progress, "installed" check and file deletion. | `BackgroundInstall` (`start()`, `deleting()`, `item`, `errors`, `lock`), `InstallBusy` |
+| `core/files.py` | Replaces a file that may be open in another thread (D-058). | `replace_file(tmp, target)` |
 | `core/parse.py` | Read EPUB / PDF / TXT (`.md` too) into a uniform `Book` of `Chapter`s (D-005). Skips EPUB front matter (D-016), removes footnote paragraphs (D-027) and note-reference markers (D-026), and extracts the cover. | `load_book(path) -> Book`, `clean_body(html)` (shared with `normalize.py`) |
 | `core/segment.py` | Split chapter text into paragraphs of sentences: pysbd for English, a rule of its own for Chinese (after 。！？ with their closing quotes, D-042). Splits sentences over 350 chars (Chinese: 120) at soft breaks. Attaches punctuation-only fragments to the previous sentence. | `split_text(text, lang="en") -> list[list[str]]` |
 | `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033), read with the OCR language the user picked (D-054). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr, ocr_lang) -> (path, Report)`, `OCR_MODES`, `OCR_LANGS` |
@@ -325,8 +326,9 @@ The routes, error format, pairing rules and which calls the Android app makes ar
   conversion worker (`Jobs`). Cleaning a new book never waits for a conversion; conversions run one at a time
   (one TTS model in memory). docTR is freed after OCR, so both fit on the GPU.
 - The workers start with the app (`AppContext.start()` in the FastAPI lifespan), never at import (D-056).
-- **Known gap (Windows), older than D-056:** replacing `book.json` fails with "Access is denied" if a request is
-  reading it at that moment, and the conversion fails (BLD-G01). Approving the draft again resumes it.
+- Windows can't replace a file that is open. `build_book` replaces `book.json` with `core/files.py`'s
+  `replace_file()`, which waits up to 2 s for a request that is reading it (D-058). Chapter audio isn't covered
+  (BLD-G02).
 - One backend is made on first use (`Speech.backend()`, its own lock) and kept for every job and voice sample, in
   every voice language. With Kokoro v1.1-zh installed, its model joins on the first sentence of one of its voices and
   leaves when it is removed (D-044). Every call passes its voice and speed, so nothing about a voice is shared state.

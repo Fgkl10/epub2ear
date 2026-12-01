@@ -83,6 +83,7 @@ keyword, then read only that entry.
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
 | D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh` | here |
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
+| D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008 | here |
 
 ---
 
@@ -1146,7 +1147,7 @@ place that lists engines.
   (LAY-02).
 - The old-format branches for `book.json` and drafts are unchanged.
 - **Known gap, older than this change:** on Windows, replacing `book.json` while a request reads it fails with
-  "Access is denied" (BLD-G01).
+  "Access is denied" (BLD-G01). Fixed in D-058.
 
 ## D-057 The server owns the convert rules, statuses and error codes
 Status: Accepted · Amends D-032 (error format), D-049 (where its rules are)
@@ -1184,3 +1185,18 @@ no longer breaks a client.
 - Review on the page: when the library book's voice can't read the book, it now starts on the language's default, as
   the app did. Before, it started on the browser's last voice for that language.
 - A new status needs an entry in `rules.py`'s stage table (RULE-02) and in both clients (RULE-13).
+
+## D-058 Replacing `book.json` waits for a reader (Windows)
+Status: Accepted · Extends D-008
+**Context:** Windows refuses to replace a file that is open. The server reads `book.json` for the library and for the
+draft list, which clients ask for every 2 s. When a read and the replacement met, the conversion failed with
+"Access is denied" (BLD-G01).
+**Decision:** `core/files.py` has `replace_file()`: `os.replace()`, tried again every 20 ms for up to 2 s on
+`PermissionError`. `build_book` uses it for `book.json`. Any other error is raised at once.
+**Why:** A read takes milliseconds, so a short wait is enough. A lock would have to be shared by every reader, and
+wouldn't help with another program that has the file open.
+**Consequences:**
+- A real permission problem is reported 2 s later, on every system. `book.json` keeps its old content, and approving
+  again resumes the conversion, as before.
+- Only `book.json` uses it. A chapter's `.m4a` is replaced the same way when it is converted again, but a player can
+  keep it open for longer than 2 s (BLD-G02).
