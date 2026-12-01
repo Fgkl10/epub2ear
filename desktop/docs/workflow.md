@@ -157,18 +157,19 @@ flowchart TD
     S --> S1{CLI spec,<br/>merge=False?}
     S1 -- yes --> S2["folder &lt;book_id&gt;-ch&lt;spec&gt;/<br/>(test conversion, D-017)"]
     S1 -- no --> S3["folder &lt;book_id&gt;/"]
-    S2 --> D
-    S3 --> D["plan_chapters(book, lang)<br/>segment.split_text per chapter (Chinese rule for zh)<br/>todo = selected chapters with text"]
+    S2 --> M0
+    S3 --> M0{"merge=True and<br/>book.json exists?"}
+    M0 -- "yes, format 2" --> M1["keep its chapters and created"]
+    M0 -- "yes, older" --> M2(["OldFormat: nothing written (D-059)"])
+    M0 -- no --> D
+    M1 --> D["plan_chapters(book, lang)<br/>segment.split_text per chapter (Chinese rule for zh)<br/>todo = selected chapters with text"]
     D --> E["count todo sentences<br/>report progress 0/total"]
     E --> F{backend passed in?}
     F -- no --> F1["create(chosen()): --tts, EPUB2EAR_TTS,<br/>settings.json, else kokoro (D-045)"]
     F -- yes --> G
     F1 --> G["wrap in CachedSynth(backend, voice, speed)<br/>cache/&lt;book_id&gt;/"]
     G --> H["write cover file (if any)"]
-    H --> M0{"merge=True and<br/>book.json exists?"}
-    M0 -- yes --> M1["keep its chapters (number filled in<br/>for old books) and created"]
-    M0 -- no --> I
-    M1 --> I{next todo chapter?}
+    H --> I{next todo chapter?}
     I -- yes --> J["assemble_chapter()"]
     J --> K["encode_m4a() via ffmpeg<br/>→ ch{number-1:03d}.m4a (tmp then rename)"]
     K --> L["replace or insert the chapter by number<br/>(voice, speed, text_sha1), sort by number<br/>write book.json atomically<br/>complete = every chapter with text present"]
@@ -328,6 +329,7 @@ sequenceDiagram
     Note over M: importing the server starts, reads and writes nothing (D-056)
     M->>M: parse the arguments, AppContext(DataPaths.from_env(), …): nothing started or written yet
     M->>M: check --tts and --advertise: a bad one exits here, with no data changed
+    M->>M: old_books(): a book.json in an old format exits here too, and prints the upgrade commands (D-059, 4c)
     M->>M: create library/ if missing
     M->>M: clean_leftovers(): delete *.tmp.m4a and *.npy.tmp under library/ and cache/ (D-036).<br/>Before any worker starts: it could delete a file being written
     M->>M: ctx.tokens.token(): read <data>/server-token, or make it (--new-token: make a new one) (D-037)
@@ -342,6 +344,26 @@ sequenceDiagram
     Note over M,V: Ctrl+C: stop accepting, open requests (a chapter download) get 1 s, then are cut off,<br/>daemon worker threads stop with the process
     V-->>M: shutdown
     M->>Z: unregister + close
+```
+
+### 4c. Upgrading an older library, once (D-059)
+
+With the server stopped: `python -m desktop.tts.migrate_library`, then the same with `--apply`.
+
+```mermaid
+flowchart TD
+    A(["for each library/&lt;book_id&gt;/book.json"]) --> B{can it be read?}
+    B -- no --> X["report it, leave it as it is<br/>(the run ends with exit code 1)"]
+    B -- yes --> C{"format 2?"}
+    C -- yes --> S([nothing to do])
+    C -- no --> D["work out what is missing:<br/>number, size and time from the audio file,<br/>null for what isn't known"]
+    D --> E["print what is added"]
+    E --> F{"--apply?"}
+    F -- no --> T([dry run: nothing written])
+    F -- yes --> G["back up the original byte for byte<br/>backups/book-json-v1/&lt;book_id&gt;/<br/>(never replaces a backup)"]
+    G --> H(["write book.json atomically,<br/>audio untouched"])
+    D -. any error .-> X
+    G -. any error .-> X
 ```
 
 ### 4b. Pairing a phone (D-037)

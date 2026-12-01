@@ -8,6 +8,8 @@ from desktop.core.segment import MAX_CHARS, split_paragraph, split_text
 from desktop.paths import DataPaths
 from desktop.tts import build
 from desktop.tts.kokoro import SAMPLE_RATE, KokoroBackend
+from desktop.tts.manifest import FORMAT, OldFormat
+from desktop.tts.migrate_library import migrate
 
 
 def test_abbreviations_and_quotes():
@@ -185,10 +187,11 @@ def test_bld16_cli_selection_keeps_original_numbers(tmp_path):
     assert m["complete"] is True and m["chapters_total"] == 1  # a test folder is complete when its selection is
 
 
-def test_bld17_old_manifest_merges_by_audio_name(tmp_path):
-    """A full book from before D-035: no numbers, no hashes, and chapter 2 was skipped (empty) when it was made."""
+def test_bld17_merging_into_an_old_book(tmp_path):
+    """A full book from before D-035: no numbers, no hashes, and chapter 2 was skipped (empty) when it was made. A
+    merge is refused before it writes anything, and works once the book is upgraded."""
     src = _four(tmp_path)
-    out = tmp_path / "lib" / build.make_book_id(build.load_book(src), src)
+    out = tmp_path / "library" / build.make_book_id(build.load_book(src), src)
     out.mkdir(parents=True)
     old = [{"index": i, "title": f"Chapter {n}", "audio": f"ch{n - 1:03d}.m4a", "duration_ms": 1, "sentences": []}
            for i, n in enumerate((1, 3, 4))]
@@ -196,18 +199,19 @@ def test_bld17_old_manifest_merges_by_audio_name(tmp_path):
         (out / c["audio"]).write_bytes(b"old")
     (out / "book.json").write_text(json.dumps({"id": out.name, "title": "Four", "complete": True, "created": 5,
                                                "chapter_selection": None, "chapters": old}), encoding="utf-8")
-    assert [build.chapter_number(c, i, {"chapter_selection": None}) for i, c in enumerate(old)] == [1, 3, 4]
-    # an old --chapters test folder: the number comes from its spec when it matches the chapters it holds
-    assert build.chapter_number(old[0], 0, {"chapter_selection": "4", "chapters": old[:1]}) == 4
-    assert build.chapter_number(old[1], 1, {"chapter_selection": "2-4", "chapters": old}) == 3
-    assert build.chapter_number(old[1], 1, {"chapter_selection": "2-5", "chapters": old}) == 2  # a skip: position
-    assert build.chapter_number(old[1], 1, {"chapter_selection": "bad", "chapters": old}) == 2
+    before = {f: f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()}
+    tts = CountingTTS()
+    with pytest.raises(OldFormat, match="migrate_library"):
+        _build(src, tmp_path / "library", backend=tts, chapters=[3], merge=True)
+    assert {f: f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()} == before and not tts.calls
 
-    _build(src, tmp_path / "lib", backend=FakeTTS(), chapters=[3], merge=True)
+    assert migrate(DataPaths(tmp_path), apply=True)
+    _build(src, tmp_path / "library", backend=FakeTTS(), chapters=[3], merge=True)
     m = _manifest(out)
     assert [(c["number"], c["audio"]) for c in m["chapters"]] == [(1, "ch000.m4a"), (3, "ch002.m4a"), (4, "ch003.m4a")]
     assert (out / "ch002.m4a").read_bytes() != b"old" and (out / "ch000.m4a").read_bytes() == b"old"
     assert m["complete"] is False and m["created"] == 5  # chapter 2 still missing
+    assert m["format"] == FORMAT
 
 
 def test_bld19_interrupted_cache_write_leaves_no_half_entry(tmp_path, monkeypatch):

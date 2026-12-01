@@ -276,7 +276,7 @@ class BookSummary(BaseModel):
     voice: Optional[str]
     complete: bool = Field(description="True when every chapter of the book is converted (D-035)")
     chapters: int = Field(description="Chapters converted so far")
-    chapters_total: Optional[int] = Field(None, description="Chapters in the book (null for books before D-035)")
+    chapters_total: Optional[int] = Field(None, description="Chapters in the book (null when not known, D-059)")
     converting: bool = Field(False, description="A conversion for this book is queued or running")
     duration_ms: int
     size_bytes: int
@@ -295,7 +295,7 @@ class Sentence(BaseModel):
 class BookChapter(BaseModel):
     model_config = ConfigDict(extra="allow")
     index: int = Field(description="Position in this list")
-    number: int = Field(description="1-based chapter number in the cleaned book (D-035); filled in for older books")
+    number: int = Field(description="1-based chapter number in the cleaned book (D-035)")
     title: str
     audio: str = Field(description="File name of the chapter's .m4a under /files/")
     duration_ms: int
@@ -315,7 +315,7 @@ class Book(BaseModel):
     cover: Optional[str] = None
     voice: Optional[str] = None
     speed: Optional[float] = None
-    language: str = Field("en", description="\"en\" or \"zh\" (books before D-042 are English)")
+    language: str = Field("en", description="\"en\" or \"zh\"")
     complete: bool = False
     created: float = 0
     duration_ms: int = 0
@@ -519,12 +519,14 @@ def list_books(ctx: Ctx) -> list[dict]:
     return ctx.library.books()
 
 
-@router.get("/books/{book_id}", response_model=Book, responses={404: {"model": Error}}, tags=["library"])
+@router.get("/books/{book_id}", response_model=Book, responses={404: {"model": Error}, 409: {"model": Error}},
+            tags=["library"])
 def get_book(ctx: Ctx, book_id: str) -> dict:
     return ctx.library.read(book_id)
 
 
-@router.get("/books/{book_id}/files/{name}", response_class=FileResponse, responses={404: {"model": Error}},
+@router.get("/books/{book_id}/files/{name}", response_class=FileResponse,
+            responses={404: {"model": Error}, 409: {"model": Error}},
             tags=["library"])
 def get_file(ctx: Ctx, book_id: str, name: str,
              download: bool = Query(False, description="Send as an attachment with a readable file name, "

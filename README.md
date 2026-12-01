@@ -205,6 +205,10 @@ The project used to be called Ebook Audio. The old command names (`ebook-server`
 and environment variables (`EBOOK_AUDIO_DATA`, `EBOOK_AUDIO_ADVERTISE`, `EBOOK_AUDIO_TTS`) still work; when both are
 set, the new variable wins. Run `pip install -e .` again after updating to get the new commands.
 
+**Upgrading an older library:** if the server says that books are in an old format, run
+`.venv\Scripts\python -m desktop.tts.migrate_library` in the project folder to see what would change. Then run it
+again with `--apply`. It backs up each `book.json` to `backups/` in the data folder first, and doesn't change the audio.
+
 ## Configuration
 
 | Setting | Purpose |

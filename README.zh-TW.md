@@ -177,6 +177,9 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # 只轉換一章（也�
 （`EBOOK_AUDIO_DATA`、`EBOOK_AUDIO_ADVERTISE`、`EBOOK_AUDIO_TTS`）仍然可用；新舊變數同時設定時，以新的為準。
 更新程式碼後請重新執行一次 `pip install -e .`，才會裝上新指令。
 
+**升級舊書庫：** 如果伺服器提示有書是舊格式，請在專案資料夾中執行 `.venv\Scripts\python -m desktop.tts.migrate_library`
+查看會有哪些變更，然後加上 `--apply` 再執行一次。它會先把每個 `book.json` 備份到資料資料夾的 `backups/` 中，不會更動音訊。
+
 ## 設定
 
 | 設定 | 用途 |

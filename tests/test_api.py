@@ -64,10 +64,13 @@ def book(api):  # noqa: F811 - pytest fixture chaining
     (d / "ch000.m4a").write_bytes(AUDIO)
     (d / "cover.jpg").write_bytes(b"\xff\xd8 made-up cover")
     (d / "book.json").write_text(json.dumps({
-        "id": d.name, "title": "A Made-Up Book", "author": "Nobody", "cover": "cover.jpg", "voice": "af_heart",
-        "speed": 1.0, "complete": True, "chapter_selection": None, "created": 1700000000, "duration_ms": 1500,
-        "chapters": [{"index": 0, "title": "One", "audio": "ch000.m4a", "duration_ms": 1500, "sentences": [
-            {"i": 0, "p": 0, "text": "Hello there.", "start_ms": 300, "end_ms": 1500}]}],
+        "format": 2, "id": d.name, "title": "A Made-Up Book", "author": "Nobody", "language": "en",
+        "cover": "cover.jpg", "voice": "af_heart", "speed": 1.0, "complete": True, "chapter_selection": None,
+        "chapters_total": 1, "created": 1700000000, "duration_ms": 1500,
+        "chapters": [{"index": 0, "number": 1, "title": "One", "audio": "ch000.m4a", "duration_ms": 1500,
+                      "size_bytes": len(AUDIO), "updated_ms": 1700000000000, "voice": "af_heart", "speed": 1.0,
+                      "text_sha1": None, "sentences": [
+                          {"i": 0, "p": 0, "text": "Hello there.", "start_ms": 300, "end_ms": 1500}]}],
     }), encoding="utf-8")
     return d
 
@@ -254,8 +257,10 @@ def _write_book(api, book_id: str, title: str, chapter_titles: list[str]) -> Pat
     chapters = []
     for i, t in enumerate(chapter_titles):
         (d / f"ch{i:03d}.m4a").write_bytes(AUDIO)
-        chapters.append({"index": i, "title": t, "audio": f"ch{i:03d}.m4a", "duration_ms": 1, "sentences": []})
-    (d / "book.json").write_text(json.dumps({"id": book_id, "title": title, "chapters": chapters}), encoding="utf-8")
+        chapters.append({"index": i, "number": i + 1, "title": t, "audio": f"ch{i:03d}.m4a", "duration_ms": 1,
+                         "size_bytes": len(AUDIO), "updated_ms": 1, "text_sha1": None, "sentences": []})
+    (d / "book.json").write_text(json.dumps({"format": 2, "id": book_id, "title": title, "chapters": chapters}),
+                                 encoding="utf-8")
     return d
 
 
@@ -539,23 +544,32 @@ def test_api15_errors_are_json_detail(api):  # noqa: F811
     assert r.status_code == 422 and isinstance(r.json()["detail"], list) and "code" not in r.json()
 
 
-def test_api17_older_files_still_serve(tmp_path):
-    """A draft.json from before D-030 (no ocr, few fields) and a manifest with a null author must not turn a list
-    into a 500."""
+def test_api17_older_files_never_fail_a_list(tmp_path):
+    """A draft.json from before D-030 (no ocr, few fields), and manifests that an old book, a null author or damage
+    makes unusual. The server refuses to start with an old book (CTX-08): this one is copied in while it runs."""
     ctx = AppContext(DataPaths(tmp_path))
     old = ctx.paths.drafts / "abc123"
     old.mkdir(parents=True)
     (old / "draft.json").write_text(json.dumps(
         {"id": "abc123", "status": "error", "created": 1, "error": "x", "message": "Failed"}), encoding="utf-8")
-    d = ctx.paths.library / "old-book-0123abcd"
-    d.mkdir(parents=True)
-    (d / "book.json").write_text(json.dumps({"id": d.name, "title": "Old", "author": None, "chapters": []}),
-                                 encoding="utf-8")
+    old_book = {"id": "old-book-0123abcd", "title": "Old", "chapters": [{"title": "One", "audio": "ch000.m4a"}]}
+    for name, text in (("plain-0123abcd", json.dumps({"format": 2, "id": "plain-0123abcd", "title": "Plain",
+                                                      "author": None, "chapters": []})),
+                       ("old-book-0123abcd", json.dumps(old_book)),
+                       ("damaged-0123abcd", '{"id": "dam'), ("a-list-0123abcd", "[]")):
+        d = ctx.paths.library / name
+        d.mkdir(parents=True)
+        (d / "book.json").write_text(text, encoding="utf-8")
+    (ctx.paths.library / "old-book-0123abcd" / "ch000.m4a").write_bytes(AUDIO)
     with Client(ctx) as client:  # the drafts are loaded when the server starts
         assert [(x["ocr"], x["ocr_lang"]) for x in client.get(f"{V1}/drafts").json()] == [("auto", "en")]
         assert client.get(f"{V1}/drafts/abc123").json()["report"] is None
-        assert client.get(f"{V1}/books").json()[0]["author"] is None
-        assert client.get(f"{V1}/books/{d.name}").json()["complete"] is False
+        assert [(b["id"], b["author"]) for b in client.get(f"{V1}/books").json()] == [("plain-0123abcd", None)]
+        assert client.get(f"{V1}/books/plain-0123abcd").json()["complete"] is False
+        url = f"{V1}/books/old-book-0123abcd"
+        for r in (client.get(url), client.get(f"{url}/files/ch000.m4a", params={"download": 1})):
+            assert r.status_code == 409 and r.json()["code"] == "conflict"
+            assert "old format" in r.json()["detail"] and "migrate_library" in r.json()["detail"]
     assert ctx.close()
 
 

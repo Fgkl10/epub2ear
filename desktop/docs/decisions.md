@@ -60,14 +60,14 @@ keyword, then read only that entry.
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
 | D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`) | [archive](decisions-archive.md) |
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
-| D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017 | here |
+| D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
 | D-037 | Pairing a phone: token and address choice | server, web | | here |
-| D-038 | Cancel a conversion, chapter versions | tts, server, web | | here |
+| D-038 | Cancel a conversion, chapter versions | tts, server, web | Older books amended by D-059 | here |
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
 | D-041 | README in three languages; MIT license | repo | exception to "everything in English" | here |
-| D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016 | here |
+| D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059 | here |
 | D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021 | here |
 | D-044 | Optional Kokoro v1.1-zh for better Chinese voices | tts, server, web | Amends D-031, D-028 | here |
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
@@ -83,7 +83,8 @@ keyword, then read only that entry.
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
 | D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh` | here |
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
-| D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008 | here |
+| D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
+| D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 
 ---
 
@@ -314,7 +315,7 @@ The user wanted to tick chapters on the Review page and add them to the same boo
 - **Numbering.** Chapters keep their number in the cleaned book.
   - In `book.json` each chapter has `number`, and its audio is `ch{number-1:03d}.m4a`. It is shown in the reader and
     used in download names (this changes D-034's position numbering).
-  - Books from before D-035 have no `number`: it comes from the audio name for a full book, which stays exact when an
+  - Books from before D-035 have no `number` (since D-059 the one-time upgrade adds it): it comes from the audio name for a full book, which stays exact when an
     empty chapter was skipped. Position + 1 would be off by one there, and a merge would overwrite the wrong file.
 - **Voice.** Each chapter records its own `voice` and `speed`.
   - The Review page defaults to the library book's voice and speed.
@@ -427,7 +428,7 @@ Status: Accepted · Milestone: M3 (wrap-up before M4)
   - The page has a **Cancel** button on the draft card and on the job card while queued or running, with a
     confirmation.
 - **Chapter versions.** Each chapter in `book.json` gets `size_bytes` and `updated_ms` (the `.m4a`'s mtime in epoch
-  milliseconds), and `read_book()` fills both from the file for older books. The phone compares them with its copy.
+  milliseconds), and `read_book()` fills both from the file for older books (since D-059, the one-time upgrade does). The phone compares them with its copy.
 - **Delete while converting.** `delete_book()` raises `Conflict` ("cancel the conversion first") while the book is
   in `jobs.busy_books()`. `DELETE /books/{id}` documents 409.
 - **"Converted N of M".** `GET /drafts` items now carry `converted` too (moved from `DraftDetail` to `Draft`). The
@@ -1145,7 +1146,7 @@ place that lists engines.
 - `uvicorn desktop.server.app:app` no longer works. Use `epub2ear-server` or `python -m desktop.server`.
 - `desktop/paths.py` is at the `desktop` root, where every package may import it. The root modules import no package
   (LAY-02).
-- The old-format branches for `book.json` and drafts are unchanged.
+- The old-format branches for `book.json` and drafts are unchanged (D-059 later removed those for `book.json`).
 - **Known gap, older than this change:** on Windows, replacing `book.json` while a request reads it fails with
   "Access is denied" (BLD-G01). Fixed in D-058.
 
@@ -1200,3 +1201,40 @@ wouldn't help with another program that has the file open.
   again resumes the conversion, as before.
 - Only `book.json` uses it. A chapter's `.m4a` is replaced the same way when it is converted again, but a player can
   keep it open for longer than 2 s (BLD-G02).
+- Reading `book.json` while it is replaced could fail too. D-059 fixed that.
+
+## D-059 One `book.json` format, and a one-time upgrade
+Status: Accepted · Amends D-035, D-038, D-042 (books from before them) · Extends D-058
+**Context:** Every read worked out what older `book.json` files lack: chapter numbers, sizes and times. The same
+old-format rules were used by the build, the library and the drafts.
+**Decision:**
+- **`"format": 2`** is in every `book.json` that is written. `tts/manifest.py` is the only code that reads and writes
+  the file. Its strict reader raises `OldFormat` for anything older, with the upgrade command.
+- **`python -m desktop.tts.migrate_library`** upgrades old files. It is a dry run unless it gets `--apply`. It prints
+  the data folder, upgrades each book on its own, reports the ones it can't upgrade, and then exits with 1.
+  `chapter_number()` moved there.
+- **Nothing is guessed.** A chapter's size and time come from its audio file, exactly as the server worked them out, so
+  phones see the same versions (a missing file gets 0 and 0, as before). `language` is `en`, as every reader took it.
+  `chapters_total` is the number of chapters when the book is complete, else null. An unknown `text_sha1` is null,
+  which means "not known, counts as converted". Unknown chapter voices and speeds are null too, because the book's own
+  are only the latest run's. Values that are there stay, and the audio is never touched.
+- **Backups:** each original is first copied, byte for byte, to `backups/book-json-v1/<book_id>/` in the data folder.
+  It is outside the book's folder, which counts toward the book's size. A backup is never replaced: another original
+  becomes `book-2.json`. The folder is in `.gitignore`, because the data folder is the project by default.
+- **The server doesn't start with an old book.** It checks after the arguments and before it cleans, makes or loads
+  anything, and prints the two commands. A damaged `book.json` doesn't stop it, as before.
+- **An old book copied in while the server runs** isn't listed. Opening it, or downloading a file under its readable
+  name, answers 409 with the command. Adding chapters to it fails before anything is written, and the draft shows why.
+- **Reads wait too.** On Windows, reading `book.json` while it is replaced can fail with `PermissionError`: 463 of
+  about 50,600 reads did in a test that kept replacing the file. The shared reader tries again for up to 2 s, like
+  `replace_file()`. `library_state()` doesn't keep the answer when the file can't be read. Before, it could show a
+  converted book as not converted until `book.json` changed.
+**Why:** The old rules are needed once, not on every read. The user chose that Claude runs the upgrade on their library
+after their OK (2026-11-30), so the server only refuses to start and never upgrades by itself.
+**Consequences:**
+- Updating with an older library needs one extra step.
+- A server from just before D-059 can read upgraded books (MIG-M03). If it converts chapters into one, it writes the
+  file without `format`, and the upgrade is needed again (from reading its code, not run).
+- Draft defaults, the old command and variable names (D-053), cache keys, the repair of damaged cache entries and the
+  app's handling of older books on the phone are unchanged.
+- To go back, stop the server and copy the backups over the `book.json` files. That loses any chapters added since.
