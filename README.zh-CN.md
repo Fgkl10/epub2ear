@@ -346,6 +346,9 @@ Android 系统，尤其是很多厂商定制系统，会为了省电停止后台
 # Python：测试（无需显卡，使用模拟的 TTS）
 .venv\Scripts\python -m pytest tests/ -v
 
+# Python：用真实的 Kokoro 转换一章虚构内容（需要显卡，或加 --cpu；中文加 --lang zh）
+.venv\Scripts\python -m tests.smoke
+
 # Python：代码检查和类型检查
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m ruff check .
@@ -356,7 +359,7 @@ cd android
 .\gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-CI（GitHub Actions）会在每个拉取请求上运行以上所有检查。开发流程是每个里程碑一个分支、一个拉取请求。
+CI（GitHub Actions）会在每个拉取请求上运行以上所有检查（真实的 Kokoro 转换除外）。开发流程是每个里程碑一个分支、一个拉取请求。
 凡是改变流程、模块边界、数据格式或设计决策的修改，都会在同一个拉取请求中更新组件文档（`desktop/docs/`、`android/docs/`）。
 
 **发布应用：** 每次推送到 `master` 且修改了 `android/` 时，都会构建一个已签名的 APK（工作流 `apk.yml`）。要发布正式版本，给提交打上标签并推送：

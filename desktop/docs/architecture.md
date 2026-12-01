@@ -382,6 +382,7 @@ downloads it only for the build. git is optional: without it the version can be 
 
 For development: ruff and mypy, pinned in `requirements-dev.txt`, with their settings in `pyproject.toml` (D-060).
 No module uses another module's `_private` names; `tests/test_layers.py` checks it, also for the tests (LAY-06).
+`tests/smoke.py` is a script, not a pytest file: it converts one chapter with the real Kokoro and ffmpeg (D-065).
 
 Optional, for the Piper engine only: `piper-tts[zh]` (GPL-3.0, with onnxruntime and g2pW) from
 `requirements-piper.txt` (D-050). It is not in `requirements.txt` or `requirements-ci.txt`; the tests use a fake
