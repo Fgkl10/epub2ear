@@ -3,4 +3,5 @@
 # Piper (https://github.com/OHF-Voice/piper1-gpl) is GPL-3.0-or-later; this project is MIT and only imports it
 # when Piper is picked. Each voice has its own license (see its model card).
 # [zh]: g2pW pinyin, needed by the zh_CN-chaowen and zh_CN-xiao_ya voices.
+-c constraints.txt
 piper-tts[zh]==1.8.0

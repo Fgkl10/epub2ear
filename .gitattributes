@@ -1,0 +1,6 @@
+# Only the files where line endings matter (D-064). There is no rule for all files on purpose.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+android/gradlew text eol=lf
+*.azw3 binary
+*.mobi binary

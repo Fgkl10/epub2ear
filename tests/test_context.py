@@ -1,12 +1,15 @@
 """The server's context (D-056): nothing at import, its own state, and the start order.
 IDs: CTX-xx in desktop/docs/test-cases.md."""
+import asyncio
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
 
 import pytest
+from fastapi import FastAPI
 
 from desktop import PROJECT
 from desktop.paths import DataPaths
@@ -85,6 +88,62 @@ def test_ctx03_leftovers_and_token_come_before_the_workers(monkeypatch, tmp_path
     _run_main(monkeypatch, tmp_path, "--advertise", "my-pc.example", "--port", "8799", run=run)
     assert seen == {"half": False, "token": True, "threads": threads, "loaded": {}, "draft": "converting",
                     "advertise": "my-pc.example", "port": 8799}
+
+
+def test_ctx09_open_only_with_the_option(monkeypatch, tmp_path):
+    started = []
+    monkeypatch.setattr(server_app, "run_and_open", lambda app, url, **kw: started.append((url, kw)))
+    monkeypatch.setattr("webbrowser.open", lambda url: pytest.fail("opened"))
+    _run_main(monkeypatch, tmp_path, "--port", "8798", run=lambda app, **kw: started.append((None, kw)))
+    _run_main(monkeypatch, tmp_path, "--port", "8798", "--open", run=lambda app, **kw: pytest.fail("uvicorn.run"))
+    settings = {"host": "0.0.0.0", "port": 8798, "log_level": "warning",
+                "timeout_graceful_shutdown": server_app.SHUTDOWN_GRACE_S}
+    assert started == [(None, settings), ("http://localhost:8798", settings)]  # the same settings both ways
+
+
+@pytest.mark.parametrize("result", [True, False, OSError("no browser")])
+def test_ctx10_the_page_opens_once_the_server_listens(monkeypatch, capsys, result):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    calls, done = [], threading.Event()
+
+    def fake_open(url):
+        with socket.create_connection(("127.0.0.1", port), timeout=5):  # fails if nothing listens yet
+            calls.append((url, threading.current_thread() is threading.main_thread()))
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def open_page(url, real=server_app.open_page):
+        try:
+            real(url)
+        finally:
+            done.set()
+
+    async def main_loop(self):  # instead of serving until Ctrl+C
+        for _ in range(1000):
+            if done.is_set():
+                return
+            await asyncio.sleep(0.01)
+
+    monkeypatch.setattr("webbrowser.open", fake_open)
+    monkeypatch.setattr(server_app, "open_page", open_page)
+    monkeypatch.setattr("uvicorn.Server.main_loop", main_loop)
+    server_app.run_and_open(FastAPI(), f"http://localhost:{port}", host="127.0.0.1", port=port, log_level="warning")
+    assert calls == [(f"http://localhost:{port}", False)]  # once, and not in the server's thread
+    assert ("Couldn't open the browser" in capsys.readouterr().out) == (result is not True)
+
+
+def test_ctx11_nothing_opens_when_the_port_is_taken(monkeypatch):
+    monkeypatch.setattr(server_app, "open_page", lambda url: pytest.fail("opened"))
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        with pytest.raises(SystemExit) as stopped:
+            server_app.run_and_open(FastAPI(), "http://localhost", host="127.0.0.1", port=port, log_level="critical")
+    assert stopped.value.code not in (0, None)
 
 
 @pytest.mark.parametrize("args", [["--tts", "nope"], ["--advertise", "http://x"], ["--advertise", "my-pc:9000"]])
