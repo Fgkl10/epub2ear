@@ -611,7 +611,8 @@ The limit is 1 MB. LIM-01 to LIM-04 call the app directly and count what it read
 | LIM-04 | Not paired | Each upload route from another device, with no token or a wrong one; then the right one | 401 `not_paired` and nothing is read; with the right token the whole body is read | Automated `test_lim04_an_unpaired_device_sends_nothing_to_the_disk` |
 | LIM-05 | A client that is still sending | A real server and connection: 32 MB, with `Content-Length` and chunked | The client gets the 413 and its code | Automated `test_lim05_a_client_still_sending_gets_the_message` |
 | LIM-06 | Only the API | 1 MB + 1 byte to `/`; the default; `/openapi.json` | The page's own 405; 1024 MB; the three upload routes list 413 | Automated `test_lim06_only_the_api_is_limited` |
-| LIM-G01 | A file over the limit from a browser or the app | Upload it on the page and in the app | The message shows, not a connection error | Gap (not run) |
+| LIM-M01 | A file over the limit in a browser | A real server with a 1 MB limit and headless Chrome on the same PC: the page's own `cleanUpload()` with 64 MB (three times) and 512 MB, at `localhost` and, paired, at the LAN address | The page gets the message, not a connection error | Manual, pass (2026-12-01), all 8 times. The answer isn't instant: 1–2 s for 64 MB and 8–12 s for 512 MB. Not run over a real network |
+| LIM-G01 | A file over the limit in the app | Upload it in the app | The message shows, not a connection error | Gap (not run) |
 
 ## Web UI (`web/index.html`, `app.js`, `app.css`, served at `/static`)
 

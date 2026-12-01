@@ -1486,8 +1486,8 @@ and a warning in every other browser.
 - The limit is for the whole request: the file and the few hundred bytes of form around it.
 - It is per upload. A paired device can still fill the disk with many uploads, and during each one the PC holds both
   the temporary file and the draft's copy. Making a draft also reads its whole file into memory for its hash, as before.
-- A client that is still sending gets the answer: checked over a real connection with Python's HTTP client (LIM-05).
-  A browser and the app weren't tried with a file that large. They show the message in English, like other messages
-  from the PC.
+- A client that is still sending gets the answer: checked on the same PC with Python's HTTP client (LIM-05) and in
+  Chrome (LIM-M01). In Chrome it isn't instant: 8–12 s for 512 MB. The app wasn't tried (LIM-G01). The message is in
+  English, like other messages from the PC.
 - An unknown path under `/api/v1/` is now a 401 for a device that isn't paired, not a 404.
 - Anyone who can watch the network can still read the token and the books (AUTH-06).
