@@ -1,17 +1,5 @@
 # CI dependencies: everything the automated tests import.
 # Kokoro and PyTorch are left out on purpose; tests use a fake TTS (see desktop/docs/decisions.md D-013).
+-r requirements-base.txt
 numpy
-ebooklib
-mobi==0.4.1     # the same version as in requirements.txt (D-061)
-beautifulsoup4
-lxml
-pymupdf
-pysbd
-fastapi
-uvicorn[standard]
-python-multipart
 httpx
-zeroconf
-qrcode
-ifaddr          # the PC's addresses for the QR code (D-037); also a zeroconf dependency
-pytest

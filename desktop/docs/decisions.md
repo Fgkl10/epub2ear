@@ -38,7 +38,7 @@ keyword, then read only that entry.
 | D-010 | Single-worker in-memory job queue | server | | [archive](decisions-archive.md) |
 | D-011 | LAN discovery via mDNS plus a QR code | server | | [archive](decisions-archive.md) |
 | D-012 | Dependency-free single-file web UI | web | | [archive](decisions-archive.md) |
-| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy); amended by D-062 (systems, Python versions) | [archive](decisions-archive.md) |
+| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy), D-064 (pinned versions); amended by D-062 (systems, Python versions) | [archive](decisions-archive.md) |
 | D-014 | Synthetic EPUB fixtures built at test time | tests | | [archive](decisions-archive.md) |
 | D-015 | Lenient HTML parser for XHTML | core | | [archive](decisions-archive.md) |
 | D-016 | Skip EPUB front matter | core | Amended by D-042 (Chinese titles) | [archive](decisions-archive.md) |
@@ -46,7 +46,7 @@ keyword, then read only that entry.
 | D-018 | Refuse unsupported languages, judged from the text | core, tts | Amended by D-042 (Chinese) | here |
 | D-019 | Clean every book into a standard EPUB | core, server | Web part superseded by D-029; extended by D-061 (AZW3, MOBI) | [archive](decisions-archive.md) |
 | D-020 | Cut chapters only at confirmed headings | core | Refined by D-024, D-025 | here |
-| D-021 | Scanned PDFs read with docTR (optional) | ocr | Extended by D-030, D-054 | [archive](decisions-archive.md) |
+| D-021 | Scanned PDFs read with docTR (optional) | ocr | Extended by D-030, D-054, D-064 (pinned versions) | [archive](decisions-archive.md) |
 | D-022 | Quiz answers read right after each question | ocr | | [archive](decisions-archive.md) |
 | D-023 | OCR word fixes by rules and a word list | ocr | | [archive](decisions-archive.md) |
 | D-024 | A nested TOC's top level is the chapter list | core | Refines D-020 | here |
@@ -75,7 +75,7 @@ keyword, then read only that entry.
 | D-047 | Voice samples: "Preparing sample…", cancel, delete the saved ones | server, web | android A-023 | here |
 | D-048 | Azure AI Speech as a second, opt-in backend | tts, server, web | Amends D-001, D-045 | here |
 | D-049 | Cleaned books wait on the Convert page; voice picked there; ⚙ Settings button | web | Amends D-030; its rules moved to the server by D-057 | here |
-| D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045 | here |
+| D-050 | Piper as a third, optional local backend; voices downloaded in Settings | tts, server, web | Amends D-045; extended by D-064 (pinned versions) | here |
 | D-051 | Settings picks which Kokoro voices the lists offer | tts, server, web | Amends D-043, D-046 | here |
 | D-052 | Engines own their code: discovered, with generic Settings assets | tts, server, web | Amends D-044, D-045, D-050, D-051; removes their routes; amended by D-056 | here |
 | D-053 | Renamed to epub2ear; old commands and variables still work | all, repo | Amends D-033 (command names); android A-024 | here |
@@ -85,10 +85,11 @@ keyword, then read only that entry.
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028 | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
-| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them) | here |
+| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
 | D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060 | here |
 | D-063 | One version number, from the git tags | server, web, CI | Extends D-033 (`pyproject.toml`), D-056 (`desktop/version.py`); android A-033 | here |
+| D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned) | here |
 
 ---
 
@@ -1267,7 +1268,8 @@ Status: Accepted · Extends D-013, D-033
 **Why:** ruff's own rule for private imports is a preview rule, and it doesn't see attributes or `setattr()`. Pinning
 the tools keeps a new version from failing an unrelated PR.
 **Consequences:**
-- The other packages in `requirements-ci.txt` aren't pinned, so a new version with other types can still fail mypy.
+- Until D-064, the other packages in `requirements-ci.txt` weren't pinned, so a new version with other types could fail
+  mypy.
 - LAY-06 also refuses a private attribute of another object of the same class or file. Nothing needed one.
 - `server` and `ocr` aren't type-checked.
 
@@ -1378,3 +1380,51 @@ compared on the phone.
 - An install from before this still says 0.1.0 until `pip install -e .` is run again. The server shows git's version
   anyway, so this matters only without git.
 - Building the package downloads `setuptools-scm`. It isn't installed into the venv.
+
+## D-064 `install.ps1`, `start.bat`, `--open` and pinned package versions
+Status: Accepted · Extends D-013, D-021, D-050 · Amends D-060
+**Context:** Installing took several commands in the right order, and a wrong one could cost the GPU. Versions weren't
+pinned, so an install from today could differ from the one that was tested. `requirements.txt` and
+`requirements-ci.txt` repeated each other.
+**Decision:**
+- **Requirements:** `requirements-base.txt` has what both need. `requirements.txt` adds Kokoro's packages, and
+  `requirements-ci.txt` adds numpy and httpx. CI still has no PyTorch or Kokoro.
+- **`constraints.txt`:** exact versions of everything that goes into `.venv`, also for OCR and Piper, for x86-64 Windows
+  and Linux with Python 3.10–3.12. They are the versions from a `.venv` known to work; none had to change.
+  - uv makes it from `constraints.in`, with its options in `pyproject.toml` (`[tool.uv]`). PyTorch 2.6.0 is included
+    so that every pin fits it, then left out, because its CUDA and CPU builds differ.
+  - `setuptools` isn't in `pip freeze`. It is limited to `<80.9`: 81.0.0 makes jieba show a warning, and 84.2.1 no longer
+    has the `pkg_resources` that jieba uses when it is there.
+  - Versions only, without file hashes. pip refuses extras in this file.
+- **`install.ps1`** (Windows PowerShell 5.1) checks Python, ffmpeg, the GPU, the existing `.venv` and what runs from
+  it, lists every problem at once, and stops before changing anything.
+  - It installs PyTorch first: `2.6.0+cu124` with an NVIDIA GPU (the same rule as `gpu_found()`), else 2.6.0 from the
+    CPU index. An installed CUDA build of 2.6.0 satisfies that, so a failed `nvidia-smi` doesn't replace it. A CUDA
+    build of another version is replaced.
+  - It stops at the first step that fails. At the end it checks that PyTorch is still the same build, runs `pip check`
+    and the server command, and says whether PyTorch can use the GPU.
+  - It reads `py -0p` instead of running `py -3.12`, because a newer `py` may install the version it is asked for.
+  - It never stops a process, deletes a `.venv`, installs system software or changes the PC's execution policy.
+- **`start.bat`** runs the server with `--open`, passes its options on, and keeps its window open after an error.
+- **`--open`:** a small `uvicorn.Server` subclass opens the page after `startup()`, so only when the server listens.
+  The lifespan runs before that. The browser starts in a daemon thread, and a failure only prints a message. Like
+  `uvicorn.run()`, it ends normally on Ctrl+C and with exit code 3 when the port is taken. Without `--open`, the server
+  still uses `uvicorn.run()`.
+- **`.gitattributes`:** CRLF for `.bat` and `.ps1`, LF for `gradlew`, and binary for the Kindle test files. There is no
+  rule for all files, so no other file changed.
+**Why:** One script and one double-click. Everyone gets the versions that were tested, and CI tests them too. Looking
+before changing anything means a problem leaves the install as it was.
+**Consequences:**
+- **Updating the pins:** empty `constraints.txt` first, because `constraints.in` reads it through `-c`. Then run
+  `uv pip compile constraints.in -o constraints.txt`, which takes the newest versions. To keep the versions of a `.venv`,
+  also add `-c <file>` with its `pip freeze`, without the torch packages, the `-e` line and packages from a URL.
+- uv isn't part of the project: install it in a venv of its own. It can download Python versions and keep a cache in the
+  user's folders. `UV_PYTHON_DOWNLOADS=never` stops the downloads, and `UV_CACHE_DIR` moves the cache.
+- Other systems, such as Windows on ARM, get no pins.
+- `requirements-ocr.txt` always has the CUDA build, so on a PC with the CPU build it replaces PyTorch (a 2.5 GB
+  download). `install.ps1` then keeps that build.
+- spaCy's English model (`en_core_web_sm`) isn't pinned. Kokoro downloads it on first use, as before.
+- A failure partway through an install can leave `.venv` half updated. Running the script again finishes it.
+- **Not tested:** a PC without an NVIDIA GPU (the real CPU install), a real install with Python 3.11 or 3.12 (CI
+  installs only its own packages there), newer GPUs, and the double-click itself. Resolving shows that the versions fit
+  together on those Pythons, not that they run.

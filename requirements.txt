@@ -1,19 +1,7 @@
-# Install PyTorch with CUDA first:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# A full install. install.ps1 does all of it (D-064). By hand, install PyTorch with CUDA first:
+#   pip install torch==2.6.0+cu124 --index-url https://download.pytorch.org/whl/cu124
+-r requirements-base.txt
 kokoro
 misaki[zh]      # Chinese pronunciation for Kokoro: jieba, pypinyin, cn2an (D-043)
 opencc-python-reimplemented  # Traditional -> Simplified, for pronunciation only (D-043)
 soundfile
-ebooklib
-mobi==0.4.1     # unpacks AZW3 and MOBI (D-061); GPL-3.0-only. Pinned: kindle.py calls its internals
-beautifulsoup4
-lxml
-pymupdf
-pysbd
-fastapi
-uvicorn[standard]
-python-multipart
-zeroconf
-qrcode
-ifaddr          # the PC's addresses for the QR code (D-037); also a zeroconf dependency
-pytest

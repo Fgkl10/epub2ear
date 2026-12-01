@@ -1,0 +1,13 @@
+# What constraints.txt is made from (D-064). Not for installing: its first lines say how to regenerate it.
+# All of these go into the project's one .venv. The Chinese OCR has its own venv and isn't here.
+-r requirements.txt
+-r requirements-ci.txt
+-r requirements-piper.txt
+# requirements-ocr.txt without its CUDA builds. torch is here so that every pin fits it (such as its exact sympy).
+# The torch packages are then left out of constraints.txt, because the CUDA and CPU builds differ.
+torch==2.6.0
+torchvision==0.21.0
+python-doctr==1.0.1
+# spacy, thinc and (on Python 3.12) torch need setuptools. jieba uses its pkg_resources when it is there: 81.0.0 shows
+# a warning about that, 80.8.0 doesn't, and 84.2.1 no longer has it (jieba can do without, but that wasn't tested).
+setuptools<80.9

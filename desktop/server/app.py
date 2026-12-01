@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import argparse
 import socket
+import sys
+import threading
+import webbrowser
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -81,11 +84,45 @@ def advertise(port: int, addresses: list[str]):
     return zc, svc
 
 
+def open_page(url: str) -> None:
+    """Open the page in the default browser. A problem here must never stop the server."""
+    try:
+        opened = webbrowser.open(url)
+    except Exception:  # whatever the browser's launcher raises
+        opened = False
+    if not opened:
+        print(f"  Couldn't open the browser. Open {url} yourself.")
+
+
+def run_and_open(app: FastAPI, url: str, **settings) -> None:
+    """uvicorn.run(), which also opens the page (--open, D-064), but only once the server listens: with a taken port
+    nothing opens. The lifespan is too early for that, as it runs before uvicorn takes the port."""
+    import uvicorn
+    from uvicorn.main import STARTUP_FAILURE
+
+    class Server(uvicorn.Server):
+        async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+            await super().startup(sockets=sockets)
+            if self.started:
+                # In a thread: starting a browser can take seconds, and requests must not wait for it
+                threading.Thread(target=open_page, args=(url,), daemon=True).start()
+
+    server = Server(uvicorn.Config(app, **settings))
+    # The same end as uvicorn.run()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    if not server.started:
+        sys.exit(STARTUP_FAILURE)
+
+
 def main() -> None:
     import uvicorn
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--open", action="store_true", help="open the page in the browser when the server has started")
     ap.add_argument("--advertise", metavar="ADDRESS",
                     help=f"the address the QR code uses by default (also ${network.ADVERTISE_ENV}); "
                          "default: the local address. Any other address can be picked on the home page")
@@ -137,8 +174,12 @@ def main() -> None:
     try:
         # On Ctrl+C uvicorn waits for open connections to close; a phone downloading a chapter could hold it for
         # minutes. After SHUTDOWN_GRACE_S it cuts them off (an interrupted download resumes with HTTP Range).
-        uvicorn.run(create_app(ctx), host="0.0.0.0", port=args.port, log_level="warning",
-                    timeout_graceful_shutdown=SHUTDOWN_GRACE_S)
+        settings = {"host": "0.0.0.0", "port": args.port, "log_level": "warning",
+                    "timeout_graceful_shutdown": SHUTDOWN_GRACE_S}
+        if args.open:
+            run_and_open(create_app(ctx), f"http://localhost:{args.port}", **settings)
+        else:
+            uvicorn.run(create_app(ctx), **settings)
     finally:
         if adv:
             zc, svc = adv

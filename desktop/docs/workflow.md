@@ -366,6 +366,7 @@ sequenceDiagram
     M->>Z: register _epub2ear._tcp.local. (every IPv4 address, port, path=/api/v1)
     Note over M,Z: on failure: print a hint and keep running without mDNS
     M->>V: run create_app(ctx) on 0.0.0.0:port (timeout_graceful_shutdown = 1 s)
+    Note over M,V: with --open: once uvicorn listens, a daemon thread opens the page (D-064).<br/>If the port is taken: nothing opens, exit code 3
     V->>V: lifespan: ctx.start() loads the drafts (cleaning → error, queued/converting → review, resume on approve),<br/>then starts the two workers. It stops nothing at shutdown (D-036)
     P->>V: scan the QR code: http://<address>:<port>/#token=… (see 4b)
     P->>V: GET /api/v1/info (check api_version), GET /api/v1/books … with Authorization: Bearer <token>
@@ -429,6 +430,28 @@ sequenceDiagram
 | converting | the draft in `queued`/`converting` | the draft is back in review; approving again resumes from the cache |
 | a client downloading a chapter | nothing (read-only) | the client resumes with HTTP Range |
 | downloading Kokoro v1.1-zh | a `*.incomplete` file in its cache folder | not installed: Install again downloads it again (D-044) |
+
+### 4d. Install, update and start on Windows (D-064)
+
+```mermaid
+flowchart TD
+  I["install.ps1 (again after each git pull)"] --> C["Check only: Python or the existing .venv, ffmpeg, GPU,<br/>torchvision, and what runs from .venv"]
+  C -- "any problem" --> L["List every problem, change nothing, exit code 1"]
+  C -- "-CheckOnly" --> OK["Ready, nothing changed"]
+  C -- ready --> V["Make .venv if there is none"]
+  V --> T{"NVIDIA GPU,<br/>without -Cpu?"}
+  T -- yes --> G["torch 2.6.0+cu124 (cu124 index)"]
+  T -- no --> P["torch 2.6.0 (CPU index)<br/>An installed CUDA build stays"]
+  G & P --> R["pip install -r requirements.txt<br/>(versions from constraints.txt)"] --> E["pip install -e ."]
+  E --> K{"Same torch build? pip check?<br/>epub2ear-server --help?"}
+  K -- no --> F["Stop and say which step failed"]
+  K -- yes --> D["Done: says whether PyTorch can use the GPU"]
+  V & G & P & R & E -. "a step fails" .-> F
+  S["start.bat (double-click)"] --> X{".venv there?"}
+  X -- no --> M["Says to run install.ps1"]
+  X -- yes --> O["python -m desktop.server --open, with its options"]
+  O -- "exit code not 0" --> W["Window stays open with the error"]
+```
 
 ## 5. An engine's assets in Settings (D-052)
 

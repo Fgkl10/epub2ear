@@ -25,8 +25,10 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
+            requirements-base.txt
             requirements-ci.txt
             requirements-dev.txt
+            constraints.txt
 
       - name: Install ffmpeg (Ubuntu)
         if: runner.os == 'Linux'
@@ -73,6 +75,13 @@ jobs:
           [ "$app" = "${git#v}" ]
           # Both start with the same release
           [ "${package%%.post*}" = "${app%%-*}" ]
+
+      - name: Check install.ps1 with Windows PowerShell, without installing (D-064)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "$e = $null; [void][Management.Automation.Language.Parser]::ParseFile('%CD%\install.ps1', [ref]$null, [ref]$e); $e; exit $e.Count" || exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -CheckOnly
 
       - name: Run tests
         run: python -m pytest tests/ -v

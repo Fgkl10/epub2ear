@@ -1,0 +1,16 @@
+# What both requirements.txt (a full install) and requirements-ci.txt (the automated tests) need (D-064).
+# Install one of those, not this file. constraints.txt has the exact version of everything, also of what these need.
+-c constraints.txt
+ebooklib
+mobi==0.4.1     # unpacks AZW3 and MOBI (D-061); GPL-3.0-only. Pinned: kindle.py calls its internals
+beautifulsoup4
+lxml
+pymupdf
+pysbd
+fastapi
+uvicorn[standard]
+python-multipart
+zeroconf
+qrcode
+ifaddr          # the PC's addresses for the QR code (D-037); also a zeroconf dependency
+pytest

@@ -8,7 +8,7 @@ Run the automated cases with: `.venv\Scripts\python -m pytest tests/`
 
 CI (`.github/workflows/ci.yml`) runs ruff, mypy (D-060) and the automated cases on each PR into `master`
 and each push to `master`: on Ubuntu and Windows, each with Python 3.10 and 3.12 (D-062), with ffmpeg,
-`requirements-ci.txt` and `requirements-dev.txt`. ruff runs once and mypy only with 3.10. Cases for Windows only run
+`requirements-ci.txt` (with the versions in `constraints.txt`, D-064) and `requirements-dev.txt`. ruff runs once and mypy only with 3.10. Cases for Windows only run
 on Windows. TTS-37 is skipped in CI, because `opencc` isn't in `requirements-ci.txt`. The `test` check passes only if all four
 combinations do, and it must pass before a PR can merge. Cases that need the real Kokoro model (TTS-*) stay manual, because CI does not install it.
 
@@ -413,8 +413,39 @@ Tests: `tests/test_desktop.py` (one case in `tests/test_parse_epub.py`)
 | CTX-06 | Listeners | Cancel a queued job; the listener calls `jobs.get()` | It sees `cancelled`, and the lock is free | Automated `test_ctx06_jobs_call_their_listeners_without_the_lock` |
 | CTX-08 | An old library (D-059) | `main()` with `--new-token`, an old book, a damaged `book.json`, a half-written chapter and a `converting` draft; then upgrade and start again | Exit code 1 with the old book's id and both commands, and no file changes. After the upgrade it starts, although the damaged book is still there | Automated `test_ctx08_an_old_library_stops_the_start_and_changes_nothing` |
 | CTX-09 | A new data folder (D-059) | Upgrade dry run, then `main()`, on a data folder that doesn't exist | "Nothing to upgrade" and no folder made; the server then starts and makes `library/` | Automated `test_ctx09_a_new_data_folder_starts` |
+| CTX-10 | `--open` (D-064) | `main()` without and with `--open` | Only `--open` opens the page. Both start with the same address, port, log level and shutdown time | Automated `test_ctx10_open_only_with_the_option` |
+| CTX-11 | When the page opens (D-064) | `run_and_open()` on a free port, with a browser that works, can't be opened, or fails | It opens once, when the port already accepts connections, and not in the server's thread. A problem only prints a message | Automated `test_ctx11_the_page_opens_once_the_server_listens` |
+| CTX-12 | Port taken (D-064) | `run_and_open()` on a port in use | Nothing opens, and the exit code isn't 0 | Automated `test_ctx12_nothing_opens_when_the_port_is_taken` |
 | CTX-07 | A failed item | A worker handles an item that raises, then a good one; `start()` is called twice | The error is printed, and the next item runs | Automated `test_ctx07_one_failed_item_does_not_end_the_worker` |
 | CTX-M01 | Whole flow with real Kokoro | Scratch server and data folder, a made-up 2-chapter book: clean, approve chapter 1, cancel after a few sentences, approve again, fetch its audio and a voice sample, discard the draft, delete the book. Also `--help` of the three commands with a data folder that doesn't exist | Each step gives the expected status, only chapter 1 is converted, and nothing is left in the lists; `--help` makes no folder | Manual, pass (2026-12-01) |
+
+## Install and start (`install.ps1`, `start.bat`, `constraints.txt`, `tests/test_install.py`, D-064)
+
+INS-05 to INS-09 run on Windows only, on copies of the scripts in a folder whose name has a space and brackets. The
+`PATH` is made by the test, with fake `py`, `python` and `ffmpeg` commands. `install.ps1` runs only with `-CheckOnly`,
+so nothing is installed, and the tests check that it makes and removes no files.
+
+| ID | Case | Steps / input | Expected | Status |
+|---|---|---|---|---|
+| INS-01 | One shared list | Read the requirements files | `requirements.txt` and `requirements-ci.txt` use `requirements-base.txt` and repeat nothing from it. CI has no Kokoro. The base, OCR and Piper files use `constraints.txt` | Automated `test_ins01_both_installs_share_one_list` |
+| INS-02 | Pins | Read `constraints.txt` | Every package the files name is pinned exactly, except torch and torchvision. No extras, torch, torchvision, triton or `nvidia-*`. sympy is the version torch needs | Automated `test_ins02_every_named_package_is_pinned` |
+| INS-03 | One PyTorch version | Compare `install.ps1`, `requirements-ocr.txt` and `constraints.in` | The same versions and CUDA build | Automated `test_ins03_the_same_torch_everywhere` |
+| INS-04 | ASCII | Read `install.ps1` | Only ASCII, for PowerShell 5.1 | Automated `test_ins04_install_ps1_is_ascii` |
+| INS-05 | Ready | `py -0p` lists a missing Python and a supported one | Exit code 0, and it picks the supported one | Automated `test_ins05_ready_to_install` |
+| INS-06 | Several things missing | No ffmpeg, only Python 3.14, and the Microsoft Store's placeholder | Exit code 1, listing both, with the `winget` command for ffmpeg | Automated `test_ins06_what_is_missing_is_listed_together` |
+| INS-07 | Wrong Python | `python` (faked) is 3.14, 3.9 or 32-bit, then a 64-bit 3.11 | Refused, then accepted | Automated `test_ins07_unsupported_or_32_bit_python` |
+| INS-08 | Broken `.venv` | An empty `.venv`, then one whose `python.exe` isn't a program | Refused, and the folder stays as it is | Automated `test_ins08_a_broken_venv_is_never_replaced` |
+| INS-09 | `start.bat` before the install | No `.venv` | Says to run `install.ps1`, exit code 1 | Automated `test_ins09_start_bat_before_the_install` |
+| INS-10 | Script check in CI | Windows PowerShell's parser, then `install.ps1 -CheckOnly` | No parse errors; ready to install | Automated in CI, on both Windows combinations. The parser command was also tried on a broken script: exit code 1 |
+| INS-11 | The versions fit together | `uv pip compile` of `requirements.txt`, `requirements-piper.txt` and torch 2.6.0, for Windows with Python 3.10, 3.11 and 3.12 and Linux with 3.10 and 3.12. Installs nothing | All five resolve | Manual, pass (2026-12-01) |
+| INS-M01 | Full install | `install.ps1` in a clean clone with a space in its path, Python 3.10 and an RTX 4060 Laptop GPU; then run it again | `2.6.0+cu124`, `pip check` is clean, and PyTorch can use the GPU. Apart from PyTorch, the packages pip lists have the versions from the known `.venv` (setuptools isn't in that list). The second run takes 35 s and leaves the same packages | Manual, pass (2026-12-01). It ran with setuptools 81.0.0; a later run updated an existing install to the final pins, where pip had already put 80.8.0 |
+| INS-M02 | Real Kokoro after the install | In that clone, with the project's model cache and `HF_HUB_OFFLINE=1`: clean and convert a made-up book with one chapter | 29 s of AAC audio. `pip check` is clean afterwards | Manual, pass (2026-12-01) |
+| INS-M03 | Chinese text handling after the install | In that clone, without a speech model: cn2an, jieba, misaki's Chinese G2P and opencc with setuptools 81.0.0; then only the jieba and misaki imports with 80.8.0 | All work with 81.0.0, but jieba shows a warning. With 80.8.0 they import without it | Manual, pass (2026-12-01). No Chinese book was converted |
+| INS-M04 | OCR and Piper after the install | `pip install --dry-run` with `requirements-ocr.txt`, then with `requirements-piper.txt` | torch isn't replaced, and torchvision is `0.21.0+cu124` | Manual, pass (2026-12-01, dry run only) |
+| INS-M05 | `-Cpu` with the CUDA build | `install.ps1 -Cpu` in that clone | Refused, nothing changed | Manual, pass (2026-12-01) |
+| INS-M06 | Server running | `install.ps1 -CheckOnly` in the project while its server runs | Names the processes, changes nothing and stops none of them | Manual, pass (2026-12-01) |
+| INS-M07 | `start.bat` | In that clone, from a terminal: a free port, then the same port again | The default browser opens and connects to the server. With the port taken: exit code 3, and the window waits for a key | Manual, pass (2026-12-01, Firefox). That no second page opened wasn't checked here (see CTX-12). The double-click and Ctrl+C in its window: **not run** |
+| INS-G01 | Other PCs | No NVIDIA GPU (the real CPU install); a full install with Python 3.11 or 3.12; newer GPUs; a step that fails partway | **Gap:** not run. Only Python 3.10 and 3.14 are installed on this PC | Gap |
 
 ## Version (`desktop/version.py`, `pyproject.toml`, `tests/test_version.py`, D-063)
 

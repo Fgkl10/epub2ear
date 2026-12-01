@@ -96,19 +96,37 @@ needs no forced alignment.
 
 ## Installation (PC)
 
+Install Python and ffmpeg first (see [Requirements](#requirements)). Then, in PowerShell:
+
 ```powershell
 git clone https://github.com/Fgkl10/epub2ear.git
 cd epub2ear
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
 
+`install.ps1` checks the PC first and says what is missing before it changes anything. Then it installs everything
+into `.venv`, in this folder: PyTorch (about 2.5 GB with an NVIDIA GPU, else the smaller CPU build) and the package
+versions pinned in `constraints.txt`. `-CheckOnly` only checks, and `-Cpu` picks the CPU build.
+`-ExecutionPolicy Bypass` applies to this one run only.
+
+**Updating:** stop the server, then run `git pull` and the same `install.ps1` command again.
+
+By hand, instead of `install.ps1` (Python 3.10, 3.11 or 3.12):
+
+```powershell
 py -3.10 -m venv .venv
-.venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124   # PyTorch with CUDA first
+.venv\Scripts\pip install torch==2.6.0+cu124 --index-url https://download.pytorch.org/whl/cu124   # PyTorch with CUDA first
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\pip install -e .            # installs epub2ear-server, epub2ear-normalize and epub2ear-convert
+```
 
-# Optional: OCR for scanned PDFs (docTR; keeps the CUDA build of PyTorch)
+Optional parts:
+
+```powershell
+# OCR for scanned PDFs (docTR; keeps the CUDA build of PyTorch)
 .venv\Scripts\pip install -r requirements-ocr.txt
 
-# Optional: OCR for scanned Chinese PDFs (PaddleOCR, in a venv of its own, about 4 GB).
+# OCR for scanned Chinese PDFs (PaddleOCR, in a venv of its own, about 4 GB).
 # Easier: the PC's page, ⚙ Settings ▸ Chinese OCR ▸ Download (and Delete). By hand:
 python -m venv .venv-ocr-zh
 .venv-ocr-zh\Scripts\pip install -r requirements-ocr-zh.txt
@@ -165,12 +183,15 @@ characters, roughly one book. Sentences already made are cached, so a cancelled 
 
 ## Quick start
 
+Double-click **`start.bat`**. It starts the server and opens <http://localhost:8000> in the browser. Keep its window
+open while you use epub2ear, and press Ctrl+C there to stop the server. Or start it in a terminal, with any options:
+
 ```powershell
 .venv\Scripts\activate
-epub2ear-server
+epub2ear-server --open
 ```
 
-Open <http://localhost:8000> and follow the tabs:
+Then follow the tabs:
 
 1. **Clean**: upload a book. It is cleaned and split into chapters. When it's done it moves to the Convert tab. Tick
    "skip review" (and pick a voice) to have it converted right away instead.
@@ -197,13 +218,13 @@ epub2ear-convert path\to\book.std.epub --chapters 1    # one chapter (also 2-4 o
 
 | Command | Main options |
 |---|---|
-| `epub2ear-server` | `--port` (default 8000), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
+| `epub2ear-server` | `--port` (default 8000), `--open` (opens the page), `--advertise ADDRESS`, `--new-token`, `--tts BACKEND` |
 | `epub2ear-normalize` | `--out`, `--ocr auto\|always\|never`, `--ocr-lang en\|zh` (the scan's language), `--ignore-language` |
 | `epub2ear-convert` | `--voice`, `--speed`, `--chapters`, `--list-chapters`, `--out`, `--ignore-language`, `--tts BACKEND` |
 
 The project used to be called Ebook Audio. The old command names (`ebook-server`, `ebook-normalize`, `ebook-convert`)
 and environment variables (`EBOOK_AUDIO_DATA`, `EBOOK_AUDIO_ADVERTISE`, `EBOOK_AUDIO_TTS`) still work; when both are
-set, the new variable wins. Run `pip install -e .` again after updating to get the new commands.
+set, the new variable wins. Run `install.ps1` again after updating (or `pip install -e .`) to get the new commands.
 
 **Upgrading an older library:** if the server says that books are in an old format, run
 `.venv\Scripts\python -m desktop.tts.migrate_library` in the project folder to see what would change. Then run it
@@ -343,7 +364,7 @@ The app uses **no Google services** (QR scanning uses ZXing), so it works on pho
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | Playback stops with the screen off | See [Background playback](#background-playback) |
 | An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |
-| "No module named 'mobi'" after an update | Run `.venv\Scripts\pip install -r requirements.txt` again |
+| "No module named 'mobi'" after an update | Stop the server and run `install.ps1` again (or `.venv\Scripts\pip install -r requirements.txt`) |
 | A scanned PDF has no text | Install `requirements-ocr.txt` and choose OCR **Always** |
 | A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (⚙ Settings ▸ Chinese OCR ▸ Download) |
 | Conversion is slow | Check that PyTorch sees the GPU: `python -c "import torch; print(torch.cuda.is_available())"` |

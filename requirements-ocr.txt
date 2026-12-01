@@ -3,6 +3,7 @@
 # torch and torchvision are pinned to the CUDA build requirements.txt installs. Without the pins,
 # pip would replace it with the newest CPU torch and the TTS would lose the GPU.
 # The docTR models (~120 MB) download on first use into models/doctr/ inside the project (D-028).
+-c constraints.txt
 --extra-index-url https://download.pytorch.org/whl/cu124
 torch==2.6.0+cu124
 torchvision==0.21.0+cu124
