@@ -27,6 +27,7 @@ from .language import LANGUAGE_NAMES, check_language, detect_language
 from .parse import (
     CJK,
     FRONT_MATTER_GUIDE,
+    KINDLE_TYPES,
     MIN_CHAPTER_CHARS,
     Book,
     Chapter,
@@ -36,6 +37,7 @@ from .parse import (
     load_book,
     meta_text,
     parse_html,
+    read_epub,
 )
 
 MARKER = "ebook-audio:normalized"
@@ -348,9 +350,7 @@ def _chapter_level(blocks: list[Block], starts: dict[int, str], opening: set[int
 
 
 def _normalize_epub(path: Path, report: Report) -> list[Chapter] | None:
-    from ebooklib import epub
-
-    eb = epub.read_epub(str(path), options={"ignore_ncx": False})
+    eb = read_epub(path)
     stats: dict = {}
     blocks, file_start, anchors, contents = _epub_blocks(eb, stats)
     if stats.get("note paragraphs"):
@@ -502,6 +502,17 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
     if ocr_lang not in OCR_LANGS:
         raise ValueError(f"ocr_lang must be one of {', '.join(OCR_LANGS)}")
     source = Path(source)
+    if source.suffix.lower() in KINDLE_TYPES:
+        from .kindle import as_epub  # only for a Kindle file: it needs the mobi package
+        with as_epub(source) as unpacked:
+            return _normalize(source, out, ignore_language, progress, ocr, ocr_lang, unpacked)
+    return _normalize(source, out, ignore_language, progress, ocr, ocr_lang)
+
+
+def _normalize(source: Path, out: str | Path | None, ignore_language: bool, progress, ocr: str, ocr_lang: str,
+               unpacked: Path | None = None) -> tuple[Path, Report]:
+    """unpacked: the temporary EPUB of a Kindle book (D-061). Only its text comes from there; names and the hash
+    come from the original file."""
     out_arg = out
     out = Path(out) if out else source.with_name(source.name.rsplit(".", 1)[0].removesuffix(".std") + ".std.epub")
     report = Report(str(source))
@@ -517,7 +528,7 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
         report.notes += scan.notes
         report.checks += scan.checks
     else:
-        book = load_book(source)  # metadata, cover, front matter rules, and the fallback chapters
+        book = load_book(source, unpacked)  # metadata, cover, front matter rules, and the fallback chapters
     # Refuse before the user spends time reviewing. Forced through, the book still gets the best guess.
     try:
         lang = (detect_language(book) or "en") if ignore_language else check_language(book)
@@ -539,12 +550,14 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
         pass  # chapters already rebuilt from the OCR
     elif book.normalized:
         report.method = "already a standard EPUB: chapters kept as they are"
-    elif source.suffix.lower() == ".epub":
-        chapters = _normalize_epub(source, report)
+    elif unpacked or source.suffix.lower() == ".epub":
+        chapters = _normalize_epub(unpacked or source, report)
         if chapters is None:
             report.method = "no table-of-contents entry matched a heading: one chapter per file (fallback)"
         else:
             book.chapters = [c for c in chapters if len(c.text.strip()) >= MIN_CHAPTER_CHARS]
+        if unpacked:
+            report.method = f"unpacked from {source.suffix.lower()} · {report.method}"
     else:
         report.method = f"{source.suffix.lower()} repackaged with the current parser (no cleaning yet)"
     if pdf and ocr != "auto":

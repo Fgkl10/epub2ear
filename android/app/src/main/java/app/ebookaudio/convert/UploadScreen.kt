@@ -82,7 +82,10 @@ fun Context.picked(uri: Uri): PickedFile {
     return PickedFile(uri, name, size)
 }
 
-private val MIME_TYPES = arrayOf("application/epub+zip", "application/pdf", "text/plain", "application/octet-stream")
+/** The same types as the manifest's filters. Android has none for .azw3, so it often comes as octet-stream (A-032). */
+private val MIME_TYPES = arrayOf("application/epub+zip", "application/x-mobipocket-ebook",
+    "application/vnd.amazon.mobi8-ebook", "application/vnd.amazon.ebook", "application/pdf", "text/plain",
+    "application/octet-stream")
 
 /** Upload a book to the PC: to clean (and review), or already cleaned (converts at once). Like the web page. */
 @OptIn(ExperimentalMaterial3Api::class)

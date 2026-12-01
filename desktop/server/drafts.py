@@ -19,7 +19,7 @@ from typing import BinaryIO
 
 from ..core.language import detect_language
 from ..core.normalize import OCR_LANGS, OCR_MODES, normalize, write_std_epub
-from ..core.parse import Book, load_book
+from ..core.parse import KINDLE_TYPES, Book, load_book
 from ..paths import DataPaths
 from ..tts.build import chapter_text_sha1, make_book_id, select_chapters
 from .errors import Conflict, Invalid, NotCleaned, NotFound
@@ -31,7 +31,7 @@ from .status import DraftStatus, JobStatus
 from .worker import Worker
 
 CANCELLED_MESSAGE = "Cancelled: approve again to resume (finished chapters and sentences are kept)."
-BOOK_TYPES = (".epub", ".pdf", ".txt")
+BOOK_TYPES = (".epub", *KINDLE_TYPES, ".pdf", ".txt")
 STD = "book.std.epub"
 
 _DRAFT_DEFAULTS = {
@@ -144,7 +144,7 @@ class Drafts:
         if ocr_lang not in OCR_LANGS:
             raise Invalid(f"OCR language must be one of {', '.join(OCR_LANGS)}")
         if Path(filename).suffix.lower() not in BOOK_TYPES:
-            raise Invalid("Upload an .epub, .pdf or .txt file")
+            raise Invalid("Upload an .epub, .azw3, .mobi, .pdf or .txt file")
         draft_id = uuid.uuid4().hex[:12]
         d = self.root / draft_id
         d.mkdir(parents=True)

@@ -125,7 +125,7 @@ object ConvertRules {
         return if (desc.isEmpty()) word("label_plain").format(name, d.id) else word("label").format(name, desc, d.id)
     }
 
-    private val UPLOADABLE = Regex("""\.(epub|pdf|txt)$""", RegexOption.IGNORE_CASE)
+    private val UPLOADABLE = Regex("""\.(epub|azw3|mobi|pdf|txt)$""", RegexOption.IGNORE_CASE)
 
     /** Book files the server cleans. */
     fun isUploadable(name: String) = UPLOADABLE.containsMatchIn(name)

@@ -99,7 +99,7 @@ def test_lay04_cleaning_without_ocr_never_loads_it():
             "p.write_text('Chapter 1\\n\\n' + 'The cat sat on the mat and it was happy. ' * 40); "
             "normalize(p, ignore_language=True); "
             "print(sorted(m for m in sys.modules if m.startswith(('desktop.ocr', 'desktop.server', 'desktop.tts', "
-            "'fastapi', 'torch', 'doctr'))))")
+            "'desktop.core.kindle', 'mobi', 'fastapi', 'torch', 'doctr'))))")
     out = subprocess.run([sys.executable, "-c", code], cwd=PROJECT, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]", out.stdout + out.stderr
 

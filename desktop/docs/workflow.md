@@ -3,11 +3,15 @@
 ## 0. Clean a book, review it, then convert (`epub2ear-normalize` = `desktop/core/normalize.py`, D-019/D-020)
 
 The CLI only converts cleaned files (`.std.epub`). The web UI cleans too and stops for review (section 2, D-029).
-EPUBs are cut at confirmed headings, scanned PDFs are rebuilt from OCR (0b), and text PDFs and TXT are repackaged.
+EPUBs are cut at confirmed headings, AZW3 and MOBI are first unpacked into an EPUB (0a), scanned PDFs are rebuilt from OCR (0b), and text PDFs and TXT are repackaged.
 
 ```mermaid
 flowchart TD
-    A([book.epub / .pdf / .txt]) --> SC{"PDF read with OCR?<br/>ocr=always: yes · never: no<br/>auto: when it is a scan (D-030)"}
+    A([book.epub / .azw3 / .mobi / .pdf / .txt]) --> K{"AZW3 / MOBI?"}
+    K -- yes --> KU["unpack to a temporary EPUB<br/>(section 0a, D-061)"]
+    KU -- "DRM, unsupported, damaged" --> KX([refused])
+    KU -- "EPUB" --> L
+    K -- no --> SC{"PDF read with OCR?<br/>ocr=always: yes · never: no<br/>auto: when it is a scan (D-030)"}
     SC -- yes --> OCR["OCR rebuild (section 0b)"] --> LANG
     SC -- no --> L["load_book() for metadata, cover,<br/>labelled front matter,<br/>footnote paragraphs removed (D-027), then note markers<br/>stripped (sup, number-only note links, D-026)"]
     L --> LANG{"English or Chinese?<br/>(Chinese characters ≥30 % of letters,<br/>else English function words, D-042)"}
@@ -15,7 +19,7 @@ flowchart TD
     LANG -- "yes: en / zh<br/>(in the report and dc:language)" --> F{format}
     F -- "text PDF / TXT" --> P["repackage parsed chapters"]
     F -- "scanned PDF" --> W
-    F -- EPUB --> B["flatten spine into text blocks<br/>map every id anchor to a block<br/>mark contents pages (≥5 short all-link paragraphs)"]
+    F -- "EPUB (also an unpacked one)" --> B["flatten spine into text blocks<br/>map every id anchor to a block<br/>mark contents pages (≥5 short all-link paragraphs)"]
     B --> C["candidates = navigation TOC + contents-page links<br/>nested TOC: top level only, plus nested entries that open<br/>their own file, and all their siblings (chapters under a part title,<br/>the first sharing the part's file, D-042), no contents-page links (D-024)<br/>drop N.M subsections when chapter N exists"]
     C --> D{"plausible title?<br/>≤120 chars, ≥3 letters or a Chinese character,<br/>capital first, no glued footnote number"}
     D -- no --> IGN["ignored (in report)"]
@@ -40,6 +44,29 @@ flowchart TD
 
 Before `load_book`, a PDF whose pages are nearly all one full-page image is treated as a scan
 and read with OCR (section 0b). The language check then runs on the OCR text.
+
+## 0a. AZW3 and MOBI: unpack to a temporary EPUB (`desktop/core/kindle.py`, D-061)
+
+`load_book()` and `normalize()` run this. `normalize()` unpacks the book only once, for both the metadata and the chapters.
+
+```mermaid
+flowchart TD
+    A([book.azw3 / book.mobi]) --> C["copy to a temp folder under a short name<br/>mobi: unpackBook()"]
+    C -- "encrypted" --> D([refused: protected by DRM])
+    C -- "any other error" --> X([refused: damaged or not supported])
+    C --> K{"KF8 EPUB?"}
+    K -- yes --> OUT["the caller reads the EPUB"]
+    K -- no --> M{"MOBI6 book.html?"}
+    M -- "no, but a PDF" --> P([refused: Print Replica])
+    M -- "no" --> X
+    M -- yes --> S["decode, cut at page breaks<br/>(an anchor before a break moves past it)"]
+    S --> W["point links, TOC and guide at the new documents<br/>put loose text in its own &lt;p&gt;"]
+    W --> F{"flat TOC, and page breaks<br/>start its chapters?<br/>(3+ opened documents, 80% of the text)"}
+    F -- yes --> N["nest later entries in a document as sections,<br/>unless labelled like the chapters that open documents"] --> E
+    F -- no --> E["write the EPUB<br/>(title, authors, language, cover)"]
+    E --> OUT
+    OUT --> Z["the temp folder is deleted,<br/>also after an error"]
+```
 
 ## 0b. Scanned PDF: OCR and rebuild (`desktop/ocr/engine.py`, `desktop/ocr/scanned.py`, D-021/D-022)
 
@@ -148,7 +175,7 @@ Used by both the CLI and the server worker.
 
 ```mermaid
 flowchart TD
-    A([source file]) --> B["parse.load_book()<br/>EPUB / PDF / TXT → Book"]
+    A([source file]) --> B["parse.load_book()<br/>EPUB / AZW3 / MOBI / PDF / TXT → Book"]
     B --> B1{any chapter<br/>≥ 40 chars?}
     B1 -- no --> X1([ValueError: no readable text])
     B1 -- yes --> LG["check_language() → en / zh (D-042)<br/>voice = voice_for(voice, lang): a voice in another<br/>language gives way to that language's default (D-043)"]
@@ -248,7 +275,7 @@ sequenceDiagram
 
     U->>UI: Clean tab: pick file, OCR, scan language, (skip review? then also language ▸ voice, speed, D-049) → Clean
     UI->>API: POST /api/v1/drafts (multipart)
-    API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ocr_lang, ext ∈ {epub,pdf,txt}
+    API->>C: Drafts.create(): validate voice, 0.5≤speed≤2, ocr, ocr_lang, ext ∈ {epub,azw3,mobi,pdf,txt}
     C->>C: drafts/<id>/ with the upload + draft.json, status=cleaning
     API-->>UI: {draft_id} (a refusal: 400 {"detail": "...", "code": "invalid"})
     loop every 2 s

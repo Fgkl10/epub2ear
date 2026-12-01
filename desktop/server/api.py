@@ -428,7 +428,7 @@ def voice_sample(ctx: Ctx, voice: str) -> FileResponse:
 @router.post("/drafts", response_model=DraftCreated, responses=ERRORS, tags=["drafts"])
 def create_draft(ctx: Ctx, file: UploadFile = File(...), voice: str | None = Form(None), speed: float = Form(1.0),
                  auto: bool = Form(False), ocr: str = Form("auto"), ocr_lang: str = Form("en")) -> dict:
-    """Upload an .epub, .pdf or .txt to clean. auto=true converts right after cleaning, with no review stop.
+    """Upload an .epub, .azw3, .mobi, .pdf or .txt to clean. auto=true converts right after cleaning, with no review stop.
     ocr (PDF only): auto, always or never. ocr_lang: the language of a scanned book, en or zh (D-054)."""
     draft = ctx.drafts.create(file.file, _upload_name(file), auto, voice, speed, ocr, ocr_lang)
     return {"draft_id": draft["id"]}
