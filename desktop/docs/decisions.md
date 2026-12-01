@@ -67,7 +67,7 @@ keyword, then read only that entry.
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
 | D-041 | README in three languages; MIT license | repo | exception to "everything in English"; checked by DOC-03; amended by D-069 (shorter READMEs, user guide) | here |
-| D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059 | here |
+| D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059; TXT encodings amended by D-071 | here |
 | D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021 | here |
 | D-044 | Optional Kokoro v1.1-zh for better Chinese voices | tts, server, web | Amends D-031, D-028 | here |
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
@@ -95,6 +95,8 @@ keyword, then read only that entry.
 | D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; android A-035 | here |
 | D-068 | Dependabot for the actions and the app's libraries, not for Python | CI, android | Related to D-062 (required check), D-064 (Python pins), android A-002, A-020 | here |
 | D-069 | Short READMEs; a user guide in three languages; developer docs only in English | repo | Amends D-041; checked by DOC-03, DOC-04 | here |
+| D-070 | The PC stays awake while a book is cleaned or converted (Windows) | server | Related to D-010, D-029 (the two workers) | here |
+| D-071 | TXT encodings: GB18030, Big5 or cp1252, by how many characters are common | core | Amends D-042 | here |
 
 ---
 
@@ -554,7 +556,7 @@ were kept as chapters, and so were the title page and colophon (titled with the 
   kept) and `book.json`'s `language` carry the result.
 - **Text:** a line break between two Chinese characters is joined without a space (`parse.unwrap`, PDF and TXT). A TXT
   file with no blank line has one paragraph per line, and TXT files are read as GB18030 before cp1252. UTF-16 is only
-  tried with a BOM.
+  tried with a BOM. *Amended by D-071: Big5 too, and cp1252 text that is also valid GB18030.*
 - **Sentences** (`segment.py`): Chinese uses its own rule rather than pysbd, which cut `。”` apart. A sentence ends after
   。！？ together with the closing quotes and brackets that follow; …… doesn't end one. A piece that starts with
   closing punctuation (a cut inside 《a title！：its subtitle》) joins the one before. The length cap is 120 characters,
@@ -1586,3 +1588,61 @@ were already only in English, so the developer notes now match them.
 - One statement changed in all three languages. The first feature said that books never leave your devices. That's
   wrong with the Azure engine, which sends the text to Microsoft, so it now names that exception.
 - Azure is still marked as not tested against the real service.
+
+## D-070 The PC stays awake while a book is cleaned or converted
+Status: Accepted · Related to D-010, D-029
+**Context:** Windows went to sleep in the middle of long conversions. Requests from a phone don't count as activity.
+**Decision:**
+- **`server/power.py`:** `keep_awake(on)` calls `SetThreadExecutionState` with `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`, and
+  with `ES_CONTINUOUS` alone to take it back. The screen can still turn off. It does nothing on other systems. If the
+  call fails, it prints a message and the work goes on.
+- **`Worker` calls it:** on when it takes an item, off when its queue is empty or its thread ends, also after a failed
+  or cancelled item. The queue only has queued work, so "queued or running" needs no other check.
+- **Cleaning counts too** (the user's choice). A long OCR scan, or "clean & convert" before its job exists, could
+  otherwise be interrupted. The clean and convert workers each make their own request.
+**Why:** The request belongs to the thread that made it, so the same thread must take it back. Job listeners can't do
+that: cancelling a queued job calls them in a request's thread. In the worker, one change covers both queues.
+**Consequences:**
+- It doesn't stop the user from putting the PC to sleep (Start menu, power button, lid).
+- **On battery it may not last.** For power requests made with `PowerSetRequest`, Microsoft says that a PC with Modern
+  Standby on battery ends them 5 minutes after the sleep timeout. Its page for `SetThreadExecutionState` doesn't
+  mention this. We assume it's the same, and haven't tested it. The guide says to plug the PC in.
+- Only the server does this. `epub2ear-convert` and `epub2ear-normalize` don't.
+- Once both queues are empty, the PC can sleep as usual, even while a phone downloads chapters.
+- Checked on a PC with Modern Standby, by reading Windows' state from another process (PWR-M01). Not checked:
+  `powercfg /requests` (it needs an admin terminal), and a conversion that runs past the sleep timeout (PWR-G01).
+
+## D-071 TXT encodings: GB18030, Big5 or cp1252, by how many characters are common
+Status: Accepted · Amends D-042
+**Context:** TXT files were tried as UTF-8, GB18030, then cp1252, and the first that fit was used. Two kinds of file
+became garbage with no error:
+- **Big5:** nearly all of it is also valid GB18030. "第一章 從前有一個國王" became "材彻 眖玡Τ瓣…".
+- **English in cp1252**, when its only curly quotes are apostrophes: "It’s" became "It抯". Most books also have
+  a quote before a space, which isn't valid GB18030, so they were read correctly.
+**Decision** (after UTF-16 with a BOM and UTF-8, which are unchanged):
+1. A file that isn't valid GB18030 is read as cp1252, else latin-1, as before. It can't be Big5: every two-byte
+   character of `cp950` and `big5hkscs` is also valid GB18030 (all were checked).
+2. Otherwise it is also read as `cp950`, or as `big5hkscs` if that fails. The reading with more **common characters**
+   (a set of about 180, Simplified and Traditional, in `parse.py`) is used. A tie stays GB18030.
+3. If that reading has more ASCII letters than Chinese characters, and fewer than 10% of its Chinese characters are
+   common, the file is read as cp1252, else latin-1.
+**Why:**
+- A wrong reading gives rare characters. The example has 8 common ones as Big5, and none as GB18030.
+- Python's `big5` can't read 裏, 恒 or 碁, so books with them would still be garbage. `cp950` (Windows' Big5) can. Hong
+  Kong's characters (嘅, 喺) need `big5hkscs`, which reads some punctuation differently, so it comes second.
+- The whole text is counted, because the start of a Chinese file can be in English. `Counter` does it in one pass
+  without a list of every match. A 14 MB Big5 file takes about 1 s and 41 MB (with lists: 14 s and 510 MB).
+- Step 3 needs both conditions. A short Chinese text can have no common character ("早晨"), and an English text can
+  quote Chinese.
+- **Checked on the samples' text**, saved in these encodings and cut into pieces of 10 to 20,000 characters. From 40
+  characters up, every Chinese piece in GB18030 or `cp950` was right, and at least 11% of its Chinese characters were
+  common. Every English piece was right, with all its quotes or only apostrophes. The only differences in longer
+  `big5hkscs` pieces that were looked at (1,000 characters) were a slash, read as `cp950` (／ became ∕).
+**Consequences:**
+- **Gap (ZH-G04):** every encoding must fit the whole file. A Big5 file that neither codec can read, with a damaged
+  byte or custom characters, can still become garbage.
+- A very short text can still be read wrongly. A few pieces of 10 to 20 characters were, which is less than a chapter's
+  minimum (40).
+- Accented text in other languages can still become garbage: short pieces of a Hungarian book did, because some
+  accented letters happen to form common characters (`ég` → 間). Pieces of 1,000 characters or more were right. Such
+  books are refused anyway (D-018).

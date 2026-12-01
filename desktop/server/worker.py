@@ -6,12 +6,16 @@ import threading
 import traceback
 from collections.abc import Callable
 
+from . import power
+
 
 class Worker:
-    """Nothing runs until start(). The thread is a daemon: Ctrl+C ends the server without waiting for it (D-036)."""
+    """Nothing runs until start(). The thread is a daemon: Ctrl+C ends the server without waiting for it (D-036).
+    It keeps the PC awake until its queue is empty. keep_awake is only called in that thread (D-070)."""
 
-    def __init__(self, handle: Callable[[str], None]) -> None:
+    def __init__(self, handle: Callable[[str], None], keep_awake: Callable[[bool], None] | None = None) -> None:
         self._handle = handle
+        self._keep_awake = keep_awake or power.keep_awake
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._closing = False
@@ -25,14 +29,26 @@ class Worker:
             self._thread.start()
 
     def _run(self) -> None:
-        while True:
-            item_id = self._queue.get()
-            if item_id is None or self._closing:
-                return
-            try:
-                self._handle(item_id)
-            except Exception:  # noqa: BLE001 - one item's failure (e.g. draft.json can't be written) mustn't end the thread
-                traceback.print_exc()
+        awake = False
+        try:
+            while True:
+                item_id = self._queue.get()
+                if item_id is None or self._closing:
+                    return
+                if not awake:
+                    self._keep_awake(True)
+                    awake = True
+                try:
+                    self._handle(item_id)
+                except Exception:  # noqa: BLE001 - one item's failure (e.g. draft.json can't be written) mustn't end the thread
+                    traceback.print_exc()
+                # An item added right after this check is taken at once, which turns it on again
+                if self._queue.empty():
+                    self._keep_awake(False)
+                    awake = False
+        finally:
+            if awake:
+                self._keep_awake(False)
 
     def close(self, timeout: float) -> bool:
         """For tests: skip what is still queued and wait for the current item to end. Returns whether the thread has

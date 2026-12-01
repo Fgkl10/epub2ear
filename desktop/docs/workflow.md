@@ -322,6 +322,20 @@ While a conversion of a book is queued or running, `DELETE /api/v1/books/{id}` a
 There is no separate one-step convert route: `POST /api/v1/drafts` with `auto=true` cleans and converts with no review
 stop (D-032).
 
+### 2c. Keeping the PC awake (`server/worker.py`, `server/power.py`, D-070)
+
+The clean worker and the convert worker each do this in their own thread:
+
+```mermaid
+flowchart TD
+    A["wait for an item<br/>(the PC may sleep)"] --> B["keep_awake(True)"]
+    B --> C["clean or convert it<br/>(a cancelled job returns at once, a failure is printed)"]
+    C --> D{queue empty?}
+    D -- "no: take the next one" --> C
+    D -- yes --> E["keep_awake(False)"]
+    E --> A
+```
+
 ## 3. Listen with sentence sync (web player)
 
 ```mermaid
