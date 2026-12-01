@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import PROJECT
 from ..paths import DataPaths
+from ..tts.manifest import MIGRATE_COMMAND, old_books
 from . import network
 from .api import API_VERSION, PREFIX, router, service_error
 from .context import AppContext
@@ -107,6 +108,14 @@ def main() -> None:
         if port != args.port:
             ap.error("--advertise takes an address without a port; the server's port is --port")
         ctx.advertise = host
+    # Before anything is cleaned, made or loaded: a refused start changes nothing (D-059).
+    old = old_books(ctx.paths.library)
+    if old:
+        ap.exit(1, f"\n  {len(old)} book(s) in {ctx.paths.library} are in an old format: {', '.join(old)}\n"
+                   "  The server can't start until they are upgraded. Audio files are not touched.\n"
+                   f"  1. See what would change:  {MIGRATE_COMMAND}\n"
+                   f"  2. Back up and upgrade:    {MIGRATE_COMMAND} --apply\n"
+                   "  Run both in the project folder, with the same EPUB2EAR_DATA if you set it for the server.\n")
     ctx.paths.library.mkdir(parents=True, exist_ok=True)
     removed = ctx.library.clean_leftovers()  # before the app starts the workers, which write such files (D-036)
     if removed:

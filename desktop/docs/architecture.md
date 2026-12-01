@@ -153,7 +153,7 @@ flowchart LR
 | `paths.py` | Where the data folders are (D-056). Only the entry points call `from_env()` (`EPUB2EAR_DATA`, else the project); everything else is given a `DataPaths`. At the `desktop` root, so every package may import it; it imports none (LAY-02). | `DataPaths(root)` (`library`, `drafts`, `cache`, `samples`), `DataPaths.from_env()` |
 | `core/assets.py` | The asset types every owner shares (D-052, D-056). `tts` and `ocr` can't import each other, so they are in `core`. | `AssetOwner`, `AssetGroup`, `Asset`, `Fact`, `Voice`, `AssetNotFound`/`AssetRefused`/`AssetBusy` |
 | `core/background.py` | What `ZhModel`, `PiperVoices` and `ZhOcr` share (D-056): the lock, the item being installed, an error per item, the thread, and refusing a second install or a delete of the item being installed. Each keeps its own progress, "installed" check and file deletion. | `BackgroundInstall` (`start()`, `deleting()`, `item`, `errors`, `lock`), `InstallBusy` |
-| `core/files.py` | Replaces a file that may be open in another thread (D-058). | `replace_file(tmp, target)` |
+| `core/files.py` | Reads or replaces a file that another thread may be using (D-058, D-059). | `read_text(path)`, `replace_file(tmp, target)` |
 | `core/parse.py` | Read EPUB / PDF / TXT (`.md` too) into a uniform `Book` of `Chapter`s (D-005). Skips EPUB front matter (D-016), removes footnote paragraphs (D-027) and note-reference markers (D-026), and extracts the cover. | `load_book(path) -> Book`, `clean_body(html)` (shared with `normalize.py`) |
 | `core/segment.py` | Split chapter text into paragraphs of sentences: pysbd for English, a rule of its own for Chinese (after 。！？ with their closing quotes, D-042). Splits sentences over 350 chars (Chinese: 120) at soft breaks. Attaches punctuation-only fragments to the previous sentence. | `split_text(text, lang="en") -> list[list[str]]` |
 | `core/normalize.py` | Cleans a book into a standard EPUB (D-019): one XHTML file per chapter, with title, author, language, cover and the markers `ebook-audio:normalized` + `ebook-audio:source-sha1`. EPUBs are cut at confirmed headings (D-020, D-024, D-025; flow in `workflow.md` section 0), text PDFs and TXT are repackaged, and scanned PDFs go to `ocr/scanned.py` (imported only when a PDF is read, D-030, D-033), read with the OCR language the user picked (D-054). Writes the review report. | `normalize(source, out, ignore_language, progress, ocr, ocr_lang) -> (path, Report)`, `OCR_MODES`, `OCR_LANGS` |
@@ -182,6 +182,8 @@ flowchart LR
 | `server/speech.py` | The speech engine in use: made on first use, what fixed it at start, switching it, voice and speed checks, and `/info`'s voices (D-045). | `Speech`: `backend()`, `engine(id)`, `setting()`, `choose()`, `check_choice()`, `check_options()`, `voices()` |
 | `server/jobs.py` | The conversion queue: one worker (D-029), cancel (D-038), and which books and voices are in use. It knows nothing about drafts: it calls its listeners, outside its lock, when a job's status changes. | `Jobs`: `make()`, `submit()`, `get()`, `cancel()`, `subscribe()`, `busy()`, `busy_books()`, `busy_voices()` |
 | `server/drafts.py` | Drafts on disk with a clean worker (upload → `normalize` → review), approving, and the parsed-book cache. Hears of job changes and writes the draft's status and message. `approve` marks the draft `queued` before the job reaches the queue, so a fast worker's `converting` is never overwritten. | `Drafts`, `busy_scans()`, `CANCELLED_MESSAGE` |
+| `tts/manifest.py` | The one reader and writer of `book.json`, in one format (D-059). `old_books()` is the server's check at start. | `read_manifest(folder)`, `write_manifest(folder, manifest)`, `load()` (any format), `is_old()`, `book_folders(library)`, `old_books(library)`, `OldFormat`, `FORMAT`, `NAME`, `MIGRATE_COMMAND` |
+| `tts/migrate_library.py` | Upgrades older `book.json` files once, with backups (D-059). Does nothing at import. | `python -m desktop.tts.migrate_library [--apply]`, `migrate(paths, apply)` |
 | `server/library.py` | Converted books: list, manifest, files, download names, delete, and the leftovers deleted at start (D-036). | `Library`: `books()`, `read()`, `manifest()`, `file()`, `download_name()`, `delete()`, `clean_leftovers()` |
 | `server/samples.py` | The cached voice samples (D-031, D-047). | `Samples`: `get()`, `saved()`, `delete()`; `SAMPLE_TEXTS` |
 | `server/assets.py` | Finds an asset's owner (an OCR owner, else a speech engine), refuses deleting what a conversion or a scan being cleaned uses, and turns the owner's refusals into `errors.py`'s. Like the rest of the server, it names and imports no engine (D-052, ENG-06). | `Assets`: `ocr_owners()`, `groups()`, `install()`, `delete()` |
@@ -229,6 +231,7 @@ library/<book_id>/          book_id = <title-slug, max 40 chars>-<sha1(original 
     book.json               manifest (below)
     ch000.m4a, ch001.m4a…   AAC 64 kbps mono at the backend's rate (24 kHz; Piper 22.05 kHz), +faststart
     cover.<ext>             optional
+backups/book-json-v1/<book_id>/  the original book.json of each upgraded book (D-059); not in git
 server-token                the pairing token (D-037); gitignored. Delete it, or start with --new-token, to unpair
                             every phone
 models/huggingface/         Kokoro-82M (HF_HOME), downloaded on first use (D-028); Kokoro-82M-v1.1-zh when installed (D-044)
@@ -262,6 +265,7 @@ drafts/<id>/                one per book uploaded through the server (D-029); re
 
 ```json
 {
+  "format": 2,
   "id": "my-book-1a2b3c4d",
   "title": "My Book",
   "author": "Someone",
@@ -307,15 +311,13 @@ Invariants:
   for a CLI `-ch<spec>` test folder. `complete` is true when all of them are converted. The chapters listed so far are
   playable either way. "Converting" is not in the file; `GET /books` reports it from the job queue.
 - `size_bytes` and `updated_ms` (the `.m4a`'s size, and its mtime in epoch ms) are the chapter's version. A
-  re-converted chapter keeps its file name, so a phone compares these with its copy (D-038). `GET /books/{id}` fills
-  them in from the file for books written before D-038.
-- `language` is `en` or `zh`, the detected language the book was read in (D-042). Books before it have none and are
-  English. Chinese sentences are shown with no space between them.
+  re-converted chapter keeps its file name, so a phone compares these with its copy (D-038).
+- `language` is `en` or `zh`, the detected language the book was read in (D-042). Chinese sentences are shown with no
+  space between them.
 - `chapter_selection` is `null` except in a CLI `--chapters` test folder, where it holds the spec (e.g. `"2-4"`).
-- Books written before D-035 have no `number`, `voice`/`speed` per chapter, `text_sha1` or `chapters_total`.
-  `build.chapter_number()` takes the number from the audio name for a full book (exact even when an empty chapter
-  was skipped). For an old test folder it takes the number from `chapter_selection` when the spec selects as many
-  chapters as the folder holds, otherwise from the position. A chapter with no hash counts as converted.
+- `format` is 2. Only `tts/manifest.py` reads and writes the file, and it refuses older formats (D-059).
+  `python -m desktop.tts.migrate_library` upgrades them. In an upgraded book these can be null: `chapters_total`, and a
+  chapter's `voice`, `speed` and `text_sha1`. A chapter whose hash is null counts as converted.
 
 ## HTTP API v1 (D-032)
 
@@ -326,8 +328,8 @@ The routes, error format, pairing rules and which calls the Android app makes ar
   conversion worker (`Jobs`). Cleaning a new book never waits for a conversion; conversions run one at a time
   (one TTS model in memory). docTR is freed after OCR, so both fit on the GPU.
 - The workers start with the app (`AppContext.start()` in the FastAPI lifespan), never at import (D-056).
-- Windows can't replace a file that is open. `build_book` replaces `book.json` with `core/files.py`'s
-  `replace_file()`, which waits up to 2 s for a request that is reading it (D-058). Chapter audio isn't covered
+- Windows can't replace a file that is open, or read one while it is being replaced. `tts/manifest.py` uses
+  `core/files.py` for `book.json`, which tries both again for up to 2 s (D-058, D-059). Chapter audio isn't covered
   (BLD-G02).
 - One backend is made on first use (`Speech.backend()`, its own lock) and kept for every job and voice sample, in
   every voice language. With Kokoro v1.1-zh installed, its model joins on the first sentence of one of its voices and

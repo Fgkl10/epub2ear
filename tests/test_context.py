@@ -14,6 +14,8 @@ from desktop.server import app as server_app
 from desktop.server import network
 from desktop.server.context import AppContext
 from desktop.server.worker import Worker
+from desktop.tts.manifest import MIGRATE_COMMAND
+from desktop.tts.migrate_library import migrate
 from tests.test_server import STORY, V1, Client, _upload, _wait, api  # noqa: F401 - api is a fixture
 
 
@@ -93,6 +95,38 @@ def test_ctx04_bad_arguments_change_nothing(monkeypatch, tmp_path, args):
     with pytest.raises(SystemExit):
         _run_main(monkeypatch, tmp_path, "--new-token", *args, run=lambda app, **kw: pytest.fail("started"))
     assert _files(tmp_path) == before
+
+
+def test_ctx08_an_old_library_stops_the_start_and_changes_nothing(monkeypatch, tmp_path, capsys):
+    """Before leftovers, the token and the drafts (D-059). A damaged book.json doesn't stop it."""
+    half, _ = _interrupted_data(tmp_path)
+    (tmp_path / "server-token").write_text("old-token", encoding="utf-8")
+    damaged = half.parent / "book.json"
+    damaged.write_text('{"id": "a-bo', encoding="utf-8")
+    old = tmp_path / "library" / "old-book-0123abcd"
+    old.mkdir()
+    (old / "book.json").write_text('{"id": "old-book-0123abcd", "title": "Old", "chapters": []}', encoding="utf-8")
+    before = _files(tmp_path)
+    with pytest.raises(SystemExit) as stopped:
+        _run_main(monkeypatch, tmp_path, "--new-token", run=lambda app, **kw: pytest.fail("started"))
+    assert stopped.value.code == 1 and _files(tmp_path) == before
+    err = capsys.readouterr().err
+    assert "old-book-0123abcd" in err and "a-book-0123abcd" not in err
+    assert f"{MIGRATE_COMMAND} --apply" in err and MIGRATE_COMMAND.endswith("-m desktop.tts.migrate_library")
+
+    assert migrate(DataPaths(tmp_path), apply=True) is False  # the damaged book is reported, the old one upgraded
+    started = []
+    _run_main(monkeypatch, tmp_path, run=lambda app, **kw: started.append(app))
+    assert started and damaged.read_text(encoding="utf-8") == '{"id": "a-bo'
+
+
+def test_ctx09_a_new_data_folder_starts(monkeypatch, tmp_path, capsys):
+    """Neither the server's check nor the upgrade needs a library/ folder."""
+    data, started = tmp_path / "new", []
+    assert migrate(DataPaths(data), apply=False) and not data.exists()
+    assert "Nothing to upgrade" in capsys.readouterr().out
+    _run_main(monkeypatch, data, run=lambda app, **kw: started.append(app))
+    assert started and (data / "library").is_dir()
 
 
 def test_ctx05_the_draft_is_queued_before_the_worker_gets_its_job(api, monkeypatch):  # noqa: F811

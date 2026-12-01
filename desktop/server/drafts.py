@@ -21,7 +21,7 @@ from ..core.language import detect_language
 from ..core.normalize import OCR_LANGS, OCR_MODES, normalize, write_std_epub
 from ..core.parse import Book, load_book
 from ..paths import DataPaths
-from ..tts.build import chapter_number, chapter_text_sha1, make_book_id, select_chapters
+from ..tts.build import chapter_text_sha1, make_book_id, select_chapters
 from .errors import Conflict, Invalid, NotCleaned, NotFound
 from .jobs import Jobs
 from .library import ID_RE, Library
@@ -223,7 +223,7 @@ class Drafts:
 
     def library_state(self, draft_id: str) -> tuple[list[int], str | None, float | None]:
         """(chapters of this cleaned book already in its library book, that book's voice, its speed). A chapter edited
-        since it was converted doesn't count; books before D-035 have no hash, so theirs do.
+        since it was converted doesn't count. A null hash means it isn't known (D-059): that chapter counts.
         Cached per draft by the cleaned file's and book.json's mtimes: the draft list asks every 2 s."""
         draft = self.drafts.get(draft_id)
         std = self.root / draft_id / STD
@@ -242,10 +242,13 @@ class Drafts:
             converted, voice, speed = [], None, None
             if m is not None:
                 voice, speed = m.get("voice"), m.get("speed")
-                for pos, c in enumerate(m.get("chapters", [])):
-                    n = chapter_number(c, pos, m)
-                    if 1 <= n <= len(hashes) and c.get("text_sha1") in (None, hashes[n - 1]):
+                for c in m["chapters"]:
+                    n = c["number"]
+                    if 1 <= n <= len(hashes) and c["text_sha1"] in (None, hashes[n - 1]):
                         converted.append(n)
+            elif man_key is not None:  # unreadable now: only the parsed book is kept, so the next call reads it again
+                self._book_info[draft_id] = (std_key, book_id, hashes, None)
+                return [], None, None
             last = (man_key, (sorted(set(converted)), voice, speed))
         self._book_info[draft_id] = (std_key, book_id, hashes, last)
         return last[1]

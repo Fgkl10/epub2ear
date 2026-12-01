@@ -1,14 +1,14 @@
 """The converted books in library/: listing, reading, their files and download names, deleting."""
 from __future__ import annotations
 
-import json
 import re
 import shutil
 from pathlib import Path
 from typing import Callable
 
 from ..paths import DataPaths
-from ..tts.build import LEFTOVER_SUFFIXES, chapter_number, remove_leftovers
+from ..tts.build import LEFTOVER_SUFFIXES, remove_leftovers
+from ..tts.manifest import OldFormat, book_folders, read_manifest
 from .errors import Conflict, NotFound
 
 ID_RE = re.compile(r"^[a-z0-9\-]{1,80}$")  # book and draft ids: they become folder names
@@ -22,8 +22,13 @@ def _safe_name_part(text: str) -> str:
     return text.rstrip(". ")
 
 
-def _read_manifest(d: Path) -> dict:
-    return json.loads((d / "book.json").read_text(encoding="utf-8"))
+def _opened(d: Path) -> dict:
+    """The manifest of a book a client asked for. The server doesn't start with an old one (D-059), but one can be
+    copied in while it runs."""
+    try:
+        return read_manifest(d)
+    except OldFormat as e:
+        raise Conflict(str(e)) from e
 
 
 class Library:
@@ -52,50 +57,34 @@ class Library:
         return self.root / book_id / "book.json"
 
     def manifest(self, book_id: str) -> dict | None:
-        """The book's manifest, or None if the book has not been converted yet."""
+        """The book's manifest, or None if the book has not been converted yet, or its manifest can't be used."""
         try:
-            return _read_manifest(self.root / book_id)
-        except (OSError, json.JSONDecodeError):
+            return read_manifest(self.root / book_id)
+        except (OSError, ValueError, OldFormat):
             return None
 
     def books(self) -> list[dict]:
         books = []
         busy = self._busy_books()
-        if self.root.exists():
-            for d in self.root.iterdir():
-                if not (d / "book.json").exists():
-                    continue
-                try:
-                    m = _read_manifest(d)
-                except (OSError, json.JSONDecodeError):
-                    continue
-                size = sum(f.stat().st_size for f in d.iterdir()
-                           if f.is_file() and not f.name.endswith(LEFTOVER_SUFFIXES))  # not a half-written chapter
-                books.append({
-                    "id": m["id"], "title": m["title"], "author": m.get("author", ""), "cover": m.get("cover"),
-                    "voice": m.get("voice"), "complete": m.get("complete", False),
-                    "chapters": len(m["chapters"]), "chapters_total": m.get("chapters_total"),
-                    "converting": m["id"] in busy, "duration_ms": m.get("duration_ms", 0),
-                    "size_bytes": size, "created": m.get("created", 0),
-                })
+        for d in book_folders(self.root):
+            m = self.manifest(d.name)
+            if m is None:
+                continue
+            size = sum(f.stat().st_size for f in d.iterdir()
+                       if f.is_file() and not f.name.endswith(LEFTOVER_SUFFIXES))  # not a half-written chapter
+            books.append({
+                "id": m["id"], "title": m["title"], "author": m.get("author", ""), "cover": m.get("cover"),
+                "voice": m.get("voice"), "complete": m.get("complete", False),
+                "chapters": len(m["chapters"]), "chapters_total": m.get("chapters_total"),
+                "converting": m["id"] in busy, "duration_ms": m.get("duration_ms", 0),
+                "size_bytes": size, "created": m.get("created", 0),
+            })
         books.sort(key=lambda b: b["created"], reverse=True)
         return books
 
     def read(self, book_id: str) -> dict:
         """The book's manifest (book.json): chapters, their audio files and sentence timestamps."""
-        d = self._dir(book_id)
-        m = _read_manifest(d)
-        for pos, c in enumerate(m.get("chapters", [])):
-            c["number"] = chapter_number(c, pos, m)  # books before D-035 have none
-            if "size_bytes" not in c or "updated_ms" not in c:  # books before D-038: from the file itself
-                try:
-                    st = (d / c["audio"]).stat()
-                    c.setdefault("size_bytes", st.st_size)
-                    c.setdefault("updated_ms", st.st_mtime_ns // 1_000_000)
-                except OSError:
-                    c.setdefault("size_bytes", 0)
-                    c.setdefault("updated_ms", 0)
-        return m
+        return _opened(self._dir(book_id))
 
     def file(self, book_id: str, name: str) -> Path:
         """One file of a book (chapter audio or cover); only plain names inside the book's folder."""
@@ -115,10 +104,10 @@ class Library:
         Files that are not chapter audio (the cover) become "Book Title - cover.jpg". Falls back to the stored name.
         """
         f = self.file(book_id, name)
-        m = _read_manifest(f.parent)
+        m = _opened(f.parent)
         book = _safe_name_part(m.get("title") or "")
-        chapters = m.get("chapters") or []
-        numbers = [chapter_number(ch, pos, m) for pos, ch in enumerate(chapters)]
+        chapters = m["chapters"]
+        numbers = [ch["number"] for ch in chapters]
         width = max(2, len(str(max([m.get("chapters_total") or 0, len(chapters), *numbers]))))
         stem = None
         for ch, number in zip(chapters, numbers):

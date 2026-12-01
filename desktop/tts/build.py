@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -33,12 +32,14 @@ from typing import Callable
 
 import numpy as np
 
-from ..core.files import replace_file
 from ..core.language import LANGUAGE_NAMES, check_language, detect_language
 from ..core.parse import Book, load_book
 from ..core.segment import split_text
 from ..paths import DataPaths
 from .backend import Backend, chosen, create
+from .manifest import FORMAT as MANIFEST_FORMAT
+from .manifest import NAME as MANIFEST_NAME
+from .manifest import read_manifest, write_manifest
 
 SAMPLE_RATE = 24000  # Kokoro's; a backend passes its own
 SENTENCE_GAP_S = 0.25
@@ -95,29 +96,6 @@ def select_chapters(chapters: str | list[int] | None, count: int) -> list[int]:
 def chapter_text_sha1(text: str) -> str:
     """Identifies a chapter's text, so a chapter edited after it was converted can be told apart."""
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
-
-
-_AUDIO_NAME_RE = re.compile(r"ch(\d{3,})\.m4a")
-
-
-def chapter_number(chapter: dict, pos: int, manifest: dict) -> int:
-    """A manifest chapter's 1-based number in the cleaned book. Books written before D-035 have no "number": for a
-    full book the audio name holds the original index (empty chapters were skipped, so the position can be off);
-    an old --chapters test folder named its audio by place in the selection, so the number comes from its spec
-    when the spec selects exactly as many chapters as the folder holds, else from the position."""
-    if chapter.get("number"):
-        return int(chapter["number"])
-    spec = manifest.get("chapter_selection")
-    if not spec:
-        m = _AUDIO_NAME_RE.fullmatch(chapter.get("audio") or "")
-        return int(m.group(1)) + 1 if m else pos + 1
-    try:
-        selected = parse_chapter_spec(str(spec), 10**6)
-    except ValueError:
-        return pos + 1
-    if len(selected) == len(manifest.get("chapters") or []):
-        return selected[pos] + 1
-    return pos + 1  # an empty chapter inside the selection was skipped: which one is unknown
 
 
 def plan_chapters(book: Book, lang: str = "en") -> list[list[list[str]]]:
@@ -273,6 +251,12 @@ def build_book(
     if test_folder:
         book_id = f"{book_id}-ch{chapters.replace(' ', '').replace(',', '_')}"
     out_dir = out_root / book_id
+    kept: list[dict] = []
+    created = int(time.time())
+    if merge and (out_dir / MANIFEST_NAME).exists():
+        old = read_manifest(out_dir)  # an old format stops the run here, before anything is written (D-059)
+        created = old.get("created") or created
+        kept = list(old["chapters"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
     plans = plan_chapters(book, lang)
@@ -295,15 +279,8 @@ def build_book(
         cover_name = f"cover{book.cover_ext}"
         (out_dir / cover_name).write_bytes(book.cover)
 
-    manifest_path = out_dir / "book.json"
-    kept: list[dict] = []
-    created = int(time.time())
-    if merge and manifest_path.exists():
-        old = json.loads(manifest_path.read_text(encoding="utf-8"))
-        created = old.get("created") or created
-        for pos, c in enumerate(old.get("chapters", [])):
-            kept.append({**c, "number": chapter_number(c, pos, old)})  # old books: fill in the number once
     manifest = {
+        "format": MANIFEST_FORMAT,
         "id": book_id,
         "title": book.title,
         "author": book.author,
@@ -318,15 +295,13 @@ def build_book(
         "chapters": kept,
     }
 
-    def write_manifest() -> None:
+    def save() -> None:
         manifest["chapters"].sort(key=lambda c: c["number"])
         for pos, c in enumerate(manifest["chapters"]):
             c["index"] = pos
         manifest["duration_ms"] = sum(c["duration_ms"] for c in manifest["chapters"])
         manifest["complete"] = wanted <= {c["number"] for c in manifest["chapters"]}
-        tmp = manifest_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-        replace_file(tmp, manifest_path)  # the server may be reading it (D-058)
+        write_manifest(out_dir, manifest)
 
     def check_cancel() -> None:
         if cancel is not None and cancel.is_set():
@@ -350,7 +325,7 @@ def build_book(
         written = (out_dir / audio_name).stat()
         manifest["chapters"] = [c for c in manifest["chapters"] if c["number"] != idx + 1]
         manifest["chapters"].append({
-            "index": 0,  # set in write_manifest
+            "index": 0,  # set in save()
             "number": idx + 1,
             "title": chapter.title,
             "audio": audio_name,
@@ -362,9 +337,9 @@ def build_book(
             "text_sha1": chapter_text_sha1(chapter.text),
             "sentences": sentences,
         })
-        write_manifest()  # partial books are already playable
+        save()  # partial books are already playable
 
-    write_manifest()
+    save()
     if manifest["complete"]:
         shutil.rmtree(cache, ignore_errors=True)
     else:  # other chapters' cached sentences stay, so an interrupted selection still resumes

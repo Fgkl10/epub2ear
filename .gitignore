@@ -8,6 +8,7 @@ __pycache__/
 *.wav
 /uploads/
 /drafts/
+/backups/
 cache_install.log
 *.egg-info/
 build/
