@@ -110,9 +110,8 @@ versions pinned in `constraints.txt`. `-CheckOnly` only checks, and `-Cpu` picks
 `-ExecutionPolicy Bypass` applies to this one run only.
 
 **Updating:** install the newest app first ([Get the APK](#get-the-apk)). Then stop the server, and run `git pull` and
-the same `install.ps1` command again. App 0.8.0 and older can't stream, or show covers from the PC, with the current
-server. Downloads still work. Until a newer release is out, use the `master` build from Actions. Reload the web page
-if it's open in a browser.
+the same `install.ps1` command again. To stream, or show covers from the PC, the current server needs app 0.9.0 or
+newer. Older apps can still download. Reload the web page if it's open in a browser.
 
 By hand, instead of `install.ps1` (Python 3.10, 3.11 or 3.12):
 
