@@ -122,6 +122,13 @@ def test_api03_page_calls_only_existing_v1_routes():
     assert "<script>" not in html and "<style>" not in html  # markup only; code and style are separate files
 
 
+def test_ui41_page_loads_the_library_without_jobs():
+    """Text only: '' is the value for "no jobs", so starting with it left the Library tab blank."""
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "let lastJobsSig = null;" in js
+    assert "{ await loadBooks(); lastJobsSig = sig; }" in js  # saved after loading, so a failure is tried again
+
+
 def test_api04_backend_has_no_http_in_it():
     for name in ("errors", "worker", "speech", "jobs", "drafts", "library", "samples", "assets"):
         src = (PROJECT / "desktop" / "server" / f"{name}.py").read_text(encoding="utf-8")

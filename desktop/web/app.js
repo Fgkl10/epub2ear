@@ -505,7 +505,7 @@ async function quickConvert(id, btn) {
   pollNow();
 }
 
-let lastJobsSig = '';
+let lastJobsSig = null;  // the jobs when the library was last loaded. Not '': that's "no jobs", and it must load then too
 const pollNow = () => refresh();  // one extra refresh; the 2 s interval keeps running
 async function refresh() {
   try {
@@ -520,7 +520,7 @@ async function refresh() {
     }).join('')}</div>` : `<div class="muted">${t('job.empty')}</div>`;
     document.querySelectorAll('[data-canceljob]').forEach(el => el.onclick = () => cancelConversion(`/jobs/${el.dataset.canceljob}`));
     const sig = jobs.map(j => j.status + j.done).join();
-    if (sig !== lastJobsSig) { lastJobsSig = sig; loadBooks(); }
+    if (sig !== lastJobsSig) { await loadBooks(); lastJobsSig = sig; }  // only once loaded: a failure is tried again
   } catch (e) { /* server restarting: try again on the next tick */ }
 }
 
