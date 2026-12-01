@@ -490,7 +490,7 @@ Status: Accepted · Amends A-020
 Context: Every build that wasn't from a tag was called 0.5.0, even after v0.7.0. The user installed a new `master`
 build and couldn't tell it was newer.
 Decision: Without `VERSION_NAME`, `versionName` is `git describe --tags --match "v[0-9]*" --always` without the `v`:
-`0.8.0` on the tag, `0.8.0-3-gabc1234` three commits after it. Without tags (a shallow checkout, as in `ci.yml`) it
+`0.8.0` on the tag, `0.8.0-3-gabc1234` three commits after it. Without tags (a shallow checkout, as in `ci.yml`'s `android` job) it
 is only the commit, and outside git `dev`. A release still takes its name from its tag, and `versionCode` is
 unchanged.
 Why: It names the exact commit, and there is no number to update by hand. A `0.8.0-dev` name would read as older than
@@ -531,4 +531,7 @@ Consequences:
 - Opening Settings sends one more request, and it isn't repeated while Settings stays open.
 - The reason for "couldn't check" isn't shown next to it. The speech engine section usually shows it, from its own
   requests.
+- An answer that isn't the PC's, such as a Wi-Fi login page, also shows "couldn't check". **Known gap, older than this:**
+  the speech engine section catches only `IOException`, so such an answer can still crash Settings there. Found by
+  reading the code, not reproduced.
 - The screen has no automated test; the model does (AND-03c). Not run on a phone yet (AND-M60).
