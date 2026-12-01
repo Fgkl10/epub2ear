@@ -66,7 +66,7 @@ keyword, then read only that entry.
 | D-038 | Cancel a conversion, chapter versions | tts, server, web | Older books amended by D-059 | here |
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
-| D-041 | README in three languages; MIT license | repo | exception to "everything in English" | here |
+| D-041 | README in three languages; MIT license | repo | exception to "everything in English"; checked by DOC-03 | here |
 | D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059 | here |
 | D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021 | here |
 | D-044 | Optional Kokoro v1.1-zh for better Chinese voices | tts, server, web | Amends D-031, D-028 | here |
@@ -518,8 +518,9 @@ in the repository is written in English.
 - The code is MIT-licensed (`LICENSE`, the user's choice). The README notes that some dependencies are AGPL-3.0
   (PyMuPDF, EbookLib) and that Kokoro-82M is Apache-2.0.
 **Why:** Chinese-speaking users can read the setup in their language. The license makes reuse terms clear.
-**Consequences:** CLAUDE.md's Language rule names this exception. A README change must be made in all three files in the same PR. The vendor steps are written from
-the vendors' documented settings; only Xiaomi HyperOS was tried on a real phone.
+**Consequences:** CLAUDE.md's Language rule names this exception. A README change must be made in all three files in the same PR. CI
+checks that their structure, commands, code, links and numbers match, but not their wording (DOC-03). The vendor steps
+are written from the vendors' documented settings; only Xiaomi HyperOS was tried on a real phone.
 
 ## D-042 Chinese books: language detection, cleaning rules, sentences
 Status: Accepted · Milestone: M7 (Chinese voices)

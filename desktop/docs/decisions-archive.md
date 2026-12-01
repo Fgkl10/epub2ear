@@ -197,7 +197,7 @@ those words are far more common on their own than glued. Measured on Kokology: e
 reads correctly except the 3 letters docTR did not read at all.
 `is_scanned` sends a PDF to OCR when nearly every page is one full-page image, even with a real text layer. A
 born-digital PDF that puts a full-page background image on every page would be OCRed too, and without docTR it
-now fails with the install hint where it used to convert from its text layer (SCAN-16, a known gap).
+now fails with the install hint where it used to convert from its text layer (SCAN-22, a known gap).
 
 ## D-022 Quiz answers are read right after each question when the book numbers both the same
 Status: Accepted · Milestone: M3
