@@ -159,7 +159,7 @@ to work on any Android phone. Each maker hides "let this app run in the backgrou
 Decision: `BackgroundTips.vendorOf(Build.MANUFACTURER, Build.BRAND)` picks one of Xiaomi (also Redmi, POCO),
 Huawei/Honor, Samsung, OPPO (also OnePlus, realme), vivo (also iQOO) or Other. The section "Playing with the screen
 off" shows a general line plus that maker's steps (a string per vendor) and keeps the **Open app info** button. The
-README has the same table and links dontkillmyapp.com.
+user guide (`docs/guide.md`, desktop D-069) has the same table and links dontkillmyapp.com.
 Why: Showing only the relevant steps is shorter than a list for every maker; the brand fallback catches phones whose
 manufacturer field is unusual. A pure function is unit-tested (`BackgroundTipsTest`).
 Consequences: The steps follow each vendor's documented settings and change between OS versions; only the Xiaomi
