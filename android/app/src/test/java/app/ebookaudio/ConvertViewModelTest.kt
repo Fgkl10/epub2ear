@@ -263,11 +263,72 @@ class ConvertViewModelTest {
     fun aRefusedConvertCanBeTriedAgain() = test {
         vm.resume()
         runCurrent()
-        pc.failure = ApiError(409, "No")
-        vm.openDialog("d1")
-        runCurrent()
+        pc.refused["draft d1"] = ApiError(409, "No")
+        openDialog()
         assertNull(state.dialog)
         assertTrue(state.starting.isEmpty())
-        assertEquals("No", (state.error as UiError.Failed).cause.message)
+        assertEquals("No", state.actionError?.message)
+        pc.refused.clear()
+        openDialog() // the next action clears the error
+        assertNull(state.actionError)
+
+        pc.refused["approve d1 af_heart 1.0 [2, 3]"] = ApiError(409, "Not now")
+        vm.convert()
+        runCurrent()
+        assertTrue(state.starting.isEmpty()) // its button works again
+        assertEquals("Not now", state.actionError?.message) // the refresh after it worked
+        assertNull(state.error)
+        pc.refused.clear()
+        openDialog()
+        vm.convert()
+        runCurrent()
+        assertNull(state.actionError)
+        assertEquals(2, pc.count("approve d1 af_heart 1.0 [2, 3]"))
+    }
+
+    @Test
+    fun anActionsErrorStaysUntilTheNextAction() = test {
+        val shown = vm.resume()
+        runCurrent()
+        pc.refused["cancelJob j1"] = ApiError(409, "Already done")
+        vm.ask(ConfirmAction.CancelJob("j1"))
+        vm.confirm()
+        runCurrent()
+        assertEquals("Already done", state.actionError?.message)
+        advanceTimeBy(10_001) // the list is read again and again
+        assertEquals("Already done", state.actionError?.message)
+        assertNull(state.error)
+
+        pc.failure = IOException("timeout") // both are kept
+        advanceTimeBy(2_001)
+        assertEquals(UiError.CantReach("http://pc:8000"), state.error)
+        assertEquals("Already done", state.actionError?.message)
+        pc.failure = null
+        advanceTimeBy(2_001)
+        assertNull(state.error)
+        shown.cancel() // the phone is turned
+        vm.resume()
+        runCurrent()
+        assertEquals("Already done", state.actionError?.message)
+
+        vm.ask(ConfirmAction.DiscardDraft("d1")) // only asked: nothing is done yet
+        assertEquals("Already done", state.actionError?.message)
+        vm.confirm()
+        runCurrent()
+        assertNull(state.actionError)
+    }
+
+    @Test
+    fun pairingAgainDropsAnActionsError() = test {
+        vm.resume()
+        runCurrent()
+        pc.refused["cancelJob j1"] = ApiError(409, "Already done")
+        vm.ask(ConfirmAction.CancelJob("j1"))
+        vm.confirm()
+        runCurrent()
+        assertEquals("Already done", state.actionError?.message)
+        paired = FakeConvertApi("http://other:8000")
+        advanceTimeBy(2_001)
+        assertNull(state.actionError)
     }
 }

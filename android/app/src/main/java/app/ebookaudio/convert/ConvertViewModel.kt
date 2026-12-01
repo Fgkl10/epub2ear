@@ -27,7 +27,10 @@ data class ConvertUiState(
     /** Null until the PC has answered. */
     val drafts: List<Draft>? = null,
     val jobs: List<Job> = emptyList(),
+    /** Why the last refresh failed. The next one that works clears it. */
     val error: UiError? = null,
+    /** Why the last action failed. It stays until the next action, whatever the refreshes say (A-030). */
+    val actionError: IOException? = null,
     val notPaired: Boolean = false,
     /** The PC must be updated first (A-028): nothing is loading. */
     val tooOld: Boolean = false,
@@ -127,11 +130,13 @@ class ConvertViewModel(
     private fun update(a: ConvertApi, change: (ConvertUiState) -> ConvertUiState) =
         state.update { if (it.api === a) change(it) else it }
 
+    /** Runs an action. It clears the last action's error first. */
     private suspend fun attempt(a: ConvertApi, block: suspend () -> Unit) {
+        update(a) { it.copy(actionError = null) }
         try {
             block()
         } catch (e: IOException) {
-            update(a) { it.copy(error = UiError.Failed(e)) }
+            update(a) { it.copy(actionError = e) }
         }
     }
 

@@ -46,10 +46,11 @@ class MainDispatcherRule : TestWatcher() {
     override fun finished(description: Description) = Dispatchers.resetMain()
 }
 
-/** Answers calls by name: [failure] fails them, and [hold] makes the next one wait. */
+/** Answers calls by name: [failure] fails all of them, [refused] only the ones it names, and [hold] makes the next one wait. */
 open class FakePc {
     val calls = mutableListOf<String>()
     var failure: IOException? = null
+    val refused = mutableMapOf<String, IOException>()
     private val held = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     /** The next call named [name] reads its answer now, but returns it only when the result is completed. */
@@ -59,7 +60,7 @@ open class FakePc {
 
     protected suspend fun <T> answer(name: String, value: () -> T): T {
         calls += name
-        val error = failure
+        val error = failure ?: refused[name]
         val result = if (error == null) value() else null
         // like ApiClient: cancelling doesn't stop a blocking request, only its answer is dropped
         held.remove(name)?.let { withContext(NonCancellable) { it.await() } }

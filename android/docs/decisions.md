@@ -51,7 +51,8 @@ keyword, then read only that entry.
 | A-026 | Scan language on upload | convert, api | desktop D-054 | here |
 | A-027 | One saved download list, worked through by one job | download, library, settings | amends A-006 | here |
 | A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
-| A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone) | here |
+| A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone); errors amended by A-030 | here |
+| A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -464,5 +465,19 @@ Consequences:
 - If the voice dialog was still loading when the user left the tab, it opens when they come back.
 - Library messages that arrive on another screen show on returning to Library.
 - A sample that is playing stops when the phone is turned.
-- As before, after a failed action on Convert the list is read again, which clears the error if it works. The error
-  may be too brief to read (AND-G14).
+- As before, after a failed action on Convert the list was read again, which cleared the error if it worked. Fixed in
+  A-030.
+
+## A-030 An action's error on Convert stays until the next action
+Status: Accepted · Amends A-029
+Context: Actions and refreshes shared one error. The list is read again right after an action and every 2 s, so a
+refused action's error could go before it was read.
+Decision: `ConvertUiState` has two errors. `error` is the last refresh's, and the next one that works clears it.
+`actionError` is the last action's. It stays until the next action starts: Convert on a book, the dialog's convert
+button, or Yes to a question. Opening a question doesn't clear it. The screen shows both, or one if the texts are the
+same.
+Why: The user chose this (2026-12-01). An action's error is about what the user did, so a refresh can't make it out of
+date.
+Consequences:
+- The error has no close button. It also goes when the phone is paired again or the app's process ends.
+- If the PC couldn't be reached during an action, that message stays after the PC is back, until the next action.
