@@ -396,6 +396,9 @@ Each component documents its workflows, architecture, design decisions and test 
 # Python: tests (no GPU needed; a fake TTS is used)
 .venv\Scripts\python -m pytest tests/ -v
 
+# Python: convert one made-up chapter with the real Kokoro (needs a GPU, or --cpu; --lang zh for Chinese)
+.venv\Scripts\python -m tests.smoke
+
 # Python: lint and types
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m ruff check .
@@ -406,7 +409,7 @@ cd android
 .\gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-CI (GitHub Actions) runs all of these on every pull request. Work happens in one branch and one pull request per milestone.
+CI (GitHub Actions) runs all of these on every pull request, except the real Kokoro conversion. Work happens in one branch and one pull request per milestone.
 A change to a flow, a module boundary, a data format or a design choice updates the component docs (`desktop/docs/`,
 `android/docs/`) in the same pull request.
 

@@ -38,7 +38,7 @@ keyword, then read only that entry.
 | D-010 | Single-worker in-memory job queue | server | | [archive](decisions-archive.md) |
 | D-011 | LAN discovery via mDNS plus a QR code | server | | [archive](decisions-archive.md) |
 | D-012 | Dependency-free single-file web UI | web | | [archive](decisions-archive.md) |
-| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy), D-064 (pinned versions); amended by D-062 (systems, Python versions) | [archive](decisions-archive.md) |
+| D-013 | CI with a lighter dependency set | tests, CI | Extended by D-060 (ruff, mypy), D-064 (pinned versions), D-065 (smoke test); amended by D-062 (systems, Python versions) | [archive](decisions-archive.md) |
 | D-014 | Synthetic EPUB fixtures built at test time | tests | | [archive](decisions-archive.md) |
 | D-015 | Lenient HTML parser for XHTML | core | | [archive](decisions-archive.md) |
 | D-016 | Skip EPUB front matter | core | Amended by D-042 (Chinese titles) | [archive](decisions-archive.md) |
@@ -87,9 +87,10 @@ keyword, then read only that entry.
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 | D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
-| D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060 | here |
+| D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060; extended by D-065 | here |
 | D-063 | One version number, from the git tags | server, web, CI | Extends D-033 (`pyproject.toml`), D-056 (`desktop/version.py`); android A-033 | here |
 | D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned) | here |
+| D-065 | A smoke test with the real Kokoro, run by hand | tests | Extends D-013, D-062 | here |
 
 ---
 
@@ -1428,3 +1429,29 @@ before changing anything means a problem leaves the install as it was.
 - **Not tested:** a PC without an NVIDIA GPU (the real CPU install), a real install with Python 3.11 or 3.12 (CI
   installs only its own packages there), newer GPUs, and the double-click itself. Resolving shows that the versions fit
   together on those Pythons, not that they run.
+
+## D-065 A smoke test with the real Kokoro, run by hand
+Status: Accepted · Extends D-013, D-062
+**Context:** Every automated test uses a fake voice, and CI has no PyTorch or Kokoro. A change that breaks real speech,
+such as a new package version, passes them all.
+**Decision:** `python -m tests.smoke` cleans and converts a made-up one-chapter book with the real Kokoro and ffmpeg,
+in English, or in Chinese with `--lang zh`.
+- It uses a temporary folder as its data folder and deletes it at the end. So it never touches the library, drafts or
+  settings. Models come from the project's cache, and missing ones are downloaded as usual. In a new `.venv`, the first
+  English run also installs spaCy's `en_core_web_sm` there (D-064).
+- **What it checks:** `book.json` has the cleaned book's sentences, and their times follow each other and span the
+  chapter. It decodes the audio and compares its length with `book.json`. The number of characters per second must be
+  plausible, and no sentence may be silent.
+- **Exit codes:** 0 passed, 1 failed, 77 skipped (no PyTorch, or it can't use a GPU). `--cpu` runs it without a GPU,
+  but still needs PyTorch. A PyTorch that is installed but can't be imported is a failure, not a skip.
+- pytest doesn't collect `tests/smoke.py`. `tests/test_smoke.py` tests its checks and exit codes in CI, with a tone
+  instead of a voice.
+**Why:** "The file exists" would also pass for silence. It is in `tests/` because a new top-level folder would be a
+component with its own docs. A skip has its own exit code, so it can't be taken for a pass.
+**Consequences:**
+- Nobody is reminded to run it. Run it after changing package versions, the converter or the Kokoro backend.
+- It can't tell whether the words are right: wrong or garbled speech of a normal length passes. Listen for that.
+- It calls `normalize()` and `build_book()` directly: the commands, the server, OCR, Piper and Azure aren't covered.
+- It uses the language's default voice. For Chinese, that is v1.1-zh's if it is installed, so one run never tests both
+  Chinese models.
+- A process that is killed leaves its folder (`epub2ear-smoke-*`) in the system's temp folder.

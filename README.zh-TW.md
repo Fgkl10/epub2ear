@@ -346,6 +346,9 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 # Python：測試（不需要顯示卡，使用模擬的 TTS）
 .venv\Scripts\python -m pytest tests/ -v
 
+# Python：用真正的 Kokoro 轉換一章虛構內容（需要顯示卡，或加 --cpu；中文加 --lang zh）
+.venv\Scripts\python -m tests.smoke
+
 # Python：程式碼檢查和型別檢查
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m ruff check .
@@ -356,7 +359,7 @@ cd android
 .\gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-CI（GitHub Actions）會在每個 Pull Request 上執行以上所有檢查。開發流程是每個里程碑一個分支、一個 Pull Request。
+CI（GitHub Actions）會在每個 Pull Request 上執行以上所有檢查（真正的 Kokoro 轉換除外）。開發流程是每個里程碑一個分支、一個 Pull Request。
 凡是改變流程、模組邊界、資料格式或設計決策的修改，都會在同一個 Pull Request 中更新元件文件（`desktop/docs/`、`android/docs/`）。
 
 **發布應用程式：** 每次推送到 `master` 且修改了 `android/` 時，都會建置一個已簽署的 APK（工作流程 `apk.yml`）。要發布正式版本，替提交加上標籤並推送：

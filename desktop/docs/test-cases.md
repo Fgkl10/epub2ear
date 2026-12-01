@@ -11,6 +11,7 @@ and each push to `master`: on Ubuntu and Windows, each with Python 3.10 and 3.12
 `requirements-ci.txt` (with the versions in `constraints.txt`, D-064) and `requirements-dev.txt`. ruff runs once and mypy only with 3.10. Cases for Windows only run
 on Windows. TTS-37 is skipped in CI, because `opencc` isn't in `requirements-ci.txt`. The `test` check passes only if all four
 combinations do, and it must pass before a PR can merge. Cases that need the real Kokoro model (TTS-*) stay manual, because CI does not install it.
+`python -m tests.smoke` converts one chapter with it (D-065, SMK-M01 to SMK-M03).
 
 Status legend: Automated · Manual · Gap
 
@@ -440,12 +441,29 @@ so nothing is installed, and the tests check that it makes and removes no files.
 | INS-11 | The versions fit together | `uv pip compile` of `requirements.txt`, `requirements-piper.txt` and torch 2.6.0, for Windows with Python 3.10, 3.11 and 3.12 and Linux with 3.10 and 3.12. Installs nothing | All five resolve | Manual, pass (2026-12-01) |
 | INS-M01 | Full install | `install.ps1` in a clean clone with a space in its path, Python 3.10 and an RTX 4060 Laptop GPU; then run it again | `2.6.0+cu124`, `pip check` is clean, and PyTorch can use the GPU. Apart from PyTorch, the packages pip lists have the versions from the known `.venv` (setuptools isn't in that list). The second run takes 35 s and leaves the same packages | Manual, pass (2026-12-01). It ran with setuptools 81.0.0; a later run updated an existing install to the final pins, where pip had already put 80.8.0 |
 | INS-M02 | Real Kokoro after the install | In that clone, with the project's model cache and `HF_HUB_OFFLINE=1`: clean and convert a made-up book with one chapter | 29 s of AAC audio. `pip check` is clean afterwards | Manual, pass (2026-12-01) |
-| INS-M03 | Chinese text handling after the install | In that clone, without a speech model: cn2an, jieba, misaki's Chinese G2P and opencc with setuptools 81.0.0; then only the jieba and misaki imports with 80.8.0 | All work with 81.0.0, but jieba shows a warning. With 80.8.0 they import without it | Manual, pass (2026-12-01). No Chinese book was converted |
+| INS-M03 | Chinese text handling after the install | In that clone, without a speech model: cn2an, jieba, misaki's Chinese G2P and opencc with setuptools 81.0.0; then only the jieba and misaki imports with 80.8.0 | All work with 81.0.0, but jieba shows a warning. With 80.8.0 they import without it | Manual, pass (2026-12-01). No Chinese book was converted in that clone. SMK-M02 converted a chapter in the project's own `.venv`, which has setuptools 80.8.0 |
 | INS-M04 | OCR and Piper after the install | `pip install --dry-run` with `requirements-ocr.txt`, then with `requirements-piper.txt` | torch isn't replaced, and torchvision is `0.21.0+cu124` | Manual, pass (2026-12-01, dry run only) |
 | INS-M05 | `-Cpu` with the CUDA build | `install.ps1 -Cpu` in that clone | Refused, nothing changed | Manual, pass (2026-12-01) |
 | INS-M06 | Server running | `install.ps1 -CheckOnly` in the project while its server runs | Names the processes, changes nothing and stops none of them | Manual, pass (2026-12-01) |
 | INS-M07 | `start.bat` | In that clone, from a terminal: a free port, then the same port again | The default browser opens and connects to the server. With the port taken: exit code 3, and the window waits for a key | Manual, pass (2026-12-01, Firefox). That no second page opened wasn't checked here (see CTX-12). Ctrl+C in its window stops the server: pass (2026-12-01, reported by the user). The double-click: not reported separately |
 | INS-G01 | Other PCs | No NVIDIA GPU (the real CPU install); a full install with Python 3.11 or 3.12; newer GPUs; a step that fails partway | **Gap:** not run. Only Python 3.10 and 3.14 are installed on this PC | Gap |
+
+## Smoke test (`tests/smoke.py`, `tests/test_smoke.py`, D-065)
+
+SMK-01 to SMK-03 and SMK-05 use the real ffmpeg and a tone as the voice. SMK-M01 to SMK-M03 are the script itself, with the real
+Kokoro.
+
+| ID | Case | Steps / input | Expected | Status |
+|---|---|---|---|---|
+| SMK-01 | A good book | The English and the Chinese book, with a tone as long as a voice would take | No problems; at least 6 sentences each | Automated `test_smk01_a_good_book_passes` |
+| SMK-02 | Bad speech | Sentence 3 is silent; 100 characters per second; 3 per second | Each is found, and nothing else | Automated `test_smk02_bad_speech_is_found` |
+| SMK-03 | A bad `book.json` | Not complete, two chapters, wrong language, a missing sentence, wrong file size, wrong duration, wrong sentence times | Each is found | Automated `test_smk03_a_bad_manifest_is_found` |
+| SMK-04 | Skipped | No PyTorch, also with `--cpu`; a PyTorch that can't use a GPU | Exit code 77 with the reason, nothing converted | Automated `test_smk04_skipped_without_a_gpu` |
+| SMK-05 | Exit codes and clean-up | `--cpu` with a PyTorch that can't use a GPU, with good and then bad speech | 0, then 1; the CPU is used; the temporary folder is gone both times | Automated `test_smk05_exit_codes_and_cleanup` |
+| SMK-06 | Broken PyTorch | PyTorch is there, but a package it imports is missing; also with `--cpu` | The error isn't caught, so Python exits with 1: not skipped | Automated `test_smk06_a_broken_pytorch_is_not_skipped` |
+| SMK-M01 | English on the GPU | `python -m tests.smoke` | Exit code 0 | Manual, pass (2026-12-01, RTX 4060 Laptop GPU, `HF_HUB_OFFLINE=1`): `af_heart`, 7 sentences, 30.6 s of audio in 47 s, temporary folder gone |
+| SMK-M02 | Chinese on the GPU | `python -m tests.smoke --lang zh` | Exit code 0 | Manual, pass (2026-12-01, the same PC): `zf_001` (v1.1-zh), 7 sentences, 35.9 s of audio in 48 s, temporary folder gone. Not run with v1.0's Chinese voices |
+| SMK-M03 | English on the CPU | `python -m tests.smoke --cpu` | Exit code 0 | Manual, pass (2026-12-01, the same PC, with the CUDA build): 30.6 s of audio in 66 s, temporary folder gone |
 
 ## Version (`desktop/version.py`, `pyproject.toml`, `tests/test_version.py`, D-063)
 
