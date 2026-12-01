@@ -26,6 +26,8 @@ Status legend: Automated · Manual · Gap
 | AND-06b | Values of a newer PC (A-028) | A draft and a job with a status and stage the app doesn't know, and an extra action | They read as `UNKNOWN`; the rest decodes | Automated `ConvertModelsTest.valuesOfANewerPcReadAsUnknown` |
 | AND-03 | The app decodes the server's JSON | Decode the fixtures | `Info`, `BookSummary`, `Book` decode; every `pair_url` parses; `Info.languages` is en and zh, each default among its voices; chapter audio names, sizes, times; sentences end at the chapter's duration; unknown fields ignored | Automated `ModelsTest` (`info`, `books`, `book`, `ignoresFieldsItDoesNotKnow`) |
 | AND-16 | The PC's settings decode (A-025) | Decode `settings_tts.json`, `voice_samples.json` (made by AND-01) and an engine fixed with `--tts` | Engine in use, each engine's `available` / `reason` / `note_key`, `fixed_by`; samples `{count, bytes}` | Automated `ConvertModelsTest.pcSettings` |
+| AND-03c | The PC's version (A-033) | Decode `info.json` and an `/info` without `version` | The version; empty from the older PC | Automated `ModelsTest.info`, `ModelsTest.infoFromAPcWithoutAVersion` |
+| AND-M60 | Versions in Settings (A-033) | With an updated PC, compare Settings ▸ PC with the footer of the PC's page and Android's app info. Turn the PC's server off and open Settings again. Unpair | Both versions are right. With the server off: "couldn't check", and Pair again and Unpair still work. Unpaired: only the app's version | Manual, **not run** |
 | AND-03b | An older PC without `languages` | Decode an `/info` with only `voices` and `default_voice` | One English language made from the flat list (A-021) | Automated `ModelsTest.infoFromAPcBeforeChineseVoices` |
 
 ## Convert tab (M4b, M12)

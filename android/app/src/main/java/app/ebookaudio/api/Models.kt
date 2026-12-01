@@ -18,6 +18,8 @@ val JSON = Json {
 @Serializable
 data class Info(
     @SerialName("api_version") val apiVersion: Int,
+    /** What the PC runs, only to show (desktop D-063); empty from a PC older than that. */
+    val version: String = "",
     val name: String = "",
     val url: String = "",
     val voices: List<String> = emptyList(),

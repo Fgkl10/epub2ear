@@ -184,6 +184,10 @@ flowchart TD
   J -- done --> L["Converting & converted: Listen (book screen), Review again"]
 ```
 
+Settings → **PC** (A-033): when Settings opens and the phone is paired, `GET /info` gives the PC's version. The line says
+"checking…", then the version, "unknown" (an older PC, or one that doesn't know) or "couldn't check". Pairing with
+another PC cancels the request and starts a new one. The app's own version always shows.
+
 Settings → **Speech engine on the PC** (A-025): `GET /settings/tts` and `GET /voices/samples` when Settings opens
 (paired only). Picking an engine sends `PUT /settings/tts`; an engine that isn't set up shows its reason instead, and
 a 409 (a conversion runs, or the PC's start fixed the engine) shows the PC's message. The Convert screen reads `/info`

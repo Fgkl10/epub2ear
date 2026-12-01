@@ -3,6 +3,7 @@
   "app.tagline": "使用本地 Kokoro、Piper 或 Azure TTS 将电子书转换为有声书。手机应用连接地址：",
   "app.unpaired": "此设备尚未配对：请扫描电脑页面上显示的二维码。",
   "app.not_paired": "未配对",
+  "app.version": "epub2ear 版本：{version}",
   "lang.label": "语言",
 
   "addr.summary": "其他地址（选择手机能访问的地址，例如 ZeroTier）",

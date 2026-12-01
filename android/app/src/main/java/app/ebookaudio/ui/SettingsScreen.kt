@@ -46,7 +46,7 @@ import app.ebookaudio.download.Downloads
 import app.ebookaudio.graph
 import kotlinx.coroutines.launch
 
-/** The paired PC, its speech engine (A-025), storage, the app's language (A-019), and how to keep the phone's battery saver from stopping playback (A-018). */
+/** The paired PC, its version and the app's (A-033), its speech engine (A-025), storage, the app's language (A-019), and how to keep the phone's battery saver from stopping playback (A-018). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit) {
@@ -79,6 +79,7 @@ fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit) {
                 Text(if (p != null) {
                     stringResource(R.string.pc_at, p.pcName.ifBlank { stringResource(R.string.settings_pc) }, p.baseUrl)
                 } else stringResource(R.string.not_paired))
+                VersionTexts(p)
                 Button(onClick = onPair) {
                     Text(stringResource(if (p != null) R.string.pair_again else R.string.pair_with_pc))
                 }

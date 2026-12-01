@@ -178,6 +178,7 @@ flowchart LR
 | `tts/models.py` | The optional Kokoro v1.1-zh (D-044): its voice list, whether it is installed, and a background install and remove. No torch import. | `ZhModel`, `zh_installed()`, `repo_of(voice)`, `ZH_VOICES` |
 | `tts/hub.py` | The Hugging Face cache for the engines (D-056): where a repository is, whether a file is cached (no network), download, and deleting a file with its blob. | `repo_dir`, `cached`, `download`, `delete_cached` |
 | `tts/build.py` | Orchestrates the pipeline: plan, synthesize (cached), stitch with silence gaps, compute timestamps, encode m4a with ffmpeg, write `book.json` after each chapter. The caller passes the data folders (`paths`). Stops with `Cancelled` between sentences when its `cancel` event is set (D-038). | `build_book(source, out_root=None, voice=None, speed, progress, backend=None, chapters, ignore_language, merge, cancel, *, paths) -> Path` (no backend: the chosen one, D-045; no `out_root`: `paths.library`), `CachedSynth(backend, voice, speed, dir)`, `Cancelled`, `encode_m4a`, `main()` (`--tts`) |
+| `version.py` | The version of this copy (D-063): `git describe`, else the installed package's version, else `unknown`. Never raises. `main()` calls it once and gives the result to `AppContext`. At the `desktop` root, and imports no package (LAY-02). | `app_version(project=PROJECT)` |
 | `server/context.py` | The only place that makes the server's parts and connects them (D-056). Making a context starts and writes nothing. `start()` loads the drafts and starts the workers. `close()` is for tests only: a real Ctrl+C must not cancel jobs (D-036). | `AppContext(paths, tts, port, advertise)`, `start()`, `close()`, `Ctx` (the routes' dependency) |
 | `server/status.py` | Every value the API sends for a draft's status and stage, a job's status and an error's code (D-057). `app.js` and the app's `Statuses.kt` mirror them (RULE-13, RULE-14). Each behaves like its text, also in an f-string, a set or JSON. | `DraftStatus`, `DraftStage`, `JobStatus`, `ErrorCode` |
 | `server/rules.py` | The convert rules, as pure functions (D-057). The API sends their results and the write routes check with them. | `stage()`, `default_chapters()`, `can_approve()`, `can_cancel_draft()`, `can_discard()`, `start_voice()`, `job_active()`, `draft_fields()`, `job_fields()` |
@@ -360,6 +361,9 @@ G2P) and `opencc-python-reimplemented` (Traditional → Simplified for pronuncia
 `mobi` (KindleUnpack, GPL-3.0-only) unpacks AZW3 and MOBI. It is pinned to 0.4.1 in `requirements.txt` and
 `requirements-ci.txt` (D-061). The unpacked book is in the system's temp folder (`epub2ear-kindle-*`) only while it is
 read. A process that is killed meanwhile leaves that folder behind.
+
+`pip install -e .` builds the package with `setuptools-scm`, which takes its version from the git tags (D-063). pip
+downloads it only for the build. git is optional: without it the version can be `unknown`.
 
 For development: ruff and mypy, pinned in `requirements-dev.txt`, with their settings in `pyproject.toml` (D-060).
 No module uses another module's `_private` names; `tests/test_layers.py` checks it, also for the tests (LAY-06).

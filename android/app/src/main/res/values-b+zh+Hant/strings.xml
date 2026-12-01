@@ -124,6 +124,11 @@
     <!-- settings -->
     <string name="settings_pc">電腦</string>
     <string name="pc_at">%1$s（%2$s）</string>
+    <string name="pc_version">電腦版本：%1$s</string>
+    <string name="app_version">應用程式版本：%1$s</string>
+    <string name="version_loading">正在檢查…</string>
+    <string name="version_failed">無法檢查</string>
+    <string name="version_unknown">未知</string>
     <string name="not_paired">未配對</string>
     <string name="pair_again">重新配對</string>
     <string name="unpair">取消配對</string>

@@ -4,12 +4,21 @@
 # (requirements.txt; OCR: requirements-ocr.txt). Installing this project never changes them.
 
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=80", "setuptools-scm>=10,<11"]
 build-backend = "setuptools.build_meta"
+
+# The version comes from the git tags (D-063). A running server asks git itself: desktop/version.py.
+[tool.setuptools_scm]
+version_scheme = "no-guess-dev"  # after 0.8.0 comes 0.8.0.post1.dev9, never a made-up 0.8.1
+fallback_version = "0+unknown"   # no git, e.g. a ZIP download (NO_GIT_VERSION in desktop/version.py)
+
+[tool.setuptools_scm.scm.git]
+# The default command, but only for our release tags
+describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--abbrev=40", "--match", "v[0-9]*"]
 
 [project]
 name = "epub2ear"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Convert EPUB, AZW3, MOBI, PDF and TXT books into sentence-timestamped audiobooks with local Kokoro TTS, served over the LAN"
 requires-python = ">=3.10,<3.13"
 dependencies = []
@@ -22,6 +31,9 @@ epub2ear-convert = "desktop.tts.build:main"
 ebook-server = "desktop.server.app:main"
 ebook-normalize = "desktop.core.normalize:main"
 ebook-convert = "desktop.tts.build:main"
+
+[tool.setuptools]
+include-package-data = false  # else setuptools-scm adds every file in git, such as desktop/docs (D-063)
 
 [tool.setuptools.packages.find]
 include = ["desktop*"]

@@ -53,8 +53,9 @@ keyword, then read only that entry.
 | A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
 | A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone); errors amended by A-030 | here |
 | A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
-| A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020 | here |
+| A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020; used by A-033 | here |
 | A-032 | AZW3 and MOBI can be uploaded | convert, ui | desktop D-061; amends A-013 | here |
+| A-033 | Settings shows the PC's version and the app's | ui, api | desktop D-063; uses A-031 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -512,3 +513,22 @@ Consequences:
 - On the Redmi K60E, Android gave the `.mobi` the Mobipocket type, and the `.azw3` and `.azw` files
   `application/octet-stream`. Picking, "Open with" (`.mobi`) and Share (`.azw3`) work there (AND-M58), and
   an `.azw3` is refused as an already-cleaned book (AND-M59). No file came with an Amazon type.
+
+## A-033 Settings shows the PC's version and the app's
+Status: Accepted · Desktop D-063 · Uses A-031
+Context: The PC's version is now in `/info`, but the app ignored that field, and its own version was only in Android's
+app info. The user wants to see on the phone what the PC runs.
+Decision: Settings ▸ PC shows both versions, in the same `git describe` form. `VersionTexts.kt` gets the PC's from
+`/info` each time Settings opens, only when paired. While it waits it says "checking…". If that fails it says
+"couldn't check", and "unknown" is only for a PC from before D-063 or one that doesn't know its version. The app's own
+version comes from `PackageManager` and also shows when not paired.
+- The result belongs to one pairing, and the request uses that pairing's address. Pairing with another PC cancels it,
+  so a late answer from the PC before is never shown.
+- It is separate from the buttons and the speech engine section, so neither waits for it.
+Why: "unknown" must not also mean "offline". The two versions are only shown, never compared: a PC and an app from
+different commits can work together, and `api_version` is what tells whether they can.
+Consequences:
+- Opening Settings sends one more request, and it isn't repeated while Settings stays open.
+- The reason for "couldn't check" isn't shown next to it. The speech engine section usually shows it, from its own
+  requests.
+- The screen has no automated test; the model does (AND-03c). Not run on a phone yet (AND-M60).

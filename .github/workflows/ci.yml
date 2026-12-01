@@ -17,6 +17,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the version comes from the tags (D-063)
 
       - uses: actions/setup-python@v6
         with:
@@ -60,6 +62,17 @@ jobs:
           epub2ear-convert --help
           epub2ear-server --help
           ebook-server --help  # the old names stay as aliases (D-053)
+
+      - name: Check the version (D-063)
+        shell: bash
+        run: |
+          package="$(python -c 'from importlib.metadata import version; print(version("epub2ear"))' | tr -d '\r')"
+          app="$(python -c 'from desktop.version import app_version; print(app_version())' | tr -d '\r')"
+          git="$(git describe --tags --match 'v[0-9]*' --always)"
+          echo "package: $package, app: $app, git: $git"
+          [ "$app" = "${git#v}" ]
+          # Both start with the same release
+          [ "${package%%.post*}" = "${app%%-*}" ]
 
       - name: Run tests
         run: python -m pytest tests/ -v

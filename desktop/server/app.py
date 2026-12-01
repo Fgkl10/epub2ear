@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import PROJECT
 from ..paths import DataPaths
 from ..tts.manifest import MIGRATE_COMMAND, old_books
+from ..version import app_version
 from . import network
 from .api import API_VERSION, PREFIX, router, service_error
 from .context import AppContext
@@ -94,7 +95,7 @@ def main() -> None:
                     help="the TTS backend (also $EPUB2EAR_TTS); then the page can't change it. "
                          "Default: the one picked on the page, else kokoro")
     args = ap.parse_args()
-    ctx = AppContext(DataPaths.from_env(), tts=args.tts, port=args.port)
+    ctx = AppContext(DataPaths.from_env(), tts=args.tts, port=args.port, version=app_version())
     # Bad arguments stop the server here, before anything in the data folder is changed.
     try:
         ctx.speech.check_choice()
@@ -128,7 +129,7 @@ def main() -> None:
     adv = advertise(args.port, [a["address"] for a in addresses if _is_ipv4(a["address"])])
     # No phone addresses here: a phone needs the token, which only the QR code on the page carries (D-037). The page
     # lists every address with its own QR code.
-    print(f"\n  epub2ear server\n  On this PC:   http://localhost:{args.port}\n"
+    print(f"\n  epub2ear server {ctx.version}\n  On this PC:  http://localhost:{args.port}\n"
           f"  Phone:        scan the QR code at http://localhost:{args.port}\n"
           f"  API docs:     http://localhost:{args.port}/docs\n"
           f"  Speech:       {ctx.speech.backend().name}\n"

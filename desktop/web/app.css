@@ -87,3 +87,4 @@ details summary { cursor:pointer; font-weight:600; }
 }
 .tab { display: none; }
 .tab.on { display: block; }
+#version { margin-top: 32px; text-align: center; overflow-wrap: anywhere; }

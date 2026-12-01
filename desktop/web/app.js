@@ -86,6 +86,8 @@ async function loadInfo() {
     return;
   }
   const info = await r.json();
+  $('#version').textContent = t('app.version', { version: info.version });  // D-063
+  $('#version').hidden = false;
   addrs = info.urls;
   setVoiceLanguages(info.languages);
   OCR_ASSETS = info.ocr_assets || {};
