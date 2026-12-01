@@ -35,7 +35,7 @@ keyword, then read only that entry.
 | A-010 | API fixtures made from the real server | tests | | [archive](decisions-archive.md) |
 | A-011 | Convert tab: the web page's rules as tested pure functions | convert | amended by A-028: most rules come from the PC | [archive](decisions-archive.md) |
 | A-012 | Uploads streamed from the ContentResolver, resendable | api | | [archive](decisions-archive.md) |
-| A-013 | "Open with" / Share for book files | ui | | [archive](decisions-archive.md) |
+| A-013 | "Open with" / Share for book files | ui | File types amended by A-032 | [archive](decisions-archive.md) |
 | A-014 | Delete from PC on the phone | library | uses `DELETE /books/{id}` | [archive](decisions-archive.md) |
 | A-015 | Read-along in the player screen | player | same rules as desktop D-039 | here |
 | A-016 | Sleep timer in the playback service | player | | here |

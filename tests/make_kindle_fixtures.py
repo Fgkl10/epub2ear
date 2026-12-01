@@ -18,8 +18,8 @@ VARIANTS = {"kf8.azw3": [], "old.mobi": ["--mobi-file-type", "old"], "both.mobi"
 
 
 def kindle_spec() -> Spec:
-    """Front matter, three chapters (one with a footnote and its mark), and a bibliography. The cover is a real image,
-    because Calibre reads it."""
+    """Front matter, three chapters (one with a footnote and its mark), and a bibliography. main() replaces the cover
+    with a real image, because Calibre reads it."""
     return Spec(
         title="The Quiet Mill",
         author="Ada Fictional",

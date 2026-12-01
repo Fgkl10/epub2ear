@@ -30,7 +30,7 @@ keyword, then read only that entry.
 | D-002 | Synthesize one sentence at a time for exact timestamps | tts | | here |
 | D-003 | Gap ownership: end_ms equals the next start_ms | tts | | [archive](decisions-archive.md) |
 | D-004 | pysbd segmentation, 350-character cap | core | | here |
-| D-005 | Uniform `Book` model | core | | here |
+| D-005 | Uniform `Book` model | core | Extended by D-061 (AZW3, MOBI) | here |
 | D-006 | One m4a per chapter, AAC 64 kbps mono | tts | | [archive](decisions-archive.md) |
 | D-007 | Per-sentence disk cache for resumable builds | tts | | [archive](decisions-archive.md) |
 | D-008 | Write the manifest after every chapter | tts | | [archive](decisions-archive.md) |
@@ -44,7 +44,7 @@ keyword, then read only that entry.
 | D-016 | Skip EPUB front matter | core | Amended by D-042 (Chinese titles) | [archive](decisions-archive.md) |
 | D-017 | `--chapters` conversions go to their own folder | tts | Amended by D-035 | [archive](decisions-archive.md) |
 | D-018 | Refuse unsupported languages, judged from the text | core, tts | Amended by D-042 (Chinese) | here |
-| D-019 | Clean every book into a standard EPUB | core, server | Web part superseded by D-029 | [archive](decisions-archive.md) |
+| D-019 | Clean every book into a standard EPUB | core, server | Web part superseded by D-029; extended by D-061 (AZW3, MOBI) | [archive](decisions-archive.md) |
 | D-020 | Cut chapters only at confirmed headings | core | Refined by D-024, D-025 | here |
 | D-021 | Scanned PDFs read with docTR (optional) | ocr | Extended by D-030, D-054 | [archive](decisions-archive.md) |
 | D-022 | Quiz answers read right after each question | ocr | | [archive](decisions-archive.md) |
