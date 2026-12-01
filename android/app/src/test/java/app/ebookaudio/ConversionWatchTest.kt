@@ -14,6 +14,7 @@ import app.ebookaudio.convert.ConversionRunner.Result
 import app.ebookaudio.convert.ConversionWatch
 import app.ebookaudio.convert.ConvertViewModel
 import app.ebookaudio.convert.EndedConversion
+import app.ebookaudio.convert.WatchAnswer
 import app.ebookaudio.convert.WatchList
 import app.ebookaudio.convert.WatchProgress
 import app.ebookaudio.convert.WatchStage
@@ -199,13 +200,73 @@ class ConversionRunnerTest {
     }
 
     @Test
-    fun checksEvery30SecondsAndSeesWhatIsAddedMeanwhile() = runTest(main.dispatcher) {
+    fun aNewConversionIsCheckedEvery10SecondsForTwoMinutes() = runTest(main.dispatcher) {
         pc.jobs = listOf(job("j1", JobStatus.RUNNING))
         watch("j1")
         val run = async { runner.run() }
         runCurrent()
+        advanceTimeBy(10_001)
+        assertEquals(2, pc.count("jobs"))
+        pc.failure = IOException("no route") // quick checks that fail don't count towards the retry
+        advanceTimeBy(10_000L * ConversionRunner.MAX_FAILURES)
+        assertTrue(run.isActive)
+        pc.failure = null
+        clock = ConversionRunner.QUICK_MS
+        advanceTimeBy(10_000) // the last quick wait
+        val before = pc.count("jobs")
+        advanceTimeBy(29_000)
+        assertEquals(before, pc.count("jobs"))
+        watch("j2") // a newer one: quick again after this wait
+        pc.jobs = listOf(job("j1", JobStatus.RUNNING), job("j2", JobStatus.RUNNING))
+        advanceTimeBy(1_001)
+        assertEquals(before + 1, pc.count("jobs"))
+        advanceTimeBy(10_000)
+        assertEquals(before + 2, pc.count("jobs"))
+        pc.jobs = listOf(job("j1", JobStatus.DONE), job("j2", JobStatus.DONE))
+        assertEquals(Result.DONE, run.await())
+    }
+
+    @Test
+    fun theConvertScreensAnswersAreUsedAtOnce() = runTest(main.dispatcher) {
+        fun screen(vararg jobs: Job, on: String = PC) = store.answers.trySend(WatchAnswer(on, emptyList(), jobs.toList()))
+        watch("j1")
+        screen(job("j1", JobStatus.DONE)) // from before the run: not used
+        pc.jobs = listOf(job("j1", JobStatus.RUNNING))
+        val run = async { runner.run() }
+        runCurrent()
+        assertEquals(listOf("progress j1"), said)
+        repeat(3) { // not found by the screen: doesn't count as a miss
+            screen()
+            runCurrent()
+        }
+        assertEquals(0, store.list.value.items.single().misses)
+        screen(job("j1", JobStatus.DONE))
+        runCurrent()
+        assertTrue(run.isCompleted)
+        assertEquals(listOf("progress j1", "ended j1"), said)
+        assertEquals(1, pc.count("jobs"))
+
+        watch("j2")
+        pc.jobs = listOf(job("j2", JobStatus.RUNNING))
+        val paired2 = async { runner.run() }
+        runCurrent()
+        paired = FakeConvertApi("http://other:8000")
+        screen(on = "http://other:8000") // another PC's answer: the pairing is looked at again
+        runCurrent()
+        assertEquals(Result.DONE, paired2.await())
+        assertTrue(watched().isEmpty())
+    }
+
+    @Test
+    fun checksEvery30SecondsAndSeesWhatIsAddedMeanwhile() = runTest(main.dispatcher) {
+        pc.jobs = listOf(job("j1", JobStatus.RUNNING))
+        watch("j1")
+        clock = ConversionRunner.QUICK_MS
+        val run = async { runner.run() }
+        runCurrent()
         assertEquals(listOf("drafts", "jobs"), pc.calls) // the drafts first
         watch("j2")
+        clock += ConversionRunner.QUICK_MS // not new any more when the next wait starts
         pc.jobs = listOf(job("j1", JobStatus.DONE), job("j2", JobStatus.RUNNING))
         advanceTimeBy(29_000)
         assertEquals(1, pc.count("jobs"))
@@ -219,6 +280,7 @@ class ConversionRunnerTest {
     @Test
     fun aShortCutIsWaitedForAndALongOneIsTriedAgainLater() = runTest(main.dispatcher) {
         watch("j1")
+        clock = ConversionRunner.QUICK_MS
         pc.failure = IOException("no route")
         val short = async { runner.run() }
         advanceTimeBy(ConversionRunner.POLL_MS * 3 + 1)
@@ -227,6 +289,7 @@ class ConversionRunnerTest {
         assertEquals(Result.DONE, short.await())
 
         watch("j2")
+        clock += ConversionRunner.QUICK_MS
         pc.failure = ApiError(503, "busy")
         assertEquals(Result.RETRY, runner.run())
         assertEquals(listOf<String?>("j2"), WatchStore(file).list.value.items.map { it.jobId })

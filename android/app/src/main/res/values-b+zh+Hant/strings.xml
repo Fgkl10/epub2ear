@@ -307,6 +307,7 @@
     <!-- notifications about conversions -->
     <string name="conv_channel">轉換進度</string>
     <string name="conv_ended_channel">轉換結果</string>
+    <string name="conv_checking">正在查詢電腦…</string>
     <string name="conv_cleaning">清理中</string>
     <string name="conv_waiting">等待轉換</string>
     <string name="conv_converting">轉換中</string>

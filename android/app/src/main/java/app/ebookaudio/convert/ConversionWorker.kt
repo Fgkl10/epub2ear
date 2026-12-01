@@ -49,6 +49,7 @@ class AppConversions(private val app: Context, private val store: WatchStore) : 
     override fun seen(pc: String, drafts: List<Draft>, jobs: List<Job>) {
         val now = System.currentTimeMillis()
         if (store.add { ConversionWatch.seen(it, pc, drafts, jobs, now) }) resume()
+        store.answers.trySend(WatchAnswer(pc, drafts, jobs))
     }
 
     /** Starts the job if something is watched. */
@@ -72,7 +73,7 @@ class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val notices = ConversionNotifier(applicationContext)
         // best effort: works while the app is open
         runCatching {
-            setForeground(foreground(notices.progress(WatchProgress(first.file, WatchStage.WAITING, count = items.size))))
+            setForeground(foreground(notices.progress(WatchProgress(first.file, WatchStage.CHECKING, count = items.size))))
         }
         val runner = ConversionRunner(graph.watches, { graph.api() }, object : ConversionNotices {
             override fun progress(progress: WatchProgress) {
@@ -122,6 +123,7 @@ class ConversionNotifier(private val ctx: Context) {
     fun progress(progress: WatchProgress): Notification {
         val percent = if (progress.total > 0) (progress.done * 100L / progress.total).toInt() else null
         val stage = ctx.getString(when (progress.stage) {
+            WatchStage.CHECKING -> R.string.conv_checking
             WatchStage.CLEANING -> R.string.conv_cleaning
             WatchStage.WAITING -> R.string.conv_waiting
             WatchStage.CONVERTING -> R.string.conv_converting

@@ -6,6 +6,7 @@ import app.ebookaudio.api.JSON
 import app.ebookaudio.api.Job
 import app.ebookaudio.api.JobStatus
 import app.ebookaudio.library.LocalLibrary
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,8 @@ data class WatchedItem(
     val draftId: String? = null,
     /** Checks in a row that didn't find it ([ConversionWatch.MAX_MISSES]). */
     val misses: Int = 0,
+    /** When it was added, by the phone's clock. */
+    val addedMs: Long = 0,
 ) {
     /** What [WatchList.notified] remembers it by. */
     val key: String? get() = jobId ?: draftId
@@ -42,7 +45,11 @@ data class WatchList(
     val nextNoticeId: Int = ConversionWatch.FIRST_NOTICE,
 )
 
-enum class WatchStage { CLEANING, WAITING, CONVERTING }
+/** What the Convert screen got from [pc]: used at once, between the app's own checks. */
+class WatchAnswer(val pc: String, val drafts: List<Draft>, val jobs: List<Job>)
+
+/** [CHECKING]: the PC hasn't answered yet. */
+enum class WatchStage { CHECKING, CLEANING, WAITING, CONVERTING }
 
 /** What the progress notification shows: one book, and how many are watched. */
 data class WatchProgress(val file: String, val stage: WatchStage, val done: Int = 0, val total: Int = 0, val count: Int = 1)
@@ -84,7 +91,7 @@ object ConversionWatch {
             return on.copy(items = on.items.map { if (it == waiting) it.copy(jobId = jobId, misses = 0) else it })
         }
         return on.copy(
-            items = on.items + WatchedItem(on.nextNoticeId, file, jobId, draftId),
+            items = on.items + WatchedItem(on.nextNoticeId, file, jobId, draftId, addedMs = now),
             nextNoticeId = on.nextNoticeId + 1,
             lastAnswerMs = now, // the PC has just answered
         )
@@ -101,8 +108,15 @@ object ConversionWatch {
     /**
      * Compares the list with the PC's answers. [drafts] must have been asked for before [jobs], so that a draft's job
      * is among them. It doesn't look at [Job.visible], which is already false when a job of over 10 minutes ends.
+     * Without [countMisses], what isn't found stays as it is: the Convert screen asks every 2 s, and for the jobs first.
      */
-    fun check(list: WatchList, drafts: List<Draft>, jobs: List<Job>, now: Long): WatchCheck {
+    fun check(
+        list: WatchList,
+        drafts: List<Draft>,
+        jobs: List<Job>,
+        now: Long,
+        countMisses: Boolean = true,
+    ): WatchCheck {
         val kept = mutableListOf<WatchedItem>()
         val ended = mutableListOf<EndedConversion>()
         val active = mutableListOf<WatchProgress>()
@@ -110,7 +124,8 @@ object ConversionWatch {
         fun keep(item: WatchedItem) { kept += item.copy(misses = 0) }
         fun end(item: WatchedItem, end: EndedConversion) { keep(item); ended += end }
         fun miss(item: WatchedItem) {
-            if (item.misses + 1 < MAX_MISSES) kept += item.copy(misses = item.misses + 1)
+            if (!countMisses) kept += item
+            else if (item.misses + 1 < MAX_MISSES) kept += item.copy(misses = item.misses + 1)
         }
 
         for (old in list.items) {
@@ -168,6 +183,9 @@ class WatchStore(private val file: File) {
     private val state = MutableStateFlow(load())
     val list: StateFlow<WatchList> = state.asStateFlow()
 
+    /** The Convert screen's latest answer, for [ConversionRunner]: only it posts notices, so none comes twice. */
+    val answers = Channel<WatchAnswer>(Channel.CONFLATED)
+
     /** Returns whether there is something new to watch. */
     @Synchronized
     fun add(change: (WatchList) -> WatchList): Boolean {
@@ -178,9 +196,15 @@ class WatchStore(private val file: File) {
 
     /** [ConversionWatch.check], or null when another PC's conversions are watched by now. */
     @Synchronized
-    fun check(pc: String, drafts: List<Draft>, jobs: List<Job>, now: Long): WatchCheck? {
+    fun check(
+        pc: String,
+        drafts: List<Draft>,
+        jobs: List<Job>,
+        now: Long,
+        countMisses: Boolean = true,
+    ): WatchCheck? {
         if (state.value.pc != pc) return null
-        return ConversionWatch.check(state.value, drafts, jobs, now).also { save(it.list) }
+        return ConversionWatch.check(state.value, drafts, jobs, now, countMisses).also { save(it.list) }
     }
 
     @Synchronized

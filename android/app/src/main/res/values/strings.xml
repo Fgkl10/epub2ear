@@ -322,6 +322,7 @@
     <!-- notifications about conversions -->
     <string name="conv_channel">Conversion progress</string>
     <string name="conv_ended_channel">Finished conversions</string>
+    <string name="conv_checking">Checking the PC…</string>
     <string name="conv_cleaning">Cleaning</string>
     <string name="conv_waiting">Waiting to convert</string>
     <string name="conv_converting">Converting</string>
