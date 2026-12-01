@@ -66,7 +66,7 @@ keyword, then read only that entry.
 | D-038 | Cancel a conversion, chapter versions | tts, server, web | Older books amended by D-059 | here |
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
-| D-041 | README in three languages; MIT license | repo | exception to "everything in English"; checked by DOC-03 | here |
+| D-041 | README in three languages; MIT license | repo | exception to "everything in English"; checked by DOC-03; amended by D-069 (shorter READMEs, user guide) | here |
 | D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059 | here |
 | D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021 | here |
 | D-044 | Optional Kokoro v1.1-zh for better Chinese voices | tts, server, web | Amends D-031, D-028 | here |
@@ -94,6 +94,7 @@ keyword, then read only that entry.
 | D-066 | `--host`, an upload limit, pairing checked before the upload is read; plain HTTP stays | server, web | Extends D-037, D-057 (`too_large`), D-064 (`--open`) | here |
 | D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; android A-035 | here |
 | D-068 | Dependabot for the actions and the app's libraries, not for Python | CI, android | Related to D-062 (required check), D-064 (Python pins), android A-002, A-020 | here |
+| D-069 | Short READMEs; a user guide in three languages; developer docs only in English | repo | Amends D-041; checked by DOC-03, DOC-04 | here |
 
 ---
 
@@ -502,7 +503,8 @@ Reloading on a switch is simpler and safer than re-rendering every list by hand.
 - A switch reloads the page: an open review or reader is left (the tab in the URL hash stays).
 
 ## D-041 README in three languages; MIT license
-Status: Accepted · Milestone: M6a
+Status: Accepted · Milestone: M6a · Amended by D-069: the READMEs are shorter, and the install and
+background-playback tables are in the user guide
 **Context:** The user asked for a formal, professional README, in Simplified and Traditional Chinese as well, and for
 the project to present itself as working on any Android phone, not only Xiaomi HyperOS. CLAUDE.md says everything
 in the repository is written in English.
@@ -1555,3 +1557,32 @@ has to merge. Major updates can need code changes, and in a group one of them wo
   alone covers the wrapper, or that a major update outside the group gets its own PR. Both are expected (CI-02).
 - Version updates only. Dependabot's security updates are off in the repository's settings, and this doesn't change
   them.
+
+## D-069 Short READMEs, a user guide, and English developer docs
+Status: Accepted · Amends D-041 · Related to android A-018
+**Context:** Each README had about 400 lines or more. Quick-start steps, rare options and developer notes were all on
+one page, in three languages.
+**Decision** (the user's choice):
+- **The READMEs stay in three languages** and keep what a new user needs: overview, features, requirements, install and
+  update, quick start, connecting a phone (with the security warning), getting the APK, the most common problems and
+  the license.
+- **`docs/guide.md` and its two translations** hold the rest of the user help: manual install, optional parts, the
+  command line, configuration, installing over USB, using the app, background playback, languages and more
+  troubleshooting.
+- **`docs/development.md` is only in English:** project structure, tests, building and releasing the app, and the
+  roadmap. The Chinese versions of those sections are gone.
+- The root `docs/` folder isn't a component. It holds user help and project-wide notes, so it doesn't have the four
+  component docs. Those stay in `<component>/docs/`.
+**Why:** A new user finds the install steps quickly, and Chinese readers keep all the user help. The component docs
+were already only in English, so the developer notes now match them.
+**Consequences:**
+- A change to a README or the guide is made in all three languages in the same PR. DOC-03 compares both with their
+  translations, but not their wording. DOC-04 checks their links, and that a Chinese page links to the Chinese guide
+  or README.
+- Links from elsewhere to a section that moved out of a README now open the README at its top. The v0.9.0 release
+  notes aren't affected, because they link to the README at that tag.
+- Two differences that DOC-03 can't see are fixed: both Chinese READMEs left Piper out of the first feature, and only
+  the Traditional Chinese one named Funtouch OS in the USB steps.
+- One statement changed in all three languages. The first feature said that books never leave your devices. That's
+  wrong with the Azure engine, which sends the text to Microsoft, so it now names that exception.
+- Azure is still marked as not tested against the real service.

@@ -1,4 +1,5 @@
-"""The Markdown docs: diagrams that render (DOC-01), unique test IDs (DOC-02) and translations that match (DOC-03)."""
+"""The Markdown docs: diagrams that render (DOC-01), unique test IDs (DOC-02), translations that match (DOC-03) and
+links that work (DOC-04)."""
 import os
 import re
 from collections import Counter
@@ -68,7 +69,7 @@ def test_doc02_test_ids_are_unique(component):
 
 # ---------------------------------------------------------------- translations (D-041)
 
-TRANSLATED = ["README.md"]
+TRANSLATED = ["README.md", "docs/guide.md"]
 LANGUAGES = ["zh-CN", "zh-TW"]
 # Written differently on purpose: what the translation says -> what the English says
 LOCAL = {"eastasia": "westeurope",  # the example Azure region
@@ -205,3 +206,62 @@ def test_doc03_the_check_finds_each_difference(old, new, what):
     assert old in CHINESE
     bad = differences(ENGLISH, CHINESE.replace(old, new))
     assert bad and all(what in line for line in bad), bad
+
+
+# ---------------------------------------------------------------- links in the user docs
+
+def in_language(name: str, lang: str) -> str:
+    return name.replace(".md", f".{lang}.md") if lang else name
+
+
+USER_DOCS = [in_language(name, lang) for name in TRANSLATED for lang in ["", *LANGUAGES]] + ["docs/development.md"]
+
+
+def without_code(text: str) -> str:
+    return re.sub(r"^\s*```.*?^\s*```", "", text, flags=re.M | re.S)
+
+
+def anchors(text: str) -> set[str]:
+    """GitHub's anchors: lower case, punctuation dropped, spaces as hyphens."""
+    heads = re.findall(r"^#+ (.+)$", without_code(text), flags=re.M)
+    return {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in heads}
+
+
+def bad_links(root: Path, name: str) -> list[str]:
+    page, bad = root / name, []
+    text = page.read_text(encoding="utf-8")
+    lang = next((x for x in LANGUAGES if name.endswith(f".{x}.md")), "")
+    own = {(root / in_language(n, x)).resolve() for n in TRANSLATED for x in ["", *LANGUAGES]
+           if name in [in_language(n, y) for y in ["", *LANGUAGES]]}  # the language links at the top
+    translated = {(root / in_language(n, x)).resolve(): x for n in TRANSLATED for x in ["", *LANGUAGES]}
+    for target in re.findall(r"\]\(([^)\s]+)\)", without_code(text)):
+        if "://" in target:
+            continue
+        path, _, anchor = target.partition("#")
+        file = (page.parent / path).resolve() if path else page.resolve()
+        if not file.exists():
+            bad.append(f"{target}: no such file")
+        elif anchor and anchor not in anchors(file.read_text(encoding="utf-8")):
+            bad.append(f"{target}: no such heading")
+        elif name != "docs/development.md" and file not in own and translated.get(file, lang) != lang:
+            bad.append(f"{target}: another language")
+    return bad
+
+
+@pytest.mark.parametrize("name", USER_DOCS)
+def test_doc04_links_work_and_stay_in_the_language(name):
+    assert bad_links(ROOT, name) == []
+
+
+def test_doc04_the_check_finds_bad_links(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/guide.md").write_text("# Guide\n", encoding="utf-8")
+    (tmp_path / "docs/guide.zh-CN.md").write_text("# 指南（电脑）\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Title\n", encoding="utf-8")
+    good = "[English](README.md) [a](#用法) [b](docs/guide.zh-CN.md#指南电脑) [c](https://example.com/x)\n# 用法\n"
+    wrong = ["[d](docs/none.md)", "[e](#没有)", "[f](docs/guide.zh-CN.md#没有)", "[g](docs/guide.md)"]
+    (tmp_path / "README.zh-CN.md").write_text(good, encoding="utf-8")
+    assert bad_links(tmp_path, "README.zh-CN.md") == []
+    (tmp_path / "README.zh-CN.md").write_text(good + "\n".join(wrong) + "\n```\n# 没有\n```\n", encoding="utf-8")
+    assert [b.split(": ")[1] for b in bad_links(tmp_path, "README.zh-CN.md")] == [
+        "no such file", "no such heading", "no such heading", "another language"]
