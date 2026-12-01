@@ -303,4 +303,16 @@
     <string name="dl_downloading">下載中</string>
     <string name="dl_failed">下載失敗：%1$s</string>
     <string name="dl_bad_data">電腦傳回的資料有誤</string>
+
+    <!-- notifications about conversions -->
+    <string name="conv_channel">轉換進度</string>
+    <string name="conv_ended_channel">轉換結果</string>
+    <string name="conv_cleaning">清理中</string>
+    <string name="conv_waiting">等待轉換</string>
+    <string name="conv_converting">轉換中</string>
+    <plurals name="conv_others">
+        <item quantity="other">另有 %1$d 本書</item>
+    </plurals>
+    <string name="conv_finished">轉換完成</string>
+    <string name="conv_failed">轉換失敗</string>
 </resources>

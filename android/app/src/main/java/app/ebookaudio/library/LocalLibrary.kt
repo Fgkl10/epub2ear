@@ -18,6 +18,8 @@ class LocalLibrary(val root: File) {
         private val ID = Regex("[a-z0-9-]{1,80}") // the PC's own book id rule (D-032)
         private val NAME = Regex("[A-Za-z0-9._-]{1,120}")
 
+        fun isId(id: String): Boolean = ID.matches(id)
+
         fun checkName(name: String): String {
             require(NAME.matches(name) && !name.startsWith(".")) { "Bad file name: $name" }
             return name

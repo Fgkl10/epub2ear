@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import app.ebookaudio.api.ApiClient
 import app.ebookaudio.api.MediaAuth
+import app.ebookaudio.convert.AppConversions
 import app.ebookaudio.convert.SampleStore
+import app.ebookaudio.convert.WatchStore
 import app.ebookaudio.download.AppDownloads
 import app.ebookaudio.download.DownloadActions
 import app.ebookaudio.download.DownloadQueue
@@ -62,6 +64,10 @@ class AppGraph(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val downloads: DownloadActions = AppDownloads(context.applicationContext, queue)
+
+    /** The conversions the app will say the end of, and what starts following them (A-036). */
+    val watches = WatchStore(File(context.filesDir, "conversions.json"))
+    val conversions = AppConversions(context.applicationContext, watches)
 
     private var client: Pair<Pairing, ApiClient>? = null
 

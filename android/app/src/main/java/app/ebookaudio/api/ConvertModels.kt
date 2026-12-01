@@ -120,6 +120,8 @@ data class Job(
     val error: String? = null,
     val created: Double = 0.0,
     @SerialName("draft_id") val draftId: String? = null,
+    /** The chapters (1-based) it converts. Null: all of them, or a PC older than A-036. */
+    val chapters: List<Int>? = null,
 )
 
 @Serializable

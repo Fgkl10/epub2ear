@@ -6,33 +6,28 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
+import androidx.work.workDataOf
 import app.ebookaudio.R
+import app.ebookaudio.UniqueJob
 import app.ebookaudio.api.Book
 import app.ebookaudio.api.BookChapter
 import app.ebookaudio.api.LibraryApi
 import app.ebookaudio.graph
 import app.ebookaudio.library.Versions
+import app.ebookaudio.networkRequest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.TimeUnit
 
 /**
  * What the screens do with downloads (A-027). The list is [DownloadQueue]; one WorkManager job works through it, so
@@ -40,7 +35,7 @@ import java.util.concurrent.TimeUnit
  */
 object Downloads {
     private const val WORK = "downloads"
-    private val scheduling = Mutex()
+    private val job = UniqueJob(WORK) { networkRequest(DownloadWorker::class.java, 10).build() }
 
     /** Queues [chapters] of [book], as the PC lists them. */
     fun add(context: Context, book: Book, chapters: List<BookChapter>): List<BookChapter> =
@@ -56,6 +51,17 @@ object Downloads {
             val server = api.book(bookId)
             add(app, server, Versions.toDownload(app.graph.library.book(bookId), server, wanted))
         }.await()
+    }
+
+    /**
+     * [addAll] as a background job called [name], which keeps trying while the PC can't be reached (A-036). Returns
+     * once the job is saved. Null [wanted]: every chapter. While a job with that name waits, another isn't added.
+     */
+    suspend fun addLater(context: Context, name: String, bookId: String, wanted: IntArray?) {
+        val input = if (wanted == null) workDataOf(DownloadWorker.BOOK to bookId)
+            else workDataOf(DownloadWorker.BOOK to bookId, DownloadWorker.CHAPTERS to wanted)
+        val request = networkRequest(DownloadWorker::class.java, 10).setInputData(input).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request).await()
     }
 
     /** Takes the items [which] picks off the list, stops the running one if it is among them, drops partial files. */
@@ -90,24 +96,7 @@ object Downloads {
     fun resume(context: Context) {
         val app = context.applicationContext
         if (app.graph.queue.next() == null) return
-        app.graph.scope.launch { scheduling.withLock { schedule(app) } }
-    }
-
-    private suspend fun schedule(app: Context) {
-        val manager = WorkManager.getInstance(app)
-        val states = manager.getWorkInfosForUniqueWorkFlow(WORK).first().map { it.state }
-        val running = WorkInfo.State.RUNNING in states
-        // A job that runs after the current one will see the new items.
-        if (running && WorkInfo.State.BLOCKED in states) return
-        // Running: follow it, since it may already have found the queue empty (KEEP would lose the new items).
-        // Waiting for its next try: replace it, to start now.
-        val policy = if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
-        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            // linear: one job can live through many chapters, and exponential delays would grow to hours
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
-            .build()
-        manager.enqueueUniqueWork(WORK, policy, request).await()
+        app.graph.scope.launch { job.start(app) }
     }
 }
 
@@ -132,17 +121,18 @@ class AppDownloads(private val app: Context, queue: DownloadQueue) : DownloadAct
 }
 
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private companion object {
-        const val CHANNEL = "downloads"
-        const val NOTIFICATION = 1000
+    companion object {
+        private const val CHANNEL = "downloads"
+        private const val NOTIFICATION = 1000
 
-        // The input of jobs queued before A-027, one chain per book. They can still be waiting after an update.
-        const val OLD_BOOK = "book"
-        const val OLD_CHAPTERS = "chapters"
+        // The input of a job that adds a book's chapters to the list: from Downloads.addLater, or queued before A-027
+        // (one chain per book). Those can still be waiting after an update, so don't change the keys.
+        const val BOOK = "book"
+        const val CHAPTERS = "chapters"
     }
 
     override suspend fun doWork(): Result {
-        inputData.getString(OLD_BOOK)?.let { return moveToQueue(it) }
+        inputData.getString(BOOK)?.let { return moveToQueue(it) }
         val graph = applicationContext.graph
         val first = graph.queue.next() ?: return Result.success()
         // best effort: works while the app is open
@@ -156,7 +146,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     private suspend fun moveToQueue(bookId: String): Result {
         val api = applicationContext.graph.api() ?: return Result.failure()
-        val wanted = inputData.getIntArray(OLD_CHAPTERS)?.toSet()?.takeIf { it.isNotEmpty() }
+        val wanted = inputData.getIntArray(CHAPTERS)?.toSet()?.takeIf { it.isNotEmpty() }
         return when (OldDownloads.move { Downloads.addAll(applicationContext, api, bookId, wanted) }) {
             OldDownloads.Result.MOVED -> Result.success()
             OldDownloads.Result.RETRY -> Result.retry()

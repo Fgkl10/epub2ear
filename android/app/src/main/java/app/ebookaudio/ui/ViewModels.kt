@@ -19,7 +19,9 @@ import app.ebookaudio.library.LibraryViewModel
 @Composable
 fun convertViewModel(): ConvertViewModel {
     val graph = LocalContext.current.graph
-    return viewModel(LocalActivity.current as ComponentActivity) { ConvertViewModel({ graph.api() }, graph.settings) }
+    return viewModel(LocalActivity.current as ComponentActivity) {
+        ConvertViewModel({ graph.api() }, graph.settings, graph.conversions)
+    }
 }
 
 @Composable

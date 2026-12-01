@@ -318,4 +318,17 @@
     <string name="dl_downloading">Downloading</string>
     <string name="dl_failed">Download failed: %1$s</string>
     <string name="dl_bad_data">Bad data from the PC</string>
+
+    <!-- notifications about conversions -->
+    <string name="conv_channel">Conversion progress</string>
+    <string name="conv_ended_channel">Finished conversions</string>
+    <string name="conv_cleaning">Cleaning</string>
+    <string name="conv_waiting">Waiting to convert</string>
+    <string name="conv_converting">Converting</string>
+    <plurals name="conv_others">
+        <item quantity="one">%1$d more book</item>
+        <item quantity="other">%1$d more books</item>
+    </plurals>
+    <string name="conv_finished">Conversion finished</string>
+    <string name="conv_failed">Conversion failed</string>
 </resources>
