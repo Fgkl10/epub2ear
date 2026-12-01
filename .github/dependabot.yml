@@ -20,6 +20,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+      # Google's Maven has no date for most versions, and Dependabot then never suggests any (dependabot-core #16055).
+      # Without a cooldown here, its 3-day default would do the same.
+      exclude: ["androidx.*"]
     open-pull-requests-limit: 3
     groups:
       android: # major updates can need code changes, so each gets its own PR
