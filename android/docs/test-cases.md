@@ -7,7 +7,7 @@ Run the automated cases:
 - JVM unit tests: `cd android; .\gradlew :app:testDebugUnitTest` (plus `:app:lintDebug`, which fails on errors)
 - The contract test: `.venv\Scripts\python -m pytest tests/test_android_contract.py`
 
-CI runs both on each PR into `master` (`android` and `test` jobs in `.github/workflows/ci.yml`).
+CI runs both on each PR into `master` (`android` and `python` jobs in `.github/workflows/ci.yml`).
 
 Manual cases were run on a Redmi K60E (HyperOS 2.0, Android 14) over ZeroTier, against a test server on scratch data
 with a one-chapter made-up book. "Pass (date)" records the last run. AND-M53 to AND-M55 were run on an Android 14
