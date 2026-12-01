@@ -1545,5 +1545,7 @@ release to be noticed. Major updates can need code changes, and in a group one o
   phone first.
 - CI doesn't run `apk.yml` on PRs, so a green PR doesn't show that an action's update works there. Look at its next run.
 - A new version can need a newer `compileSdk` or JDK (A-002), which Dependabot doesn't change.
+- GitHub's docs list every setting used here as supported for both. They don't say outright that the `gradle` entry
+  alone covers the wrapper, or that a major update outside the group gets its own PR. Both are expected (CI-02).
 - Version updates only. Dependabot's security updates are off in the repository's settings, and this doesn't change
   them.
