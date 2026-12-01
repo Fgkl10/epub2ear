@@ -37,6 +37,17 @@ val commitCount: Int = runCatching {
     }.standardOutput.asText.get().trim().toInt()
 }.getOrDefault(1).coerceAtLeast(1)
 
+/**
+ * The version from the latest tag (A-031): "0.8.0" on the tag itself, "0.8.0-3-gabc1234" three commits after it.
+ * Only the commit without tags (a shallow checkout), and "dev" outside a git checkout.
+ */
+val gitVersion: String = runCatching {
+    providers.exec {
+        commandLine("git", "describe", "--tags", "--match", "v[0-9]*", "--always")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().removePrefix("v")
+}.getOrDefault("").ifEmpty { "dev" }
+
 android {
     namespace = "app.ebookaudio"
     // The newest AndroidX libraries need the Android 17.2 SDK (API 37.2) to compile against. targetSdk 37 only
@@ -50,9 +61,9 @@ android {
         minSdk = 26
         targetSdk = 37
         // The number of commits (A-020), on the PC and on GitHub alike, so a newer build always installs over an
-        // older one from either place. GitHub Actions sets the version name from the tag (v0.5.0 -> 0.5.0).
+        // older one from either place. For a release, GitHub Actions sets the version name from the tag it builds.
         versionCode = commitCount
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.5.0"
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: gitVersion
     }
 
     signingConfigs {

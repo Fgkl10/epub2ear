@@ -42,7 +42,7 @@ keyword, then read only that entry.
 | A-017 | English, Simplified and Traditional Chinese | all screens | desktop D-040 | here |
 | A-018 | Background-playback steps per phone maker | ui | generalizes A-007's HyperOS note | here |
 | A-019 | Language choice in Settings, through AppCompat | ui | amends A-017 | here |
-| A-020 | APK built and signed by GitHub Actions | build, CI | | here |
+| A-020 | APK built and signed by GitHub Actions | build, CI | Version name amended by A-031 | here |
 | A-021 | Chinese voices: Language and Voice pickers, Chinese read-along | convert, player | desktop D-042, D-043 | here |
 | A-022 | Voice names in the Voice dropdown | convert | desktop D-046 | here |
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
@@ -53,6 +53,7 @@ keyword, then read only that entry.
 | A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
 | A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone); errors amended by A-030 | here |
 | A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
+| A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -193,7 +194,7 @@ Decision:
   Without the key (other clones, PRs), builds fall back to the standard debug key.
 - `versionCode` is the commit count (`git rev-list --count HEAD`), the same number on the PC and on GitHub, so the
   newer commit always wins. A run number would differ from the PC's and block installs as a downgrade.
-  `versionName` comes from the tag (`v0.5.0` → `0.5.0`), else the file's value.
+  `versionName` comes from the tag (`v0.5.0` → `0.5.0`), else the file's value (since A-031, from `git describe`).
 - `.github/workflows/apk.yml` (separate from `ci.yml`):
   - a push to `master` that touches `android/**` gives a signed release APK as the run's artifact (90 days);
   - a `v*` tag also gives a GitHub Release with `ebook-audio-<version>.apk`. Tags come through the `create`
@@ -481,3 +482,17 @@ date.
 Consequences:
 - The error has no close button. It also goes when the phone is paired again or the app's process ends.
 - If the PC couldn't be reached during an action, that message stays after the PC is back, until the next action.
+
+## A-031 Builds between releases are named by `git describe`
+Status: Accepted · Amends A-020
+Context: Every build that wasn't from a tag was called 0.5.0, even after v0.7.0. The user installed a new `master`
+build and couldn't tell it was newer.
+Decision: Without `VERSION_NAME`, `versionName` is `git describe --tags --match "v[0-9]*" --always` without the `v`:
+`0.8.0` on the tag, `0.8.0-3-gabc1234` three commits after it. Without tags (a shallow checkout, as in `ci.yml`) it
+is only the commit, and outside git `dev`. A release still takes its name from its tag, and `versionCode` is
+unchanged.
+Why: It names the exact commit, and there is no number to update by hand. A `0.8.0-dev` name would read as older than
+0.8.0.
+Consequences:
+- The name doesn't show uncommitted changes.
+- A clone that hasn't fetched the newest tag counts from an older one. The commit in the name is still right.
