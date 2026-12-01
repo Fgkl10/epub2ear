@@ -64,10 +64,6 @@ jobs:
       - name: Run tests
         run: python -m pytest tests/ -v
 
-      - name: TEMPORARY, reverted before the merge - fail one combination
-        if: runner.os == 'Windows' && matrix.python == '3.12'
-        run: exit 1
-
   # The check that branch protection on master requires, by this name (D-013, D-062). A skipped required check counts
   # as passed, so this job always runs, and only a full success of every combination passes.
   test:
