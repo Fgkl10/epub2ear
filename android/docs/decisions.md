@@ -58,6 +58,7 @@ keyword, then read only that entry.
 | A-033 | Settings shows the PC's version and the app's | ui, api | desktop D-063; uses A-031; amended by A-034 | here |
 | A-034 | An answer that isn't the PC's is an `IOException` | api, all screens | amends A-033 | here |
 | A-035 | The token for audio and covers is a header | api, player, app | desktop D-067; amends A-007 | here |
+| A-036 | A notice when a conversion ends, with a one-tap download | convert, download, ui | desktop D-070; uses A-027, A-029 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -398,7 +399,8 @@ Consequences:
   job keeps its exponential backoff, so a move can come late.
 - Turning the phone loaded the PC's chapters again (2.6 MB for a 38-chapter book). Since A-029 it doesn't, except
   after an error.
-- A conversion in progress isn't followed: tap again for newer chapters.
+- "Download all" doesn't follow a conversion in progress: tap again for newer chapters, or use Download on the notice
+  when it ends (A-036).
 - The On the PC icon also shows for books that are complete on the phone: the book summary doesn't say whether a
   chapter changed.
 - An unfinished part from an older app starts over once.
@@ -580,3 +582,51 @@ Consequences:
   Android's own HTTP client, which isn't tested for this.
 - Unit tests cover `MediaAuth` (AND-23), but not its use in the player, the notification or Coil. The user checked
   those on their phone, also after Pair again (AND-M61). Pairing with another PC wasn't tried.
+
+## A-036 A notice when a conversion ends, with a one-tap download
+Status: Accepted · Desktop D-070 · Uses A-027 and A-029
+Context: Nothing on the phone said that a conversion had finished. There is no push service (no Google services), so
+the app has to ask the PC.
+Decision:
+- **One job, `conversions`:** it asks for `/drafts`, then `/jobs`, about every 30 s until nothing is watched. It's a
+  `dataSync` foreground job if Android allows it, with silent progress. The user chose this over rarer checks with no
+  progress (2026-12-01). `UniqueJob` has A-027's scheduling rules, for this job and the download job.
+- **What is watched:** conversions started from Convert, Review or an upload that converts at once, and what an open
+  Convert screen sees queued, running or being cleaned to convert. Jobs are followed by id. "Clean & convert" is
+  followed by its draft until that has a job. Opening the app starts the job again if something is still watched.
+- **How it ends:** finished and failed ones get a notice. Cancelled ones don't. Those the PC doesn't list any more, or
+  that stopped at review, leave without one after two checks in a row. One miss can fall between two of the PC's steps.
+  `visible` isn't used: it is already false when a job of over 10 minutes ends.
+- **The saved list** (`conversions.json`) belongs to one PC's address, and goes on unpairing, a 401, a PC that is too
+  old, or pairing at another address. An item leaves it only after its notice is posted. The latest 50 notified ids
+  are kept, so a late answer can't add one again.
+- **PC out of reach:** the job keeps checking, and the fifth failure in a row ends it until a later try (linear 30 s
+  backoff). After 24 hours with no answer, the next failed check drops the list.
+- **Notices:** "finished" opens the book and has **Download**. "Failed" opens Convert. They have their own channel at
+  normal importance. `MainActivity` takes its own actions, not `ACTION_VIEW` (a file to upload), and checks the book id.
+- **Download** sends a broadcast to `NoticeDownloadReceiver`, which isn't exported. It saves a job with the book and
+  the job's `chapters`, then removes the notice. The job uses the input of those from before A-027, so it keeps trying
+  until the PC answers, then adds missing and changed chapters to the download list. Null `chapters` (all of them, or
+  an older PC) checks every chapter.
+- **Notification ids:** 1000 downloads, 1001 playback (Media3's default), 1002 progress, from 10000 one per
+  conversion. These aren't reused, and are also the `PendingIntent` request codes, because extras don't tell two apart.
+Why: Without the job's chapters, Download would also fetch older chapters the user had skipped. The broadcast only
+saves a job, so it works with the app closed and the PC out of reach.
+Consequences:
+- **Checks can be late or stop:** Doze or the phone maker can do that, and they may only continue when the app is
+  opened. After a force stop, the app must be opened.
+- Android 12+ may not let a job that starts in the background, such as a retry, be a foreground job. Android can then
+  stop it after about 10 minutes and run it again later.
+- Android 15+ limits `dataSync` to about 6 hours a day, shared with downloads.
+- Restarting the PC's server forgets its jobs, so there's no notice. Nor is there one after 24 hours without an answer.
+- Pairing again at the same address keeps the list. Another PC there doesn't list those jobs, so they leave it.
+- Conversions started elsewhere, such as on the web page, are only seen while the Convert screen is open.
+- After Download is tapped, the notice goes at once. The Downloads screen shows nothing until the PC has answered. The
+  job tries for as long as the PC can't be reached, and can't be cancelled in the app. If the book is gone, the answer
+  isn't the PC's or the phone isn't paired, it gives up with no message.
+- After pairing with another PC, Download on an older notice asks the new PC.
+- The PC can go back to sleep 30 minutes after the last conversion, even during a download (desktop D-070).
+- Without the notification permission there are no notices. Converting still works.
+- The notice shows the file name, as the Convert screen does. A posted notice keeps the language it was posted in.
+- The rules, the saved list and the checking loop are unit-tested (AND-24, AND-25). The job, the notices, the taps and
+  Download need the phone check (AND-M62 to AND-M64).

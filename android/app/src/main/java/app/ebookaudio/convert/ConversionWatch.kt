@@ -61,7 +61,7 @@ data class WatchCheck(val list: WatchList, val ended: List<EndedConversion>, val
 
 /** The rules for following conversions (A-036). Pure functions. */
 object ConversionWatch {
-    /** Clear of the download and progress notifications (1000 and 1001). */
+    /** Clear of the download (1000), playback (1001, Media3's) and progress (1002) notifications. */
     const val FIRST_NOTICE = 10_000
 
     /**

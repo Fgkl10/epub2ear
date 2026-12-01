@@ -185,6 +185,35 @@ flowchart TD
   J -- done --> L["Converting & converted: Listen (book screen), Review again"]
 ```
 
+### When a conversion ends (A-036)
+
+```mermaid
+flowchart TD
+  A["Convert, Review, or an upload that converts at once"] --> S
+  B["The open Convert screen sees one queued, running,<br/>or being cleaned to convert"] --> S["Save it in conversions.json (each once),<br/>then start the job 'conversions'"]
+  O["The app is opened"] --> L
+  S --> L{Anything watched?}
+  L -- no --> Z[The job ends]
+  L -- yes --> P{"Still paired with that PC?"}
+  P -- no --> C[Drop the list] --> Z
+  P -- yes --> G["GET /drafts, then GET /jobs"]
+  G -- "not paired (401), PC too old" --> C
+  G -- "no usable answer" --> F{"None for 24 hours?"}
+  F -- yes --> C
+  F -- no --> F5{"5th failure in a row?"}
+  F5 -- no --> W
+  F5 -- "yes: end, and try again later" --> L
+  G -- ok --> E{Each watched one}
+  E -- "cleaning, queued, running" --> R[Silent progress] --> W["Wait 30 s"] --> L
+  E -- "cancelled, or missing twice in a row" --> X[Leaves the list] --> L
+  E -- "done or failed" --> N["Post its notice,<br/>then take it off the list"] --> L
+  N -. "tap" .-> T["Done: the book. Failed: Convert"]
+  N -. "Download (done only)" .-> D["Save a job with the book and its chapters,<br/>remove the notice"]
+  D --> Q["When the PC answers: missing and changed ones<br/>join the download list"]
+```
+
+### Settings for the PC
+
 Settings → **PC** (A-033): when Settings opens and the phone is paired, `GET /info` gives the PC's version. The line says
 "checking…", then the version, "unknown" (an older PC, or one that doesn't know) or "couldn't check". Pairing with
 another PC cancels the request and starts a new one. The app's own version always shows.

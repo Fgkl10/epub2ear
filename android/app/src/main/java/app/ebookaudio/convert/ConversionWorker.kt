@@ -61,7 +61,8 @@ class AppConversions(private val app: Context, private val store: WatchStore) : 
 /** Follows the conversions. It is a foreground job if Android allows it, with its progress as the notification. */
 class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private companion object {
-        const val NOTIFICATION = 1001
+        // not 1001: Media3's playback notification has that id (DefaultMediaNotificationProvider)
+        const val NOTIFICATION = 1002
     }
 
     override suspend fun doWork(): Result {
