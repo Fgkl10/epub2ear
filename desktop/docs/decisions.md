@@ -98,6 +98,7 @@ keyword, then read only that entry.
 | D-070 | The PC stays awake while a book is cleaned or converted (Windows) | server | Related to D-010, D-029 (the two workers) | here |
 | D-071 | TXT encodings: GB18030, Big5 or cp1252, by how many characters are common | core | Amends D-042 | here |
 | D-072 | The page loads the library again only when a status or a chapter count changes | web | Related to D-049, D-057 | here |
+| D-073 | The page's behavior is tested with Node and a small fake page, without npm packages | tests, web, CI | Related to D-013, D-062 | here |
 
 ---
 
@@ -1670,3 +1671,29 @@ again only when the cleaned file's or `book.json`'s modification time changes.
 - Converting a chapter again doesn't change the count. Its new length shows when the job's status changes.
 - A book changed by something else, such as the command-line tools, shows on the next change or page reload. With its
   cleaned draft on the page, a new number of its chapters is such a change.
+
+## D-073 The page's behavior is tested with Node and a small fake page, without npm packages
+**Status:** Accepted · Related to D-013 (CI), D-062 (the `test` check)
+**Context:** `app.js` had no behavior tests. Some pytest tests read its text, which can't show what it does: the bug
+with JSON errors in D-072 was only found in a browser.
+**Decision:**
+- `tests/web/app.test.cjs` uses Node's own `node:test`. `tests/web/page.cjs` runs the real `app.js`, unchanged, in
+  `node:vm`, with a fake page, `fetch`, storage, timers and dialogs. The translations are the real files. The 2 s
+  refresh runs only when a test asks, so nothing depends on time.
+- The fake page makes elements only for the buttons and books in the HTML that `app.js` writes. A test calls a
+  button's real `onclick`.
+- `tests/test_web_behavior.py` runs them, so they count for the required `test` check. It also checks that every test
+  ran. Without Node it is skipped on a PC, but fails in CI.
+- All four Python jobs in CI install the same fixed Node version, 24.22.0.
+**Why:**
+- The page has no build step and no npm packages. jsdom or Playwright would add packages to keep up to date, and
+  Playwright a browser too.
+- The code under test is the file the page uses, not a copy, and it needs no exports.
+- A skipped test would let CI pass with the page untested.
+**Consequences:**
+- When the tests were added, 25 deliberate changes to `app.js`, one at a time and only in memory, each made at least
+  one test fail. Two were the code from before D-072: its comparison, and no check of the HTTP status.
+- It isn't a browser: layout, CSS, invalid HTML and real clicks still need the manual cases. Most of the page isn't
+  covered yet (see the gap in `test-cases.md`).
+- If `app.js` uses a browser feature that the fake page doesn't have, the tests can fail until it's added.
+- Dependabot can update `setup-node` (D-068), but not the Node version in `ci.yml`. That is changed by hand.

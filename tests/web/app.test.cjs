@@ -1,0 +1,202 @@
+// What desktop/web/app.js does (UI-43 to UI-48 in desktop/docs/test-cases.md). tests/test_web_behavior.py runs this
+// file; on its own: node --test tests/web/app.test.cjs
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openPage, refuse } = require('./page.cjs');
+
+const NONE = { convert: false, cancel: false, review: false, listen: false, discard: false };
+const job = (over = {}) => ({ id: 'j1', file: 'Mill.epub', status: 'running', done: 0, total: 500, message: 'Reading',
+  error: null, visible: true, ...over, actions: { cancel: false, ...over.actions } });
+const draft = (over = {}) => ({ id: 'd1', file: 'Mill.epub', status: 'review', stage: 'ready', chapters: 5, checks: 0,
+  converted: [], default_chapters: [1, 2, 3, 4, 5], book_id: 'mill-1', voice: null, message: 'Cleaned', error: null,
+  done: 0, total: 0, ...over, actions: { ...NONE, ...over.actions } });
+const book = { id: 'mill-1', title: 'The Mill', author: 'Ada', cover: null, duration_ms: 60000, chapters: 1,
+  chapters_total: 5, converted: null };
+const server = (over = {}) => ({ jobs: [], drafts: [], books: [book], routes: {}, ...over });
+const labels = (buttons) => buttons.map(b => b.textContent);
+
+test('UI-43: sentence progress does not load the library, a status or a chapter count does', async () => {
+  const s = server({ jobs: [job({ status: 'queued' })], drafts: [draft()] });
+  const page = await openPage(s);
+  const loads = async (change) => {
+    Object.assign(s, change);
+    const before = page.count('GET', '/books');
+    await page.tick();
+    return page.count('GET', '/books') - before;
+  };
+  assert.equal(page.count('GET', '/books'), 1);
+  assert.equal(await loads({}), 0);
+  assert.equal(await loads({ jobs: [job()] }), 1, 'a new status');
+  for (const done of [5, 10, 250]) {
+    assert.equal(await loads({ jobs: [job({ done })] }), 0, `${done} sentences`);
+    assert.match(page.$('#jobs').innerHTML, new RegExp(`\\b${done}\\b`), 'the progress is drawn');
+  }
+  assert.equal(await loads({ drafts: [draft({ converted: [1] })] }), 1, 'a chapter');
+  assert.equal(await loads({ jobs: [job({ done: 300 })] }), 0);
+  assert.equal(await loads({ jobs: [job({ done: 500, status: 'done' })] }), 1, 'the end');
+  assert.equal(await loads({}), 0);
+});
+
+test('UI-43: librarySig depends only on ids, statuses and chapter counts', async () => {
+  const page = await openPage(server());
+  const sig = (jobs, drafts) => page.call('librarySig', jobs, drafts);
+  const base = sig([job()], [draft()]);
+  assert.equal(sig([job({ done: 9, message: 'x' })], [draft({ message: 'y', status: 'converting' })]), base);
+  const others = [sig([], []), sig([job({ id: 'j2' })], [draft()]), sig([job({ status: 'done' })], [draft()]),
+    sig([job()], [draft({ id: 'd2' })]), sig([job()], [draft({ converted: [3] })])];
+  assert.equal(new Set([base, ...others]).size, others.length + 1);
+});
+
+test('UI-44: the library loads without jobs, and only once', async () => {
+  const page = await openPage(server());
+  assert.deepEqual(page.books(), ['mill-1']);
+  await page.tick();
+  await page.tick();
+  assert.equal(page.count('GET', '/books'), 1);
+});
+
+for (const [name, failure] of [['an error from the server', () => refuse(500, 'down')],
+  ['no connection', () => new TypeError('Failed to fetch')]]) {
+  test(`UI-44: a failed load is tried again: ${name}`, async () => {
+    const s = server({ routes: { 'GET /books': failure } });
+    const page = await openPage(s);
+    await page.tick();
+    assert.equal(page.count('GET', '/books'), 2);
+    assert.equal(page.$('#books').innerHTML, '', 'a failure is not an empty library');
+    s.routes = {};
+    await page.tick();
+    assert.deepEqual(page.books(), ['mill-1']);
+
+    s.jobs = [job()];  // a later load fails: the books stay, and it is tried again
+    s.routes = { 'GET /books': failure };
+    await page.tick();
+    await page.tick();
+    assert.equal(page.count('GET', '/books'), 5);
+    assert.deepEqual(page.books(), ['mill-1']);
+    s.routes = {};
+    s.books = [book, { ...book, id: 'tower-2' }];
+    await page.tick();
+    await page.tick();
+    assert.equal(page.count('GET', '/books'), 6);
+    assert.deepEqual(page.books(), ['mill-1', 'tower-2']);
+  });
+}
+
+test("UI-45: a draft's buttons follow the server's actions, not its status", async () => {
+  const each = { cancel: 'Cancel', review: 'Review', listen: 'Listen', discard: 'Discard' };
+  const s = server({ drafts: [draft({ stage: 'converting', status: 'converting' })] });
+  const page = await openPage(s);
+  assert.deepEqual(labels(page.buttons('#approved')), []);
+  const shown = [];
+  for (const action of Object.keys(each)) {
+    s.drafts = [draft({ stage: 'converting', status: 'converting', actions: { [action]: true } })];
+    await page.tick();
+    const [button, ...more] = page.buttons('#approved');
+    assert.deepEqual(more, []);
+    const data = { cancel: 'cancel', review: 'review', listen: 'open', discard: 'discard' }[action];
+    assert.deepEqual({ ...button.dataset }, { [data]: action === 'listen' ? 'mill-1' : 'd1' });
+    shown.push(button.textContent);
+  }
+  assert.equal(new Set(shown).size, 4, 'four different buttons');
+
+  for (const convert of [true, false]) {
+    s.drafts = [draft({ actions: { convert } })];
+    await page.tick();
+    const [button] = page.buttons('#ready');
+    assert.equal(button.dataset.convert, 'd1');
+    assert.equal(button.disabled, !convert);
+  }
+
+  for (const cancel of [true, false]) {
+    s.jobs = [job({ actions: { cancel } })];
+    await page.tick();
+    assert.deepEqual(page.buttons('#jobs').map(b => b.dataset.canceljob), cancel ? ['j1'] : []);
+  }
+});
+
+test("UI-46: a draft is in its stage's list, whatever its status", async () => {
+  const stages = { '#drafts': 'cleaning', '#ready': 'ready', '#approved': 'converting' };
+  const s = server({ drafts: Object.values(stages).map(stage => draft({ id: stage, file: `${stage}.epub`, stage,
+    status: 'error' })) });
+  const page = await openPage(s);
+  const files = (list) => Object.values(stages).filter(x => page.$(list).innerHTML.includes(`${x}.epub`));
+  for (const [list, stage] of Object.entries(stages)) assert.deepEqual(files(list), [stage]);
+  assert.equal(String(page.$('#readycount').textContent), '1');
+  assert.equal(page.$('#readycount').hidden, false);
+  s.drafts = [];
+  await page.tick();
+  for (const list of Object.keys(stages)) assert.deepEqual(files(list), []);
+  assert.equal(page.$('#readycount').hidden, true);
+});
+
+/** A page with one draft ready to convert, and a voice and speed picked. */
+async function readyPage(over, routes) {
+  const page = await openPage(server({ drafts: [draft({ actions: { convert: true }, ...over })], routes }));
+  page.$('#stdvoice').value = 'af_heart';
+  page.$('#stdspeed').value = '1.2';
+  const [button] = page.buttons('#ready');
+  return { page, button, approved: () => page.requests.filter(r => r.path === '/drafts/d1/approve') };
+}
+
+test('UI-47: Convert sends the picked voice and speed, and the default chapters', async () => {
+  const { page, button, approved } = await readyPage({ default_chapters: [2, 4] },
+    { 'POST /drafts/d1/approve': { job_id: 'j1' } });
+  const before = page.count('GET', '/drafts');
+  button.onclick();
+  assert.equal(button.disabled, true, 'at once, so that a second click does nothing');
+  await page.settle();
+  assert.equal(approved().length, 1);
+  assert.equal(approved()[0].method, 'POST');
+  assert.deepEqual(JSON.parse(approved()[0].body), { voice: 'af_heart', speed: 1.2, chapters: [2, 4] });
+  assert.equal(page.count('GET', '/drafts'), before + 1, 'the lists are refreshed');
+  assert.deepEqual([page.dialogs.alerts, page.dialogs.confirms], [[], []]);
+});
+
+test('UI-47: a refused Convert shows why, and its button works again', async () => {
+  const { page, button, approved } = await readyPage({},
+    { 'POST /drafts/d1/approve': () => refuse(409, 'Already converting') });
+  button.onclick();
+  await page.settle();
+  assert.equal(button.disabled, false);
+  assert.deepEqual(page.dialogs.alerts, ['Already converting']);
+  assert.equal(approved().length, 1);
+  button.onclick();
+  await page.settle();
+  assert.equal(approved().length, 2);
+});
+
+test('UI-47: Convert asks before it mixes voices or speeds', async () => {
+  for (const [bookVoice, bookSpeed, asks] of [['bm_george', 1.2, 1], ['af_heart', 1, 1], ['af_heart', 1.2, 0]]) {
+    const { page, button, approved } = await readyPage({ converted: [1], default_chapters: [2] }, {
+      'GET /drafts/d1': { book_voice: bookVoice, book_speed: bookSpeed },
+      'POST /drafts/d1/approve': { job_id: 'j1' },
+    });
+    page.dialogs.answer = false;
+    button.onclick();
+    await page.settle();
+    assert.equal(page.dialogs.confirms.length, asks);
+    assert.equal(approved().length, 1 - asks);
+    if (!asks) continue;
+    assert.equal(button.disabled, false, 'after "no"');
+    page.dialogs.answer = true;
+    button.onclick();
+    await page.settle();
+    assert.equal(approved().length, 1);
+  }
+});
+
+test('UI-48: names and messages from books are shown as text, not HTML', async () => {
+  const bad = '<img src=x onerror="alert(1)"> & more';
+  const safe = '&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; more';
+  const page = await openPage(server({
+    jobs: [job({ file: bad, message: bad })],
+    drafts: ['cleaning', 'ready', 'converting'].map(stage => draft({ id: stage, stage, file: bad, error: bad })),
+    books: [{ ...book, title: bad, author: bad }],
+  }));
+  for (const list of ['#jobs', '#drafts', '#ready', '#approved', '#books']) {
+    const html = page.$(list).innerHTML;
+    assert.equal(html.split(safe).length - 1, 2, `${list}: both texts are escaped`);
+    assert.ok(!html.includes('<img src=x'), list);
+  }
+});

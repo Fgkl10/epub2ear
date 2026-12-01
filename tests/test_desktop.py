@@ -36,6 +36,26 @@ def test_paragraphs():
     assert split_text("One. Two.\n\nThree.") == [["One.", "Two."], ["Three."]]
 
 
+@pytest.mark.parametrize("text, kept", [
+    ("… Then it began.", "Then it began."), ("* * * Then it began.", "Then it began."), ("… * * *", None),
+])
+def test_seg05_leading_punctuation_is_not_spoken_alone(text, kept):
+    units = split_paragraph(text)  # it may be dropped, or joined to the sentence
+    assert all(any(c.isalnum() for c in u) for u in units)
+    assert len(units) == (kept is not None) and all(u.endswith(kept) for u in units)
+
+
+def test_seg06_long_token_without_spaces():
+    token = "".join(chr(ord("a") + i % 26) for i in range(600))
+    assert split_paragraph(token) == [token[:MAX_CHARS], token[MAX_CHARS:]]
+    assert split_paragraph(token[:MAX_CHARS]) == [token[:MAX_CHARS]]  # no empty part after an exact fit
+
+
+@pytest.mark.parametrize("text", ["", "\n \n", " \t "])
+def test_seg07_no_text(text):
+    assert split_text(text) == []
+
+
 def test_timestamps_cover_audio_exactly():
     paras = [["Hello there.", "General."], ["New paragraph here."]]
     audio, sents = build.assemble_chapter(paras, FakeTTS().synth)
