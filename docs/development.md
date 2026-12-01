@@ -12,7 +12,7 @@ For developers, in English only. To use epub2ear, see the [README](../README.md)
 | `desktop/server/` | Backend and the JSON API under `/api/v1` |
 | `desktop/web/` | The web page (HTML/JS/CSS) and its translations (`i18n/`) |
 | `android/` | Android app (Kotlin, Jetpack Compose, Media3) |
-| `tests/` | Python tests (pytest), including the contract tests between server and app |
+| `tests/` | Python tests (pytest), including the contract tests between server and app, and the web page's tests (`tests/web/`, run with Node) |
 | `docs/` | The user guide in three languages, and this page |
 
 Each component documents its workflows, architecture, design decisions and test cases:
@@ -27,8 +27,11 @@ Each component documents its workflows, architecture, design decisions and test 
 ## Tests and checks
 
 ```powershell
-# Python: tests (no GPU needed; a fake TTS is used)
+# Python: tests (no GPU needed; a fake TTS is used). They include the web page's, which are skipped without Node
 .venv\Scripts\python -m pytest tests/ -v
+
+# Only the web page's tests (Node, no npm packages; CI uses 24.22.0)
+node --test tests/web/app.test.cjs
 
 # Python: convert one made-up chapter with the real Kokoro (needs a GPU, or --cpu; --lang zh for Chinese)
 .venv\Scripts\python -m tests.smoke

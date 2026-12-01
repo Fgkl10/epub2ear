@@ -30,6 +30,10 @@ jobs:
             requirements-dev.txt
             constraints.txt
 
+      - uses: actions/setup-node@v7 # runs the web page's tests, with no npm packages (D-073)
+        with:
+          node-version: "24.22.0"
+
       - name: Install ffmpeg (Ubuntu)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
