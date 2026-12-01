@@ -3,24 +3,29 @@
 The server listens on every interface, so anyone who can reach the PC (the local network, or a ZeroTier network)
 could otherwise list, download, upload and delete books. A random token is made once and kept in the data folder;
 the QR code on the PC carries it. Requests from the PC itself (loopback) need none, so the page on the PC just works.
-A request passes with `Authorization: Bearer <token>`, or `?token=<token>` for URLs a browser loads by itself
-(<audio src>, <img src>, download links), which can't carry a header.
+A request passes with `Authorization: Bearer <token>`. A browser can't send a header with what it loads by itself
+(<audio src>, <img src>, download links), so for those files only, a cookie passes too (D-067). The token is never
+read from a URL: those end up in histories, logs and other apps.
 """
 from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import Request, Response
 
 from ..paths import DataPaths
 from .errors import NotPaired
 
 TOKEN_FILE = "server-token"
 PAIR_MESSAGE = "Pair this device: scan the QR code shown on the PC"
+COOKIE = "epub2ear-token"
+# What a browser loads by itself. Nothing else may accept the cookie: a browser also sends it without being asked to.
+COOKIE_PATHS = re.compile(r"/api/v1/(books/[^/]+/files/[^/]+|drafts/[^/]+/std\.epub|voices/[^/]+/sample)")
 
 
 class TokenStore:
@@ -70,7 +75,16 @@ def supplied_token(request: Request) -> str:
     auth = request.headers.get("authorization", "")
     if auth[:7].lower() == "bearer ":
         return auth[7:].strip()
-    return request.query_params.get("token", "")
+    if request.method in ("GET", "HEAD") and COOKIE_PATHS.fullmatch(request.scope["path"]):
+        return request.cookies.get(COOKIE, "")
+    return ""
+
+
+def set_cookie(response: Response, token: str) -> None:
+    """Until the browser closes: the page asks for it again each time it loads. Page scripts can't read it, and other
+    sites can't make the browser send it. Not `secure`: the server speaks plain HTTP (D-066), and a browser would
+    never send it."""
+    response.set_cookie(COOKIE, token, path="/api/v1", httponly=True, samesite="strict")
 
 
 def require_pairing(request: Request) -> None:

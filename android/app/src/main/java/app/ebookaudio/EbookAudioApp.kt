@@ -3,6 +3,7 @@ package app.ebookaudio
 import android.app.Application
 import android.content.Context
 import app.ebookaudio.api.ApiClient
+import app.ebookaudio.api.MediaAuth
 import app.ebookaudio.convert.SampleStore
 import app.ebookaudio.download.AppDownloads
 import app.ebookaudio.download.DownloadActions
@@ -11,15 +12,20 @@ import app.ebookaudio.download.QueueRunner
 import app.ebookaudio.library.LocalLibrary
 import app.ebookaudio.pairing.Pairing
 import app.ebookaudio.settings.Settings
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class EbookAudioApp : Application() {
+class EbookAudioApp : Application(), SingletonImageLoader.Factory {
     lateinit var graph: AppGraph
         private set
 
@@ -27,6 +33,11 @@ class EbookAudioApp : Application() {
         super.onCreate()
         graph = AppGraph(this)
     }
+
+    /** Coil's image loader for every screen: it loads the PC's covers with the header (A-035). */
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.images })) }
+        .build()
 }
 
 /** The app's few long-lived objects, made once (no DI framework: A-003). */
@@ -36,6 +47,10 @@ class AppGraph(context: Context) {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
     val settings = Settings(context)
+
+    /** Only called on loading threads, so reading the settings may block (A-035). */
+    val mediaAuth = MediaAuth { runBlocking { settings.pairing.first() } }
+    val images: OkHttpClient = http.newBuilder().addInterceptor(mediaAuth).build()
     val library = LocalLibrary(File(context.filesDir, "books"))
     val samples = SampleStore(File(context.filesDir, "voice-samples"))
 

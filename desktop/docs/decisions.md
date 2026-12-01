@@ -62,7 +62,7 @@ keyword, then read only that entry.
 | D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
-| D-037 | Pairing a phone: token and address choice | server, web | Extended by D-066 (checked before the body is read, `--host`) | here |
+| D-037 | Pairing a phone: token and address choice | server, web | Extended by D-066 (checked before the body is read, `--host`); amended by D-067 (`?token=` removed) | here |
 | D-038 | Cancel a conversion, chapter versions | tts, server, web | Older books amended by D-059 | here |
 | D-039 | Web reader: sentence buttons and text size | web | same rules as android A-015 | here |
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
@@ -92,6 +92,7 @@ keyword, then read only that entry.
 | D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned); extended by D-066 (`--host` with `--open`) | here |
 | D-065 | A smoke test with the real Kokoro, run by hand | tests | Extends D-013, D-062 | here |
 | D-066 | `--host`, an upload limit, pairing checked before the upload is read; plain HTTP stays | server, web | Extends D-037, D-057 (`too_large`), D-064 (`--open`) | here |
+| D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; android A-035 | here |
 
 ---
 
@@ -376,7 +377,8 @@ Status: Accepted · Milestone: M3 (wrap-up before M4)
     `localhost`, `127.0.0.1` or `[::1]` and whose `Origin`, if sent, is one of those too**. The client address
     alone isn't enough: a web page open in the PC's browser can send cross-site requests to localhost (a foreign
     `Origin`), or point its own domain at 127.0.0.1 by DNS rebinding and read `/info`'s token (a foreign `Host`);
-  - it carries the token as `Authorization: Bearer <token>` or `?token=<token>`.
+  - it carries the token as `Authorization: Bearer <token>` or `?token=<token>` (**D-067 replaced the second with a
+    cookie**).
   The query form is for URLs the browser loads by itself (`<audio src>`, `<img>`, download links), which can't
   send headers. Anything else gets 401 "Pair this device: scan the QR code shown on the PC". The comparison uses
   `secrets.compare_digest`.
@@ -384,7 +386,7 @@ Status: Accepted · Milestone: M3 (wrap-up before M4)
   `/info` is protected because its QR codes hold the token.
 - **QR code** = `http://<address>:<port>/#token=<token>`. The page reads the token from the hash, keeps it in
   `localStorage`, removes it from the address bar (`history.replaceState`), then sends the header on every `fetch`
-  and adds `?token=` to src/href URLs. The Android app reads the same QR code.
+  and adds `?token=` to src/href URLs (until D-067). The Android app reads the same QR code.
 - **Addresses.** `server/network.py` lists the PC's IPv4 addresses with their adapter names (`ifaddr`), skipping
   loopback and link-local. The default stays the local (default-route) address, as before, unless
   `ebook-server --advertise <address>` or `EBOOK_AUDIO_ADVERTISE` names another. `/info.urls` lists every address,
@@ -410,7 +412,8 @@ Status: Accepted · Milestone: M3 (wrap-up before M4)
     (`Host`/`Origin` check, AUTH-05).
   - Opening the page on the PC by one of its network addresses (not `localhost`) counts as another device: it
     needs the token like a phone.
-  - `?token=` URLs appear in the server's access log if one is turned on (it is off: `log_level="warning"`).
+  - The access log is off (`log_level="warning"`). Since D-067, the page and a current app don't put the token in the
+    URLs they request, so it wouldn't show up there. An older app still does.
   - `GET /qr` doesn't check that the phone can reach the typed address.
 
 ## D-038 Cancel a conversion, chapter versions, no delete while converting
@@ -1491,3 +1494,33 @@ and a warning in every other browser.
   English, like other messages from the PC.
 - An unknown path under `/api/v1/` is now a 401 for a device that isn't paired, not a 404.
 - Anyone who can watch the network can still read the token and the books (AUTH-06).
+
+## D-067 The token is never in a URL the server reads
+Status: Accepted · Amends D-037 · Android A-035
+**Context:** A browser can't send a header with audio, covers and downloads, so their URLs had `?token=`, also in the
+app. URLs end up in histories and download lists. In the app, the system's media controls got the cover's URL with the
+token in it.
+**Decision:**
+- **The server ignores `?token=` everywhere**, at once, also for older apps (the user's choice).
+- **Browsers:** `POST /session` sets the cookie `epub2ear-token`. It needs pairing like every route, and the cookie
+  itself doesn't count there. The page calls it on every load, before it shows anything, when it has a token. So a
+  browser that was paired before doesn't have to scan again.
+- **The cookie counts only for GET and HEAD**, and only for what a browser loads by itself: `/books/{id}/files/{name}`,
+  `/drafts/{id}/std.epub` and `/voices/{voice}/sample`. An `Authorization` header comes first, even a wrong one.
+- It is `HttpOnly`, `SameSite=Strict` and only for `/api/v1`, and it ends with the browser session. It can't be
+  `Secure`: a browser wouldn't send it over plain HTTP (D-066).
+- **The app** sends the header with these requests too (A-035).
+- The QR code stays `…/#token=…`. A browser never sends that part to the server, and the page removes it.
+**Why:** A browser also sends cookies without being asked. A cookie that counted for other requests would let other
+pages act on the PC, if `SameSite` didn't hold. On these three kinds of GET, it can only read files. The token stays in
+`localStorage` for the header, so asking for the cookie again on each load costs one request.
+**Consequences:**
+- **Update the app first, then the PC.** A new app works with an older server, which already takes the header. An
+  older app with the new server can't stream or show the PC's covers. Its downloads and the books on the phone still
+  work.
+- The cookie's value is the token, so `--new-token` ends it too. Page scripts can't read the cookie, but they can still
+  read the token in `localStorage`.
+- Cookies don't depend on the port. Two servers at the same address overwrite each other's, until the page is loaded
+  again.
+- A browser that blocks cookies can't play audio, show covers or download from another device.
+- Checked in Chrome on the PC, through its LAN address (AUTH-M01). Not on a phone's browser.

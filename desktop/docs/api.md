@@ -32,8 +32,11 @@ app decodes (android/docs A-010, AND-01): a field change there means updating th
 
 Every route needs pairing (D-037). From the PC's own page (loopback, with a local `Host` and `Origin`), nothing is
 needed. From any other device, the
-request must carry the token from the QR code, as `Authorization: Bearer <token>` or as `?token=<token>` (for
-`<audio src>`, `<img>` and download links). Without it the answer is 401
+request must carry the token from the QR code, as `Authorization: Bearer <token>`. A browser can't send a header with
+`<audio src>`, `<img>` and download links. For those, it calls `POST /session` with the header, which sets the cookie
+`epub2ear-token`. The cookie counts only for GET and HEAD of `/books/{id}/files/{name}`, `/drafts/{id}/std.epub` and
+`/voices/{voice}/sample`, and only when there is no Bearer header. `?token=` is ignored (D-067). Without the token
+the answer is 401
 `{"detail": "Pair this device: scan the QR code shown on the PC", "code": "not_paired"}`, before any of the body is
 read and also for an unknown path under `/api/v1/` (D-066).
 
@@ -50,6 +53,7 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `GET /engines/{engine}/assets` | What an engine lets the user download, delete or tick in Settings (D-052): `EngineAssets` = `{engine, groups}`, explained below. Any speech engine, not only the one in use, or an OCR engine from `/info`'s `ocr_assets` (D-056). 404 for an unknown engine |
 | `POST /engines/{engine}/assets/{asset}` | Install the asset (a download runs in the background: poll GET) or, in a toggle group, tick it → `EngineAssets`. Nothing happens when it is there already. 404 for an unknown asset, 400 when the engine refuses (Piper without the `piper-tts` package, a Chinese OCR set with `EPUB2EAR_OCR_ZH_PYTHON`), 409 while another download runs. The Chinese OCR also answers 409 while it is being installed or deleted |
 | `DELETE /engines/{engine}/assets/{asset}` | Delete it or, in a toggle group, untick it → `EngineAssets`. 409 while a queued or running conversion uses one of its `voices`, while a scan in one of its `scan_languages` is being cleaned or read, or while it is being installed or deleted; 400 when the engine refuses (a language's last offered Kokoro voice, a Piper voice file the user put in `models/piper/`, a Chinese OCR set with `EPUB2EAR_OCR_ZH_PYTHON`); 404 for an unknown asset. Deleting the Chinese OCR takes a minute or two: GET says `removing` meanwhile |
+| `POST /session` | Sets the cookie a paired browser needs for files ([Pairing](#pairing-d-037)) → `{ok: true}`. `HttpOnly`, `SameSite=Strict`, `Path=/api/v1`, until the browser closes. Apps don't need it (D-067) |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
@@ -168,5 +172,5 @@ With a PC older than D-057 they ask the user to update it (android A-028). Older
 | `POST /drafts/{id}/cancel`, `POST /jobs/{id}/cancel`, `DELETE /drafts/{id}` | Cancel, discard |
 | `GET /voices/{voice}/sample` | ▶ voice sample, fetched with the Bearer header and kept on the phone (A-023) |
 
-Every request sends `Authorization: Bearer <token>`; media URLs carry `?token=` because ExoPlayer and Coil fetch
-them themselves.
+Every request sends `Authorization: Bearer <token>`. That includes audio and covers that the player, the media
+notification and Coil load themselves (android A-035).
