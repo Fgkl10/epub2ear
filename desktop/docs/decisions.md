@@ -93,6 +93,7 @@ keyword, then read only that entry.
 | D-065 | A smoke test with the real Kokoro, run by hand | tests | Extends D-013, D-062 | here |
 | D-066 | `--host`, an upload limit, pairing checked before the upload is read; plain HTTP stays | server, web | Extends D-037, D-057 (`too_large`), D-064 (`--open`) | here |
 | D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; android A-035 | here |
+| D-068 | Dependabot for the actions and the app's libraries, not for Python | CI, android | Related to D-062 (required check), D-064 (Python pins), android A-002, A-020 | here |
 
 ---
 
@@ -1524,3 +1525,27 @@ pages act on the PC, if `SameSite` didn't hold. On these three kinds of GET, it 
   again.
 - A browser that blocks cookies can't play audio, show covers or download from another device.
 - Checked in Chrome on the PC, through its LAN address (AUTH-M01). Not on a phone's browser.
+
+## D-068 Dependabot for the actions and the app's libraries
+Status: Accepted · Related to D-062, D-064, android A-002, A-020
+**Context:** Nobody is told when a workflow's action, or a library or Gradle version in the app, is out of date.
+**Decision:** `.github/dependabot.yml` asks for weekly update PRs:
+- **Actions** (`/`): all updates in one PR.
+- **Gradle** (`/android`: the version catalog and the Gradle wrapper): minor and patch updates in one PR, and one PR
+  for each major update. At most 3 are open at a time (2 for actions).
+- **A version must be 7 days old** (`cooldown`) before it is suggested.
+- **Not Python.** `constraints.txt` is worked out as a whole, together with the PyTorch version (D-064). Dependabot
+  can't run the command that makes it.
+**Why:** A merged Gradle update goes into the APK signed with the release key (A-020), so 7 days leave time for a bad
+release to be noticed. Major updates can need code changes, and in a group one of them would block the others.
+**Consequences:**
+- **Branch protection doesn't require `android`** (D-062), so a Gradle PR can be merged while that job fails. Check it
+  by hand before merging. Nothing is merged automatically.
+- Merging a Gradle PR builds a new signed APK. The tests don't play audio or scan a code, so try larger updates on a
+  phone first.
+- CI doesn't run `apk.yml` on PRs, so a green PR doesn't show that an action's update works there. Look at its next run.
+- A new version can need a newer `compileSdk` or JDK (A-002), which Dependabot doesn't change.
+- GitHub's docs list every setting used here as supported for both. They don't say outright that the `gradle` entry
+  alone covers the wrapper, or that a major update outside the group gets its own PR. Both are expected (CI-02).
+- Version updates only. Dependabot's security updates are off in the repository's settings, and this doesn't change
+  them.

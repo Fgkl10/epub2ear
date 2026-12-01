@@ -1,0 +1,27 @@
+# Weekly update PRs for the workflows' actions and the app's libraries (desktop/docs/decisions.md D-068).
+# Python isn't here: its versions are pinned together in constraints.txt, and Dependabot can't regenerate it (D-064).
+# Before merging a Gradle PR, check that the `android` job passed: branch protection only requires `test`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # time for a bad release to be noticed
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      android: # major updates can need code changes, so each gets its own PR
+        patterns: ["*"]
+        update-types: [minor, patch]
