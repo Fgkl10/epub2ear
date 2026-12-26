@@ -18,6 +18,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 from .. import PROJECT
 from ..paths import DataPaths
@@ -33,6 +35,18 @@ STATIC = PROJECT / "desktop" / "web"
 SERVICE_TYPE = "_epub2ear._tcp.local."
 SHUTDOWN_GRACE_S = 1  # seconds a Ctrl+C waits for open requests (downloads, page loads) before closing them
 
+NO_CACHE = {"Cache-Control": "no-cache"}  # keep a copy, but ask each time whether it is still the current one
+
+
+class PageFiles(StaticFiles):
+    """Without the header, a browser may use its old app.js with a new index.html after an update (D-075)."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers.update(NO_CACHE)
+        return response
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     app.state.ctx.start()
@@ -46,11 +60,11 @@ def create_app(ctx: AppContext) -> FastAPI:
     app.include_router(router)
     app.add_exception_handler(ServiceError, service_error)
     app.add_middleware(BodyLimit, max_mb=ctx.max_upload_mb)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", PageFiles(directory=STATIC), name="static")
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index() -> HTMLResponse:
-        return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+        return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"), headers=NO_CACHE)
 
     return app
 

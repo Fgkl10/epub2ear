@@ -41,7 +41,7 @@ const t = (key, vars = {}) => String(STRINGS[key] ?? FALLBACK[key] ?? key)
   .replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 async function loadStrings() {
   LANG = pickLang();
-  const get = async (l) => { try { return await (await fetch(`/static/i18n/${l}.json`)).json(); } catch (e) { return {}; } };
+  const get = async (l) => { try { return await (await fetch(`/static/i18n/${l}.json`, { cache: 'no-cache' })).json(); } catch (e) { return {}; } };
   FALLBACK = await get('en');
   STRINGS = LANG === 'en' ? FALLBACK : await get(LANG);
   document.documentElement.lang = LANG;
