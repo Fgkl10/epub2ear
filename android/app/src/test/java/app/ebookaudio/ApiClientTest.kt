@@ -6,6 +6,7 @@ import app.ebookaudio.api.BadAnswer
 import app.ebookaudio.api.ErrorCodes
 import app.ebookaudio.api.NotPaired
 import app.ebookaudio.api.ServerTooOld
+import app.ebookaudio.api.StartVoice
 import app.ebookaudio.api.UploadFile
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -218,6 +219,24 @@ class ApiClientTest {
         assertEquals(listOf(400, 422), errors.map { it.code })
         assertEquals(listOf(ErrorCodes.NOT_CLEANED, null), errors.map { it.errorCode })
         assertEquals("The PC answered 422", errors[1].message)
+    }
+
+    @Test
+    fun startVoiceSendsTheRememberedVoices() = runBlocking {
+        ok("""{"language": "zh", "voice": "zm_yunxi"}""")
+        assertEquals(StartVoice("zh", "zm_yunxi"), api.startVoice("zh", listOf("bm_george", "my voice&1")))
+        assertEquals("/api/v1/voices/start?lang=zh&prefer=bm_george&prefer=my%20voice%261", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"detail": "Not Found"}"""))
+        try {
+            api.startVoice("en", emptyList()); throw AssertionError("expected ServerTooOld")
+        } catch (_: ServerTooOld) { // a PC from before the route
+        }
+        server.enqueue(MockResponse().setResponseCode(503).setBody("""{"detail": "No voice list"}"""))
+        try {
+            api.startVoice("en", emptyList()); throw AssertionError("expected 503")
+        } catch (e: ApiError) {
+            assertEquals(503, e.code)
+        }
     }
 
     @Test

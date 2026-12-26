@@ -1,4 +1,4 @@
-// What desktop/web/app.js does (UI-43 to UI-49 in desktop/docs/test-cases.md). tests/test_web_behavior.py runs this
+// What desktop/web/app.js does (UI-43 to UI-50 in desktop/docs/test-cases.md). tests/test_web_behavior.py runs this
 // file; on its own: node --test tests/web/app.test.cjs
 'use strict';
 const test = require('node:test');
@@ -218,4 +218,107 @@ test('UI-49: Download all links to the zip, and says when the book is only partl
   assert.equal(await open({ chapters_total: null }), 'Download all');
   await open({ chapters: [chapters[0]] });
   assert.equal(page.$('#rdownloadtext').textContent, 'Download all (1 of 2 chapters)');
+});
+
+/** A page with voices. `voice(lang, prefer)` is what the server answers: a voice, a Response or a promise. */
+async function voicePage(voice, over = {}) {
+  const asked = [];
+  const languages = [{ code: 'en', voices: ['af_heart', 'bm_george'] }, { code: 'zh', voices: ['zf_xiaoxiao', 'zm_yunxi'] }];
+  const s = server({ ...over, routes: {
+    'GET /info': { version: '1', urls: [], languages },
+    'GET /voices/start': async (options, query) => {
+      const lang = query.get('lang'), prefer = query.getAll('prefer');
+      asked.push([lang, prefer]);
+      const v = await voice(lang, prefer);
+      return v instanceof Response ? v : { language: lang, voice: v };
+    },
+    ...over.routes,
+  } });
+  const page = await openPage(s);
+  asked.length = 0;  // what the start asks isn't checked here
+  const pickLanguage = (sel, lang) => { page.$(`${sel}lang`).value = lang; page.$(`${sel}lang`).onchange(); };
+  return { page, asked, pickLanguage };
+}
+const DEFAULTS = { en: 'af_heart', zh: 'zf_xiaoxiao' };
+
+test('UI-50: the pickers show the voice the server says, and the last ones picked are kept here', async () => {
+  const { page, asked, pickLanguage } = await voicePage((lang, prefer) => (prefer.includes('zm_yunxi') && lang === 'zh'
+    ? 'zm_yunxi' : DEFAULTS[lang]));
+  assert.equal(page.$('#stdvoice').value, 'af_heart');
+  pickLanguage('#stdvoice', 'zh');
+  await page.settle();
+  assert.deepEqual(asked, [['zh', []]]);
+  assert.equal(page.$('#stdvoice').value, 'zf_xiaoxiao');
+  assert.match(page.$('#stdvoice').innerHTML, /zm_yunxi/, 'the list has the language\'s voices');
+  assert.equal(page.storage.get('ebookAudioVoiceLang'), 'zh');
+
+  page.$('#stdvoice').value = 'zm_yunxi';  // picked by hand
+  page.$('#stdvoice').dispatchEvent(new Event('change'));
+  pickLanguage('#stdvoice', 'en');
+  await page.settle();
+  pickLanguage('#stdvoice', 'zh');
+  await page.settle();
+  assert.deepEqual(asked.at(-1)[1].sort(), ['af_heart', 'zm_yunxi'], 'the server gets every voice kept here');
+  assert.equal(page.$('#stdvoice').value, 'zm_yunxi');
+  assert.deepEqual(JSON.parse(page.storage.get('ebookAudioVoices')), { zh: 'zm_yunxi', en: 'af_heart' });
+});
+
+test('UI-50: only the newest pick counts, and Convert waits for it', async () => {
+  const held = [];
+  let hold = false;
+  const { page, pickLanguage } = await voicePage((lang) => (hold
+    ? new Promise(done => held.push(() => done(DEFAULTS[lang]))) : DEFAULTS[lang]),
+    { drafts: [draft({ actions: { convert: true } })], routes: { 'POST /drafts/d1/approve': { job_id: 'j1' } } });
+  const approved = () => page.requests.filter(r => r.path === '/drafts/d1/approve').map(r => JSON.parse(r.body).voice);
+  hold = true;
+  pickLanguage('#stdvoice', 'zh');
+  pickLanguage('#stdvoice', 'en');
+  await page.settle();
+  held[1]();
+  await page.settle();
+  held[0]();  // the older answer comes last
+  await page.settle();
+  assert.deepEqual([page.$('#stdvoicelang').value, page.$('#stdvoice').value], ['en', 'af_heart']);
+
+  pickLanguage('#stdvoice', 'zh');
+  page.buttons('#ready')[0].onclick();
+  await page.settle();
+  assert.deepEqual(approved(), []);
+  held[2]();
+  await page.settle();
+  assert.deepEqual(approved(), ['zf_xiaoxiao']);
+
+  pickLanguage('#stdvoice', 'en');
+  await page.settle();
+  page.$('#stdvoice').value = 'zm_yunxi';  // picked by hand before the answer
+  page.$('#stdvoice').dispatchEvent(new Event('change'));
+  held[3]();
+  await page.settle();
+  assert.equal(page.$('#stdvoice').value, 'zm_yunxi');
+});
+
+test('UI-50: when the server gives no voice, the picker goes back and says why', async () => {
+  let fail = false;
+  const { page, pickLanguage } = await voicePage((lang) => (fail ? refuse(503, 'No voice list') : DEFAULTS[lang]));
+  fail = true;
+  pickLanguage('#stdvoice', 'zh');
+  await page.settle();
+  assert.deepEqual([page.$('#stdvoicelang').value, page.$('#stdvoice').value], ['en', 'af_heart']);
+  assert.deepEqual(page.dialogs.alerts, ['No voice list']);
+  assert.equal(page.storage.get('ebookAudioVoiceLang'), undefined, 'nothing is kept');
+});
+
+test("UI-50: Review starts on the book's voice, else on the Convert page's", async () => {
+  const report = { language: 'zh', method: '', checks: [], chapters: [['One', 10]], removed: [], unconfirmed: [], notes: [] };
+  const detail = (start_voice) => ({ ...draft({ actions: { review: true } }), report, start_voice, start_speed: null });
+  const routes = {};
+  const { page, asked } = await voicePage((lang, prefer) => prefer.find(v => v.startsWith('z')) || DEFAULTS[lang],
+    { drafts: [draft({ actions: { review: true } })], routes });
+  for (const [book, prefer, shown] of [[null, ['af_heart'], 'zf_xiaoxiao'], ['zm_yunxi', ['zm_yunxi', 'af_heart'], 'zm_yunxi']]) {
+    page.server.routes['GET /drafts/d1'] = detail(book);
+    page.buttons('#ready').find(b => b.dataset.review).onclick();
+    await page.settle();
+    assert.deepEqual(asked.at(-1), ['zh', prefer]);
+    assert.deepEqual([page.$('#rvvoicelang').value, page.$('#rvvoice').value], ['zh', shown]);
+  }
 });

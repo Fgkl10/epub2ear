@@ -29,6 +29,7 @@ fun ConvertDialog(
     api: ConvertApi?,
     sample: SamplePlayer,
     book: MediaController?,
+    onLanguage: (String) -> Unit,
     onPick: (voice: String, speed: Double) -> Unit,
     onAskAnyway: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -40,7 +41,7 @@ fun ConvertDialog(
         title = { Text(q.detail.file, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                VoiceAndSpeed(q.languages, q.voice, q.speed, { onPick(it, q.speed) }, { onPick(q.voice, it) },
+                VoiceAndSpeed(q.languages, q.voice, q.speed, onLanguage, { onPick(it, q.speed) }, { onPick(q.voice, it) },
                     api, sample, book)
                 warnings.forEach {
                     Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
@@ -49,7 +50,7 @@ fun ConvertDialog(
         },
         confirmButton = {
             Button(onClick = { if (warnings.isEmpty()) onConvert() else onAskAnyway(true) },
-                enabled = q.voice.isNotBlank()) {
+                enabled = q.voice.isNotBlank() && !q.choosing) {
                 Text(approveText(ConvertRules.approveLabel(q.detail, q.picked)))
             }
         },

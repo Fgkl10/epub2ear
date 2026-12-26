@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests" / "web" / "app.test.cjs"
 
 
-def test_ui43_to_ui49_page_behavior():
+def test_ui43_to_ui50_page_behavior():
     node = shutil.which("node")
     if not node:
         if os.environ.get("CI"):  # skipped there, the page would go untested without anyone noticing

@@ -292,7 +292,7 @@ sequenceDiagram
         UI->>UI: chapters = the draft's default_chapters (not converted, after a cut-short run only its chapters),<br/>disabled unless actions.convert, asks first if the library book has another voice/speed
         UI->>API: POST /api/v1/drafts/{id}/approve, JSON {"voice", "speed", "chapters"}
     end
-    U->>UI: or Review (voice and speed start on start_voice and start_speed, else the Convert tab's picker)
+    U->>UI: or Review (voice and speed start on start_voice and start_speed, else the Convert tab's picker,<br/>GET /voices/start checks the voice against the book's language, D-078)
     UI->>API: GET /api/v1/drafts/{id} (report), GET …/chapters/{n} (one chapter's text)
     opt fix in Sigil
         U->>API: GET …/std.epub, edit, PUT …/std.epub

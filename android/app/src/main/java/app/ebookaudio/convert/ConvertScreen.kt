@@ -152,7 +152,7 @@ fun ConvertScreen(
     }
 
     s.dialog?.let { q ->
-        ConvertDialog(q, s.api, sample, book, onPick = vm::pickVoice, onAskAnyway = vm::askAnyway,
+        ConvertDialog(q, s.api, sample, book, onLanguage = vm::pickLanguage, onPick = vm::pickVoice, onAskAnyway = vm::askAnyway,
             onDismiss = vm::dismissDialog, onConvert = vm::convert)
     }
 

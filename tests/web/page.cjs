@@ -12,6 +12,8 @@ const API = '/api/v1';
 const unescape = (s) => s.replace(/&(amp|lt|gt|quot);/g, (m, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[k]);
 const camel = (s) => s.replace(/-(\w)/g, (m, c) => c.toUpperCase());
 
+const LANGUAGE_PICKERS = ['#voicelang', '#stdvoicelang', '#rvvoicelang'];  // the .vlang elements of index.html
+
 class Element {
   #html = '';
   children = [];  // the elements that the last innerHTML made
@@ -22,6 +24,7 @@ class Element {
   hidden = false;
   disabled = false;
   value = '';
+  listeners = {};
   textContent = '';
   classList = {
     add: (c) => this.classes.add(c),
@@ -35,6 +38,8 @@ class Element {
   set innerHTML(html) {
     this.#html = String(html);
     this.children = [];
+    const options = [...this.#html.matchAll(/<option value="([^"]*)"( selected)?/g)];  // what a <select> then shows
+    if (options.length) this.value = unescape((options.find(o => o[2]) || options[0])[1]);
     for (const [, tag, attrs, rest] of this.#html.matchAll(/<(button|div)\b([^>]*)>([^<]*)/g)) {
       const el = new Element();
       for (const [, name, value] of attrs.matchAll(/([\w-]+)="([^"]*)"/g)) {
@@ -49,7 +54,8 @@ class Element {
   }
 
   setAttribute() {}
-  addEventListener() {}
+  addEventListener(type, f) { (this.listeners[type] ||= []).push(f); }
+  dispatchEvent(event) { (this.listeners[event.type] || []).forEach(f => f(event)); }
   querySelector() { return new Element(); }
   querySelectorAll() { return []; }
   append(...els) { this.children.push(...els); }
@@ -60,7 +66,7 @@ class Element {
 
 /**
  * Loads the page and waits for its first refresh. `server` has what it answers: jobs, drafts, books, and `routes`, by
- * "METHOD /path", with a value or a function of the request's options. A value or a function's result can be a
+ * "METHOD /path" (with or without the query), with a value or a function of the request's options and query. A value or a function's result can be a
  * Response or an Error (no connection). Change `server` between refreshes.
  */
 async function openPage(server) {
@@ -73,6 +79,7 @@ async function openPage(server) {
     if (!elements.has(selector)) elements.set(selector, new Element());
     return elements.get(selector);
   };
+  LANGUAGE_PICKERS.forEach(id => { $(id).dataset.for = id.replace(/lang$/, ''); });
   const made = () => [...elements.values()].flatMap(el => el.children);
   const document = {
     documentElement: new Element(),
@@ -81,6 +88,7 @@ async function openPage(server) {
     querySelectorAll(selector) {
       const data = /^\[data-([\w-]+)\]$/.exec(selector);
       if (data) return made().filter(el => camel(data[1]) in el.dataset);
+      if (selector === '.vlang') return LANGUAGE_PICKERS.map($);
       const cls = /^\.([\w-]+)$/.exec(selector);
       return cls ? made().filter(el => el.classes.has(cls[1])) : [];
     },
@@ -97,8 +105,8 @@ async function openPage(server) {
       'GET /info': new Response('{}', { status: 401 }), 'GET /voices/samples': { bytes: 0, count: 0 },
       'GET /settings/tts': { backend: 'kokoro', backends: [{ id: 'kokoro', name: 'Kokoro' }], fixed_by: null },
       ...server.routes };
-    const a = all[`${method} ${p}`];
-    return typeof a === 'function' ? a(options) : a;
+    const a = all[`${method} ${p}`] ?? all[`${method} ${p.split('?')[0]}`];
+    return typeof a === 'function' ? a(options, new URLSearchParams(p.split('?')[1])) : a;
   }
   async function fakeFetch(url, options = {}) {
     const a = await answer(options.method || 'GET', String(url), options);
@@ -132,6 +140,8 @@ async function openPage(server) {
     FormData,
     Response,
     URL,
+    URLSearchParams,
+    Event,
     console,
   };
   window.window = window;
@@ -147,7 +157,7 @@ async function openPage(server) {
   if (refreshers().length !== 1) throw new Error("the page didn't start: it has no 2 s refresh");
 
   return {
-    $, requests, dialogs, settle,
+    $, requests, dialogs, settle, storage, server,
     /** What the page does every 2 s. */
     async tick() { refreshers()[0].f(); await settle(); },
     count: (method, p) => requests.filter(r => r.method === method && r.path === p).length,

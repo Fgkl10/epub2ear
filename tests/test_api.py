@@ -45,6 +45,7 @@ EXPECTED_ROUTES = {
     ("POST", "/api/v1/session"),
     ("GET", "/api/v1/qr"),
     ("GET", "/api/v1/voices/{voice}/sample"),
+    ("GET", "/api/v1/voices/start"),
     ("GET", "/api/v1/voices/samples"),
     ("DELETE", "/api/v1/voices/samples"),
     ("GET", "/api/v1/engines/{engine}/assets"),

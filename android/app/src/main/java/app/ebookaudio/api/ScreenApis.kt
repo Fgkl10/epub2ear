@@ -17,6 +17,12 @@ interface ConvertApi {
     suspend fun discardDraft(id: String)
     suspend fun cancelJob(id: String): Job
 
+    /**
+     * The voice to show for a language (desktop D-078): the first of [prefer] that the PC offers and that speaks it,
+     * else the language's default. [prefer] can have voices of any language.
+     */
+    suspend fun startVoice(lang: String, prefer: List<String>): StartVoice
+
     /** A voice sample's audio, blocking. */
     fun voiceSampleBytes(voice: String): ByteArray
 }

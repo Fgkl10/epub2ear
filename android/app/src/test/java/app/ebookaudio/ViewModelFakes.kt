@@ -15,6 +15,7 @@ import app.ebookaudio.api.JobActions
 import app.ebookaudio.api.JobCreated
 import app.ebookaudio.api.JobStatus
 import app.ebookaudio.api.LibraryApi
+import app.ebookaudio.api.StartVoice
 import app.ebookaudio.api.VoiceLanguage
 import app.ebookaudio.download.DownloadActions
 import app.ebookaudio.download.QueueItem
@@ -82,6 +83,10 @@ class FakeConvertApi(override val baseUrl: String = "http://pc:8000") : FakePc()
     override suspend fun drafts() = answer("drafts") { drafts }
     override suspend fun draft(id: String) = answer("draft $id") { detail }
     override suspend fun jobs() = answer("jobs") { jobs }
+    override suspend fun startVoice(lang: String, prefer: List<String>) = answer("startVoice $lang $prefer") {
+        val l = languages.first { it.code == lang }
+        StartVoice(lang, prefer.firstOrNull { it in l.voices } ?: l.defaultVoice)
+    }
     override suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>) =
         answer("approve $id $voice $speed $chapters") { JobCreated("j1") }
     override suspend fun cancelDraft(id: String) = answer("cancelDraft $id") { job("j1") }

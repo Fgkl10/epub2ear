@@ -97,10 +97,12 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
     val graph = context.graph
     val scope = rememberCoroutineScope()
     val sample = rememberSamplePlayer()
+    val change = remember { LanguageChange(scope) }
     var file by remember { mutableStateOf(initial?.let { context.picked(it) }) }
     var api by remember { mutableStateOf<ApiClient?>(null) }
     var info by remember { mutableStateOf<Info?>(null) }
     var voice by remember { mutableStateOf("") }
+    var voiceKnown by remember { mutableStateOf(false) } // the PC has said which voice to start on
     var speed by remember { mutableDoubleStateOf(1.0) }
     var auto by remember { mutableStateOf(false) }
     var ocr by remember { mutableStateOf("auto") }
@@ -120,8 +122,13 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
             api = graph.api()
             info = api?.info()
             val saved = graph.settings.convertVoice()
-            info?.let { voice = ConvertRules.rememberedVoice(it.languages, saved.voices, saved.lang, appLanguage) }
             speed = saved.speed
+            val a = api
+            val i = info
+            if (a != null && i != null) {
+                voice = a.startVoice(ConvertRules.startLanguage(i.languages, saved.lang, appLanguage), saved)
+                voiceKnown = true
+            }
         } catch (e: IOException) {
             message = res.errorText(e)
         }
@@ -240,14 +247,23 @@ fun UploadScreen(initial: Uri?, book: MediaController?, onBack: () -> Unit, onUp
             if (cleaned || auto) info?.let { i ->
                 fun keep(v: String, s: Double) {
                     voice = v
+                    voiceKnown = voiceKnown || v.isNotEmpty()
                     speed = s
                     scope.launch { graph.settings.rememberConvertVoice(ConvertRules.languageOf(i.languages, v), v, s) }
                 }
-                VoiceAndSpeed(i.languages, voice, speed, { keep(it, speed) }, { keep(voice, it) }, api, sample, book)
+                VoiceAndSpeed(i.languages, voice, speed,
+                    { lang ->
+                        message = null
+                        api?.let { a ->
+                            change.ask(a, lang, graph.settings::convertVoice, { message = res.errorText(it) }) { keep(it, speed) }
+                        }
+                    },
+                    { change.cancel(); keep(it, speed) }, { keep(voice, it) }, api, sample, book)
             }
 
             val f = file
             val ready = f != null && api != null && sent < 0 &&
+                (!(cleaned || auto) || (voiceKnown && !change.waiting)) && // cleaning alone doesn't need the voice
                 (if (cleaned) ConvertRules.canBeCleaned(f.name) else ConvertRules.isUploadable(f.name))
             if (cleaned && f != null && !ConvertRules.canBeCleaned(f.name)) {
                 Text(stringResource(R.string.cleaned_is_epub), color = MaterialTheme.colorScheme.error)

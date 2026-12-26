@@ -116,6 +116,14 @@ class ApiClient(override val baseUrl: String, private val token: String, http: O
     suspend fun draftChapter(id: String, index: Int): DraftChapter = io { get("/drafts/${enc(id)}/chapters/$index") }
     override suspend fun jobs(): List<Job> = convertIo { get("/jobs") }
 
+    /** A PC older than desktop D-078 doesn't have this route. */
+    override suspend fun startVoice(lang: String, prefer: List<String>): StartVoice =
+        try {
+            convertIo { get("/voices/start?lang=${enc(lang)}" + prefer.joinToString("") { "&prefer=${enc(it)}" }) }
+        } catch (e: ApiError) {
+            throw if (e.code == 404) ServerTooOld() else e
+        }
+
     /** Converts the chosen chapters (1-based). */
     override suspend fun approve(id: String, voice: String, speed: Double, chapters: List<Int>): JobCreated = io {
         post("/drafts/${enc(id)}/approve", Json.encodeToString(ApproveRequest.serializer(),

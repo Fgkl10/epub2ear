@@ -55,6 +55,7 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `DELETE /engines/{engine}/assets/{asset}` | Delete it or, in a toggle group, untick it → `EngineAssets`. 409 while a queued or running conversion uses one of its `voices`, while a scan in one of its `scan_languages` is being cleaned or read, or while it is being installed or deleted; 400 when the engine refuses (a language's last offered Kokoro voice, a Piper voice file the user put in `models/piper/`, a Chinese OCR set with `EPUB2EAR_OCR_ZH_PYTHON`); 404 for an unknown asset. Deleting the Chinese OCR takes a minute or two: GET says `removing` meanwhile |
 | `POST /session` | Sets the cookie a paired browser needs for files ([Pairing](#pairing-d-037)) → `{ok: true}`. `HttpOnly`, `SameSite=Strict`, `Path=/api/v1`, until the browser closes. Apps don't need it (D-067) |
 | `GET /qr?address=` | An `Address` (adapter `"typed"`) for an address typed by hand: a host name, IPv4 or `[IPv6]`, with an optional `:port` (otherwise the server's port). 400 for anything else: a scheme, a path, spaces, or a port outside 1–65535 |
+| `GET /voices/start?lang=&prefer=` | The voice a picker shows for a language (D-078): `{language, voice}`. `prefer` can be repeated and holds the voices the client would like, the best first, in any language: the book's, then the ones it remembers. The first one that is offered and speaks `lang` is picked, else the language's default. `language` is the engine's first one when it has no voice for `lang`. `voice` is empty when the engine has no voices (Piper before a download). 503 when a cloud engine's voice list can't be fetched |
 | `GET /voices/samples` | The voice samples kept on the PC: `{count, bytes}` (D-047) |
 | `DELETE /voices/samples` | Delete them → `{count: 0, bytes: 0}`; waits for a sample being made. The next ▶ of each voice makes it again |
 | `GET /voices/{voice}/sample` | ~5 s m4a of the voice reading a fixed sentence, English or Chinese by the voice's language (made once, then cached); 404 for a voice not offered (Kokoro: a voice not ticked in Settings still plays, D-051) now |
@@ -99,7 +100,7 @@ and don't work them out from the status.
   ones that run was doing.
 - `start_voice` (detail only): the library book's voice, or its language's default when that voice isn't offered or
   speaks another language. Null when there is no library book yet, no voice for the language, or the voice list can't
-  be fetched. The client then uses the voice it remembers for the language, else the language's `default_voice`.
+  be fetched. The client then asks `GET /voices/start` with the voices it remembers.
   `start_speed` is the library book's speed, or null.
 - A job's `actions.cancel` is true while it is `queued` or `running`. `visible` is true unless it is `done` or
   `cancelled` and was queued more than 10 minutes ago, by the server's clock.
@@ -154,7 +155,7 @@ The app uses every route except `GET /qr`, `GET /jobs/{id}`, the two `std.epub` 
 engine's models and voices, which stay on the PC's page).
 
 Its Convert and Review screens need a draft's `actions` and `default_chapters` and a job's `actions` and `visible`.
-With a PC older than D-057 they ask the user to update it (android A-028). Older apps ignore the new fields.
+With a PC older than D-057, or without `GET /voices/start` (D-078), they ask the user to update it (android A-028, A-037). Older apps ignore the new fields.
 
 | Call | Used for |
 |---|---|
@@ -169,6 +170,7 @@ With a PC older than D-057 they ask the user to update it (android A-028). Older
 | `GET /drafts/{id}`, `GET /drafts/{id}/chapters/{i}` | Review: report, picks, chapter text; Convert's voice dialog: the book's voice and language, mixed-voice check (A-025) |
 | `POST /drafts/{id}/approve` (`{voice, speed, chapters}`, always the list of chapters) | Convert (from Review or the voice dialog) |
 | `GET /settings/tts`, `PUT /settings/tts` | Settings → Speech engine on the PC: show and switch the engine (A-025; 409 while converting or when fixed at start) |
+| `GET /voices/start` | The voice to show in Upload, Review and Convert's dialog, and when another language is picked (A-037) |
 | `GET /voices/samples`, `DELETE /voices/samples` | Settings: the PC's saved samples and Delete samples on the PC (A-025) |
 | `POST /drafts/{id}/cancel`, `POST /jobs/{id}/cancel`, `DELETE /drafts/{id}` | Cancel, discard |
 | `GET /voices/{voice}/sample` | ▶ voice sample, fetched with the Bearer header and kept on the phone (A-023) |

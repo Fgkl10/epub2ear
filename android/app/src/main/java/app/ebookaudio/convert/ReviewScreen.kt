@@ -64,6 +64,7 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val sample = rememberSamplePlayer()
+    val change = remember { LanguageChange(scope) }
     var api by remember { mutableStateOf<ApiClient?>(null) }
     var info by remember { mutableStateOf<Info?>(null) }
     var draft by remember { mutableStateOf<DraftDetail?>(null) }
@@ -82,12 +83,12 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
             val a = api ?: return@LaunchedEffect
             info = a.info()
             val d = a.draft(draftId)
-            draft = d
-            picked = d.defaultChapters.toSet()
             // the book's voice, else the one last picked for its language; not the one sent at upload (A-025)
             val saved = graph.settings.convertVoice()
-            voice = ConvertRules.startVoiceFor(d, info?.languages.orEmpty(), saved.voices)
+            voice = a.startVoiceFor(d, saved)
             speed = d.startSpeed ?: saved.speed
+            picked = d.defaultChapters.toSet()
+            draft = d // last: the screen shows the book once its voice is known
         } catch (e: IOException) {
             error = res.errorText(e)
         }
@@ -186,7 +187,14 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
                             speed = s
                             scope.launch { graph.settings.rememberConvertVoice(ConvertRules.languageOf(i.languages, v), v, s) }
                         }
-                        VoiceAndSpeed(i.languages, voice, speed, { keep(it, speed) }, { keep(voice, it) }, api, sample, book)
+                        VoiceAndSpeed(i.languages, voice, speed,
+                            { lang ->
+                                error = null
+                                api?.let { a ->
+                                    change.ask(a, lang, graph.settings::convertVoice, { error = res.errorText(it) }) { keep(it, speed) }
+                                }
+                            },
+                            { change.cancel(); keep(it, speed) }, { keep(voice, it) }, api, sample, book)
                     }
                     val warnings = convertWarnings(d, picked, voice, speed, info?.languages.orEmpty())
                     warnings.forEach {
@@ -195,7 +203,7 @@ fun ReviewScreen(draftId: String, book: MediaController?, onBack: () -> Unit, on
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { if (warnings.isEmpty()) approve() else askAnyway = warnings },
-                            enabled = !busy && ConvertRules.canApprove(d, picked)) {
+                            enabled = !busy && !change.waiting && ConvertRules.canApprove(d, picked)) {
                             Text(approveText(ConvertRules.approveLabel(d, picked)))
                         }
                         TextButton(onClick = { confirmDiscard = true }) { Text(stringResource(R.string.discard)) }

@@ -43,14 +43,14 @@ keyword, then read only that entry.
 | A-018 | Background-playback steps per phone maker | ui | generalizes A-007's HyperOS note | here |
 | A-019 | Language choice in Settings, through AppCompat | ui | amends A-017 | here |
 | A-020 | APK built and signed by GitHub Actions | build, CI | Version name amended by A-031 | here |
-| A-021 | Chinese voices: Language and Voice pickers, Chinese read-along | convert, player | desktop D-042, D-043 | here |
+| A-021 | Chinese voices: Language and Voice pickers, Chinese read-along | convert, player | desktop D-042, D-043; amended by A-037 (a language switch) | here |
 | A-022 | Voice names in the Voice dropdown | convert | desktop D-046 | here |
 | A-023 | Voice samples: "Preparing sample…", kept on the phone, deletable | convert, settings | desktop D-047 | here |
 | A-024 | Renamed to epub2ear; the app's identity stays | build, CI | desktop D-053 | here |
-| A-025 | Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings | convert, settings, api | desktop D-049; amends A-011, A-021 | here |
+| A-025 | Convert screen follows the web flow; voice picked on Convert; PC speech engine in Settings | convert, settings, api | desktop D-049; amends A-011, A-021; amended by A-037 (who picks the voice) | here |
 | A-026 | Scan language on upload | convert, api | desktop D-054 | here |
 | A-027 | One saved download list, worked through by one job | download, library, settings | amends A-006 | here |
-| A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025 | here |
+| A-028 | The PC's convert rules; an older PC must be updated to convert | convert, api | desktop D-057; amends A-011, A-025; amended by A-037 (start voice) | here |
 | A-029 | ViewModels for the Convert, Library and Book screens | convert, library, api, download, app | uses A-003; amends A-027 (turning the phone); errors amended by A-030 | here |
 | A-030 | An action's error on Convert stays until the next action | convert | amends A-029 | here |
 | A-031 | Builds between releases are named by `git describe` | build, CI | amends A-020; used by A-033 | here |
@@ -59,6 +59,7 @@ keyword, then read only that entry.
 | A-034 | An answer that isn't the PC's is an `IOException` | api, all screens | amends A-033 | here |
 | A-035 | The token for audio and covers is a header | api, player, app | desktop D-067; amends A-007 | here |
 | A-036 | A notice when a conversion ends, with a one-tap download | convert, download, ui | desktop D-070; uses A-027, A-029 | here |
+| A-037 | The PC picks the voice for a language | convert, api | desktop D-078; amends A-021, A-025, A-028 | here |
 
 ## A-002 Latest stable versions; compileSdk 37.2, JDK 21
 Status: Accepted · Milestone: M4a
@@ -643,3 +644,23 @@ Consequences:
   can stay at 99% for minutes while the PC makes a very long chapter's audio file.
 - The rules, the saved list and the checking loop are unit-tested (AND-24, AND-25). The user ended the phone check
   early (2026-12-02): AND-M62 was partly run, and AND-M63 (except one tap) and AND-M64 weren't.
+
+## A-037 The PC picks the voice for a language
+Status: Accepted · desktop D-078 · Amends A-021, A-025 and A-028
+Context: `ConvertRules` had its own copy of the rule for which voice to show, next to the web page's and the PC's. After
+another language was picked, the app showed that language's default and remembered it, so the voice picked before for that
+language was lost. The web page went back to that voice.
+Decision:
+- The app asks the PC (`GET /voices/start`) with the voices it remembers: when Upload opens, for a book in Review and in
+  the voice dialog, and when another language is picked. A library book's `start_voice` is still used as it is (A-028).
+- `voiceFor`, `preferredVoice`, `rememberedVoice`, `startVoice` and `startVoiceFor` are gone from `ConvertRules`.
+  `startLanguage` stays: the last language picked, else the app's.
+- **Picking another language now brings back the last voice picked for it,** as on the web page.
+- While the PC hasn't answered, Convert and an upload that converts are off. Only the last question counts, and a voice
+  picked by hand meanwhile stays. The dialog's part is in `ConvertViewModel`, and Upload and Review share
+  `LanguageChange` (`StartVoice.kt`).
+- **Older PC:** without the route, `ApiClient` throws `ServerTooOld`, so the screens say "Update epub2ear on the PC"
+  (as in A-028). Uploading a book only to clean it still works.
+Why: One rule for the page and the app (desktop D-078).
+Consequences: Picking a language needs the PC, as everything on these screens does. `LanguageChange` and the two
+screens that use it have no automated test, like the rest of those screens (AND-G13).

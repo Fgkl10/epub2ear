@@ -10,6 +10,7 @@ import app.ebookaudio.api.Job
 import app.ebookaudio.api.JobStatus
 import app.ebookaudio.api.Report
 import app.ebookaudio.api.SampleCount
+import app.ebookaudio.api.StartVoice
 import app.ebookaudio.api.TtsSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +98,7 @@ class ConvertModelsTest {
         assertEquals("engine.azure.note", azure.noteKey)
         assertTrue(t.backends.single { it.id == "kokoro" }.available)
         assertEquals(SampleCount(0, 0), JSON.decodeFromString<SampleCount>(fixture("voice_samples.json")))
+        assertEquals(StartVoice("zh", "zm_yunxi"), JSON.decodeFromString<StartVoice>(fixture("voice_start.json"))) // A-037
         // a start that fixed the engine
         assertEquals("--tts", JSON.decodeFromString<TtsSettings>("""{"backend": "piper", "fixed_by": "--tts"}""").fixedBy)
     }

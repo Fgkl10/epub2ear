@@ -71,14 +71,17 @@ def test_rule05_jobs_shown_and_cancellable():
 
 
 class _Voices:
-    """The two Backend methods start_voice() uses."""
+    """The Backend methods the voice rules use."""
+    own = {"en": ["af_heart", "bm_george"], "zh": ["zf_xiaoxiao", "zm_yunxi"]}
 
     def languages(self):
-        return ["en", "zh"]
+        return list(self.own)
 
-    def voice_for(self, voice, lang):
-        own = {"en": ["af_heart", "bm_george"], "zh": ["zf_xiaoxiao"]}[lang]
-        return voice if voice in own else own[0]
+    def voice_language(self, voice):
+        return next((lang for lang, ids in self.own.items() if voice in ids), None)
+
+    def default_voice(self, lang):
+        return self.own[lang][0]
 
 
 def test_rule06_start_voice():
@@ -90,15 +93,52 @@ def test_rule06_start_voice():
     assert rules.start_voice(voices, "bm_george", "fr") is None  # the engine doesn't read this language
 
     class NoList(_Voices):
-        def voice_for(self, voice, lang):
+        def voice_language(self, voice):
             raise RuntimeError("no voice list")
 
     class NoVoices(_Voices):
-        def voice_for(self, voice, lang):
+        own = {}
+
+        def languages(self):
+            return ["en"]
+
+        def default_voice(self, lang):
             return ""  # Piper before its first download (D-050)
 
     assert rules.start_voice(NoList(), "x", "en") is None
     assert rules.start_voice(NoVoices(), "x", "en") is None
+
+
+def test_rule15_the_voice_for_a_language():
+    voices = _Voices()
+    assert rules.pick_voice(voices, "en", []) == "af_heart"  # nothing remembered: the default
+    assert rules.pick_voice(voices, "zh", ["bm_george", "zm_yunxi"]) == "zm_yunxi"  # remembered for each language
+    assert rules.pick_voice(voices, "en", ["bm_george", "af_heart"]) == "bm_george"  # the first one wins
+    assert rules.pick_voice(voices, "en", ["en_US-lessac", ""]) == "af_heart"  # another engine's voice
+
+
+def test_rule15_clients_ask_for_the_voice(api, monkeypatch):
+    def ask(lang, *prefer):
+        r = api.get(f"{V1}/voices/start", params={"lang": lang, "prefer": prefer})
+        assert r.status_code == 200, r.text
+        return r.json()["language"], r.json()["voice"]
+
+    assert ask("en") == ("en", "af_heart") and ask("zh") == ("zh", "zf_xiaoxiao")
+    assert ask("zh", "bm_george", "zm_yunxi") == ("zh", "zm_yunxi")
+    assert ask("en", "bm_george", "zm_yunxi") == ("en", "bm_george")
+    assert ask("ja", "zm_yunxi", "bm_george") == ("en", "bm_george")  # not offered: the first language
+    assert api.get(f"{V1}/voices/start").status_code == 422
+    backend = api.ctx.speech.backend()
+    monkeypatch.setattr(backend, "languages", lambda: [])  # Piper before a download
+    monkeypatch.setattr(backend, "default_voice", lambda lang: "")
+    assert ask("zh") == ("zh", "")
+
+
+def test_rule15_the_clients_have_no_rule_of_their_own():
+    js = APP_JS.read_text(encoding="utf-8")
+    kt = "".join(f.read_text(encoding="utf-8") for f in (STATUSES_KT.parents[1] / "convert").glob("*.kt"))
+    assert "/voices/start" in js and "startVoice(" in kt
+    assert "default_voice" not in js and "defaultVoice" not in kt
 
 
 def test_rule07_the_api_sends_the_rules(api):
@@ -173,9 +213,11 @@ def test_rule11_reading_a_draft_survives_a_voice_list_that_fails(api, monkeypatc
     def fail(*args):
         raise RuntimeError("no network")
 
-    monkeypatch.setattr(api.ctx.speech.backend(), "voice_for", fail)
+    monkeypatch.setattr(api.ctx.speech.backend(), "voice_language", fail)
     r = api.get(f"{V1}/drafts/{draft_id}")
     assert r.status_code == 200 and r.json()["start_voice"] is None and r.json()["start_speed"] == 1.0
+    r = api.get(f"{V1}/voices/start", params={"lang": "en", "prefer": "af_heart"})
+    assert r.status_code == 503 and r.json()["detail"] == "no network"
 
 
 def test_rule12_a_job_can_be_cancelled_while_it_is_active(api, monkeypatch):

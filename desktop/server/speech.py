@@ -8,6 +8,7 @@ from ..paths import DataPaths
 from ..tts.backend import Backend, chosen, create, engines, save_setting
 from ..tts.backend import unavailable as backend_unavailable
 from .errors import Conflict, Invalid, NotFound, Unavailable
+from .rules import pick_voice
 
 
 class Speech:
@@ -98,6 +99,18 @@ class Speech:
             raise Invalid(backend.no_voices_message())
         if not 0.5 <= speed <= 2.0:
             raise Invalid("Speed must be between 0.5 and 2.0")
+
+    def start_voice(self, lang: str, prefer: list[str]) -> dict:
+        """What a voice picker shows when `lang` is picked (D-078). The engine's first language when it has no voice
+        for `lang`."""
+        tts = self.backend()
+        try:
+            languages = tts.languages()  # empty for Piper before a download
+            if lang not in languages and languages:
+                lang = languages[0]
+            return {"language": lang, "voice": pick_voice(tts, lang, prefer)}
+        except RuntimeError as e:  # a cloud backend's voice list couldn't be fetched (D-048)
+            raise Unavailable(str(e)) from None
 
     def voices(self) -> dict:
         """/info's voice fields."""

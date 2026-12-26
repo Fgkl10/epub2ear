@@ -68,7 +68,7 @@ keyword, then read only that entry.
 | D-040 | Web page in English, Simplified and Traditional Chinese | web | android A-017 | here |
 | D-041 | README in three languages; MIT license | repo | exception to "everything in English"; checked by DOC-03; amended by D-069 (shorter READMEs, user guide) | here |
 | D-042 | Chinese books: detection, cleaning rules, sentences | core | Amends D-018, D-016; older books amended by D-059; TXT encodings amended by D-071 | here |
-| D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021 | here |
+| D-043 | Voices by language: two pickers, fallback, Chinese pronunciation | tts, server, web | Amends D-031; android A-021; amended by D-078 (who picks the voice) | here |
 | D-044 | Optional Kokoro v1.1-zh for better Chinese voices | tts, server, web | Amends D-031, D-028 | here |
 | D-045 | TTS behind a backend interface; a setting picks the backend | tts, server, web | Amends D-031 | here |
 | D-046 | Voice names from measured pitch and pace | tts, server, web | android A-022 | here |
@@ -82,7 +82,7 @@ keyword, then read only that entry.
 | D-054 | Chinese scanned PDFs: PaddleOCR in its own venv, the user picks the OCR language | ocr, core, server, web | Extends D-021, D-030; closes ZH-G01 (D-042); android A-026 | here |
 | D-055 | Chinese OCR installed and removed from Settings | ocr, server, web | Extends D-054; routes amended by D-056 | here |
 | D-056 | One context made at start, `service.py` split; the Chinese OCR is an asset owner | all | Amends D-032, D-033, D-052, D-055; removes `/ocr/zh`; extended by D-063 (`desktop/version.py`) | here |
-| D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028; extended by D-066 (`too_large`) | here |
+| D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028; extended by D-066 (`too_large`), D-078 (the voice for a language) | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
 | D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions), D-076 (`server` is checked too) | here |
@@ -103,6 +103,7 @@ keyword, then read only that entry.
 | D-075 | Browsers check for new page files on every load | server, web | Related to D-074 | here |
 | D-076 | mypy checks the server too | server, CI | Amends D-060 | here |
 | D-077 | The library list reads a `book.json` again only when it changed | server | Related to D-058, D-072 | here |
+| D-078 | The server picks the voice for a language | server, web | Extends D-057; amends D-043; android A-037 | here |
 
 ---
 
@@ -1763,3 +1764,25 @@ fields of each. That got slower with every book.
 to each `book.json` would be a second copy to keep right, and would only save the first request after a start.
 **Consequences:** The first list after a start still reads every book. An edit by hand that keeps both the time and the
 size of the file isn't noticed until the server starts again.
+
+## D-078 The server picks the voice for a language
+Status: Accepted · Extends D-057 · Amends D-043 · android A-037
+**Context:** The rule for which voice a picker shows was written three times: `preferredVoice()` in `app.js`,
+`ConvertRules.kt` in the app, and `start_voice()` in `rules.py`. They had drifted apart: when another language was
+picked, the page went back to the last voice picked for it, and the app went to its default.
+**Decision:**
+- **`rules.pick_voice(backend, lang, prefer)`** is the only rule: the first voice of `prefer` that is offered and speaks
+  the language, else the language's default. `start_voice()` uses it for a library book's voice.
+- **`GET /voices/start`** gives its answer. The clients ask when a picker is first shown, when another language is
+  picked, and for a book in Review.
+- **The remembered voices stay on each client** (D-057). It sends all of them, whatever their language, because the rule
+  skips those that don't speak the asked one. The client still says which language to start in.
+- **The page** counts only the newest question of each picker. A voice picked by hand meanwhile stays. Convert, Approve
+  and the uploads wait for the answer. If there is none, the picker goes back to the language it had and shows why.
+- The app now goes back to the last voice picked for a language, as the page does.
+**Why:** One rule, tested once. A request for each change of language is cheap, and sending the remembered voices with
+it means the server has nothing to store for each device.
+**Consequences:**
+- API v1 only gained a route. `start_voice` and `default_voice` stay, so older apps work as before.
+- A newer app needs a server with the route (android A-037).
+- Which voice a conversion uses is still checked when it is approved (`voice_for()`, D-043).
