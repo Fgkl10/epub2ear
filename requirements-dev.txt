@@ -2,3 +2,4 @@
 # Pinned: a new version can bring new rules, so updating them is its own change.
 ruff==0.17.6
 mypy==2.4.1
+types-qrcode==8.3.0.20261218  # the types of qrcode, for mypy

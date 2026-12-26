@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import socket
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
@@ -332,11 +332,13 @@ class Ok(BaseModel):
     ok: bool = True
 
 
-ERRORS ={400: {"model": Error}, 404: {"model": Error}, 409: {"model": Error}}
-UPLOAD_ERRORS = {**ERRORS, 413: {"model": Error, "description": "Larger than --max-upload-mb (D-066, limits.py)"}}
+ERRORS: dict[int | str, dict[str, Any]] = {400: {"model": Error}, 404: {"model": Error}, 409: {"model": Error}}
+UPLOAD_ERRORS: dict[int | str, dict[str, Any]] = {
+    **ERRORS, 413: {"model": Error, "description": "Larger than --max-upload-mb (D-066, limits.py)"}}
 
 
-async def service_error(_request: Request, exc: ServiceError) -> JSONResponse:
+async def service_error(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ServiceError)  # create_app() registers it for these only
     return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=exc.status)
 
 

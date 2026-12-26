@@ -54,7 +54,7 @@ jobs:
         run: python -m ruff check --output-format github .
 
       # mypy's target is Python 3.10 (pyproject.toml). The packages pip installs for 3.12 can be newer (D-062).
-      - name: Check the types of core and tts (D-060)
+      - name: Check the types of core, tts and server (D-060)
         if: matrix.python == '3.10'
         run: python -m mypy
 

@@ -216,8 +216,12 @@ class Drafts:
         with self.lock:
             draft = dict(self.get(draft_id))  # a copy: every field below is worked out from the same status
         report = self.report(draft_id) if draft["status"] != DraftStatus.CLEANING and draft["chapters"] else None
-        converted, book_voice, book_speed = self.library_state(draft_id) if report is not None else ([], None, None)
-        voice = start_voice(self.speech.backend(), book_voice, report.get("language") or "en") if book_voice else None
+        converted: list[int] = []
+        book_voice = book_speed = voice = None
+        if report is not None:
+            converted, book_voice, book_speed = self.library_state(draft_id)
+            if book_voice:
+                voice = start_voice(self.speech.backend(), book_voice, report.get("language") or "en")
         return {**draft, **draft_fields(draft, converted), "report": report,
                 "book_voice": book_voice, "book_speed": book_speed, "start_voice": voice, "start_speed": book_speed}
 
