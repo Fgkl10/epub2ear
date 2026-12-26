@@ -170,6 +170,19 @@ def test_api28_page_and_static_files(api):
     assert api.get("/static/nope.js").status_code == 404
 
 
+def test_api33_browsers_check_for_new_page_files(api):
+    """An old app.js with a new index.html gave a button with no text (D-075)."""
+    page = api.get("/")
+    assert page.headers["cache-control"] == "no-cache"
+    files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert len(files) == 2 and all("?v=" in f for f in files)  # past the copies kept from before the header
+    for url in [*files, "/static/i18n/en.json"]:
+        r = api.get(url)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", url
+        again = api.get(url, headers={"If-None-Match": r.headers["etag"]})
+        assert again.status_code == 304 and again.headers["cache-control"] == "no-cache", url  # nothing sent again
+
+
 # ---------------------------------------------------------------- server
 
 def test_api07_info(api):

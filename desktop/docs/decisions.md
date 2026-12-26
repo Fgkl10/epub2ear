@@ -100,6 +100,7 @@ keyword, then read only that entry.
 | D-072 | The page loads the library again only when a status or a chapter count changes | web | Related to D-049, D-057 | here |
 | D-073 | The page's behavior is tested with Node and a small fake page, without npm packages | tests, web, CI | Related to D-013, D-062 | here |
 | D-074 | Download a whole book as a zip, made while it is sent | server, web | Amends D-034; extends D-067 | here |
+| D-075 | Browsers check for new page files on every load | server, web | Related to D-074 | here |
 
 ---
 
@@ -1720,3 +1721,16 @@ with JSON errors in D-072 was only found in a browser.
   front to back, without its index, may refuse it.
 - A chapter's file is open while it is sent, as in a single download, so BLD-G02 applies here too.
 - Checked in Chrome and Windows Explorer (UI-M49).
+
+## D-075 Browsers check for new page files on every load
+**Status:** Accepted · Related to D-074
+**Context:** After the update with "Download all", the user's button had no text and did nothing. The server sent
+`app.js` without `Cache-Control`, so the browser guessed how long its old copy was good for, and ran it with the new
+`index.html`. Every update of the page could do this.
+**Decision:**
+- `/` and `/static/*` are sent with `Cache-Control: no-cache`: the browser keeps its copy, but asks each time.
+- `index.html` loads `app.js?v=2` and `app.css?v=2`, and `app.js` fetches the translations with `cache: 'no-cache'`.
+  That gets past copies kept from before the header. The number doesn't have to change with later updates.
+**Why:** An unchanged file costs one small request (304). A version in every address would need a build step or
+rewriting the page, and someone to keep it right.
+**Consequences:** Checked in Chrome by replaying the update with one browser profile (UI-M50).
