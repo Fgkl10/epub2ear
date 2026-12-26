@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..paths import DataPaths
 from ..tts.build import LEFTOVER_SUFFIXES, remove_leftovers
-from ..tts.manifest import OldFormat, book_folders, read_manifest
+from ..tts.manifest import NAME, OldFormat, book_folders, read_manifest
 from .errors import Conflict, NotFound
 
 ID_RE = re.compile(r"^[a-z0-9\-]{1,80}$")  # book and draft ids: they become folder names
@@ -101,6 +101,7 @@ class Library:
         self.paths = paths
         self.root = paths.library
         self._busy_books = busy_books
+        self._summaries: dict[str, tuple[tuple[int, int], dict]] = {}  # folder name -> (book.json's version, summary)
 
     def clean_leftovers(self) -> list[Path]:
         """At server start, before any worker runs: delete half-written chapter audio (*.tmp.m4a) and sentence-cache
@@ -126,22 +127,42 @@ class Library:
         except (OSError, ValueError, OldFormat):
             return None
 
+    def _summary(self, folder: Path) -> tuple[tuple[int, int], dict] | None:
+        """(book.json's version, what books() takes from it). The whole file, with every sentence, is only read when
+        its modification time or size has changed (D-077). None when it can't be used: read again next time."""
+        try:
+            st = (folder / NAME).stat()  # before reading: a file replaced meanwhile is read again next time
+        except OSError:
+            return None
+        version = (st.st_mtime_ns, st.st_size)
+        known = self._summaries.get(folder.name)
+        if known is not None and known[0] == version:
+            return known
+        m = self.manifest(folder.name)
+        if m is None:
+            return None
+        return version, {
+            "id": m["id"], "title": m["title"], "author": m.get("author", ""), "cover": m.get("cover"),
+            "voice": m.get("voice"), "complete": m.get("complete", False),
+            "chapters": len(m["chapters"]), "chapters_total": m.get("chapters_total"),
+            "duration_ms": m.get("duration_ms", 0), "created": m.get("created", 0),
+        }
+
     def books(self) -> list[dict]:
+        """The library list. `converting` and the size are worked out each time: they change without book.json."""
         books = []
+        summaries = {}  # replaces the old ones in one step, which also drops the deleted books
         busy = self._busy_books()
         for d in book_folders(self.root):
-            m = self.manifest(d.name)
-            if m is None:
+            found = self._summary(d)
+            if found is None:
                 continue
+            summaries[d.name] = found
+            summary = found[1]
             size = sum(f.stat().st_size for f in d.iterdir()
                        if f.is_file() and not f.name.endswith(LEFTOVER_SUFFIXES))  # not a half-written chapter
-            books.append({
-                "id": m["id"], "title": m["title"], "author": m.get("author", ""), "cover": m.get("cover"),
-                "voice": m.get("voice"), "complete": m.get("complete", False),
-                "chapters": len(m["chapters"]), "chapters_total": m.get("chapters_total"),
-                "converting": m["id"] in busy, "duration_ms": m.get("duration_ms", 0),
-                "size_bytes": size, "created": m.get("created", 0),
-            })
+            books.append({**summary, "converting": summary["id"] in busy, "size_bytes": size})
+        self._summaries = summaries
         books.sort(key=lambda b: b["created"], reverse=True)
         return books
 
