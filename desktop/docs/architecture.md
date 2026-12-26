@@ -6,8 +6,8 @@ venv:
 
 | Package | Contents | May import |
 |---|---|---|
-| `desktop/core/` | Book text: parsing, chapter splitting, sentence segmentation, cleaning, language check. No web, GPU or TTS code | nothing else (only `desktop.ocr`, lazily, when `normalize()` reads a PDF) |
-| `desktop/ocr/` | Scanned-PDF OCR: detection, page rendering, docTR (English) or PaddleOCR in its own venv (Chinese, D-054), rebuilding chapters from OCR lines, word check | `core` |
+| `desktop/core/` | Book text: parsing, chapter splitting, sentence segmentation, cleaning, language check. No web, GPU, TTS or OCR code | nothing else: `normalize()` is given the function that reads scanned PDFs (D-079) |
+| `desktop/ocr/` | Scanned-PDF OCR: detection, page rendering, docTR (English) or PaddleOCR in its own venv (Chinese, D-054), rebuilding chapters from OCR lines, word check, and the `epub2ear-normalize` command | `core` |
 | `desktop/tts/` | Kokoro speech and the converter that times every sentence and writes the library | `core` |
 | `desktop/server/` | Backend service, JSON API v1, the FastAPI app | `core`, `ocr`, `tts` |
 | `desktop/web/` | The page: `index.html`, `app.js`, `app.css`, translations `i18n/*.json` (static files, no Python) | `/api/v1` over HTTP only |
@@ -20,7 +20,7 @@ Nothing imports `server` or `web`. `desktop/__init__.py` only sets the model cac
 
 Three commands, installed into the venv once with `pip install -e .` (`pyproject.toml`), which `install.ps1` runs:
 
-- `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.core.normalize:main`): cleans any EPUB/AZW3/MOBI/PDF/TXT into
+- `epub2ear-normalize <file> [--ocr auto|always|never]` (`desktop.ocr.clean:main`): cleans any EPUB/AZW3/MOBI/PDF/TXT into
   `<name>.std.epub` plus `<name>.std.report.txt` for manual review (D-019). `--ignore-language` skips the language
   check (English or Chinese, D-042).
 - `epub2ear-convert <file.std.epub>` (`desktop.tts.build:main`): the command-line converter.
@@ -62,7 +62,7 @@ flowchart LR
         PARSE["parse.py<br/>load_book()"]
         KINDLE["kindle.py<br/>AZW3 / MOBI → temporary EPUB<br/>(mobi package, D-061)"]
         SEG["segment.py<br/>split_text()"]
-        NORM["normalize.py<br/>clean → .std.epub<br/>(epub2ear-normalize)"]
+        NORM["normalize.py<br/>clean → .std.epub"]
         LANG["language.py<br/>check_language() → en / zh"]
     end
 
@@ -88,7 +88,8 @@ flowchart LR
     FFMPEG[["ffmpeg<br/>(external)"]]
 
     subgraph ocr ["desktop/ocr (optional docTR / PaddleOCR)"]
-        SCAN["scanned.py<br/>rebuild chapters from OCR"]
+        CLEAN["clean.py<br/>(epub2ear-normalize)"]
+        SCAN["scanned.py<br/>read_scan(),<br/>rebuild chapters from OCR"]
         SCANZH["scanned_zh.py<br/>Chinese rebuild (D-054)"]
         OCRM["engine.py<br/>scan detection, gutter split,<br/>docTR, ChineseEngine"]
         WORDS["words.py<br/>English word list<br/>(Kokoro's misaki dictionary)"]
@@ -102,7 +103,8 @@ flowchart LR
     PHONE["Phone / browser<br/>(Android app, android/)"]
     MDNS["zeroconf<br/>_epub2ear._tcp"]
 
-    NORM -- "PDF read with OCR<br/>(lazy import)" --> SCAN --> OCRM
+    CLEAN --> NORM
+    NORM -. "PDF: the read_scan it was given<br/>(D-079)" .-> SCAN --> OCRM
     SCAN -- "ocr_lang zh" --> SCANZH
     OCRM -- "stdin/stdout" --> PADDLE
     NORM --> LANG

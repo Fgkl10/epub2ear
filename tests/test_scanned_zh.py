@@ -5,7 +5,10 @@ import pytest
 from desktop.core.normalize import normalize, write_std_epub
 from desktop.core.parse import Book, Chapter, load_book, meta_text
 from desktop.ocr import engine as ocr
+from desktop.ocr.clean import main
+from desktop.ocr.scanned import read_scan
 from desktop.ocr.scanned_zh import FULL_TEXT, merge_rows, rebuild_zh, spaced_title
+from tests.helpers import upload_draft, wait_draft
 from tests.scan_factory import ZH_LEFT, ZH_RAIN, scanned_pdf, zh_body, zh_book, zh_book_plain_openers, zh_line
 
 
@@ -132,12 +135,29 @@ def test_zhscan05_normalize_chinese_scan(tmp_path, monkeypatch):
         pages = iter(zh_book())
         return lambda img: next(pages, [])
     monkeypatch.setattr(ocr, "make_engine", fake)
-    out, report = normalize(scanned_pdf(tmp_path / "rain.pdf", pages=8), ocr_lang="zh")
+    out, report = normalize(scanned_pdf(tmp_path / "rain.pdf", pages=8), read_scan=read_scan, ocr_lang="zh")
     book = load_book(out)
     assert seen == ["zh"] and report.language == "zh" and book.language == "zh"
     assert [c.title for c in book.chapters] == ["写给读者的一封信", "雨天", "晴天！"]
     assert dict(report.removed)["front matter: 版权页"].startswith("版权页\n出版社 小小书屋")
     assert "Chinese OCR (PaddleOCR PP-OCRv5)" in report.method
+
+
+def test_zhscan10_the_command_and_the_server_read_chinese_scans(api, tmp_path, monkeypatch):
+    seen = []
+
+    def fake(lang):
+        seen.append(lang)
+        pages = iter(zh_book())
+        return lambda img: next(pages, [])
+    monkeypatch.setattr(ocr, "make_engine", fake)
+    pdf = scanned_pdf(tmp_path / "rain.pdf", pages=8)
+    main([str(pdf), "--ocr-lang", "zh"])
+    titles = [c.title for c in load_book(tmp_path / "rain.std.epub").chapters]
+    assert titles == ["写给读者的一封信", "雨天", "晴天！"]
+    d = wait_draft(api, upload_draft(api, "rain.pdf", pdf.read_bytes(), ocr_lang="zh"), "review", "error")
+    assert d["status"] == "review" and "Chinese OCR" in d["report"]["method"]
+    assert [title for title, _ in d["report"]["chapters"]] == titles and seen == ["zh", "zh"]
 
 
 def test_zhscan09_nul_in_pdf_metadata_keeps_the_title(tmp_path):
@@ -153,4 +173,4 @@ def test_zhscan09_nul_in_pdf_metadata_keeps_the_title(tmp_path):
 def test_zhscan06_missing_ocr_venv_explains_install(tmp_path, monkeypatch):
     monkeypatch.setenv("EPUB2EAR_OCR_ZH_PYTHON", str(tmp_path / "no-such-python.exe"))
     with pytest.raises(ValueError, match="requirements-ocr-zh.txt"):
-        normalize(scanned_pdf(tmp_path / "rain.pdf"), ocr_lang="zh")
+        normalize(scanned_pdf(tmp_path / "rain.pdf"), read_scan=read_scan, ocr_lang="zh")

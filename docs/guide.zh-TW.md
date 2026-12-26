@@ -191,6 +191,7 @@ Android 系統，尤其是許多廠商的客製化系統，會為了省電停止
 | 書被判定為「不是英文或中文」 | 目前只有英文和中文語音。如果書確實是其中一種語言，可在命令列使用 `--ignore-language` |
 | 顯示「The upload is too large」（上傳的檔案太大） | 啟動伺服器時提高上限，例如 `--max-upload-mb 2048` |
 | AZW3 或 MOBI 書被拒絕 | 不支援有 DRM 保護的書、KFX 格式和 Print Replica（固定版面）的書 |
+| 更新後 `epub2ear-normalize` 顯示「cannot import name 'main'」 | 重新執行 `install.ps1`（或 `.venv\Scripts\pip install -e .`） |
 | 更新後顯示「No module named 'mobi'」 | 停止伺服器，重新執行 `install.ps1`（或 `.venv\Scripts\pip install -r requirements.txt`） |
 | 掃描版 PDF 沒有文字 | 安裝 `requirements-ocr.txt`，並把 OCR 設為 **一律** |
 | 中文掃描版被拒絕或出現亂碼 | 把掃描語言設為 **中文**，並安裝中文 OCR（⚙ 設定 ▸ 中文 OCR ▸ 下載） |
