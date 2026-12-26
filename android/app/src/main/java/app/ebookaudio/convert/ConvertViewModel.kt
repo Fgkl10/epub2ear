@@ -52,6 +52,8 @@ data class QuickConvert(
     val languages: List<VoiceLanguage>,
     val voice: String,
     val speed: Double,
+    /** Another language was picked, and the PC hasn't said yet which voice to show. */
+    val choosing: Boolean = false,
     /** "Convert anyway?" is open over the dialog. */
     val askAnyway: Boolean = false,
 )
@@ -79,6 +81,7 @@ class ConvertViewModel(
 
     private var polling: CoroutineJob? = null
     private var info: Info? = null
+    private var choosing: CoroutineJob? = null // asks the PC for the voice of the language picked in the dialog
     private var asked = 0 // refreshes started
     private var shown = 0 // the latest of them whose answer is in the state
 
@@ -175,7 +178,8 @@ class ConvertViewModel(
                 val detail = a.draft(id)
                 val saved = memory.convertVoice()
                 val dialog = QuickConvert(detail, detail.defaultChapters.toSet(), languages,
-                    ConvertRules.startVoiceFor(detail, languages, saved.voices), detail.startSpeed ?: saved.speed)
+                    a.startVoiceFor(detail, saved), detail.startSpeed ?: saved.speed)
+                choosing?.cancel()
                 update(a) { it.copy(dialog = dialog) }
             }
             update(a) { it.copy(starting = it.starting - id) }
@@ -187,18 +191,37 @@ class ConvertViewModel(
 
     /** A voice or speed picked in the dialog, also remembered for next time. */
     fun pickVoice(voice: String, speed: Double) {
-        val languages = state.value.dialog?.languages ?: return
-        changeDialog { it.copy(voice = voice, speed = speed) }
+        val dialog = state.value.dialog ?: return
+        val languages = dialog.languages
+        if (voice != dialog.voice) choosing?.cancel() // picked by hand: a late answer doesn't replace it
+        changeDialog { it.copy(voice = voice, speed = speed, choosing = it.choosing && voice == it.voice) }
         viewModelScope.launch { memory.rememberConvertVoice(ConvertRules.languageOf(languages, voice), voice, speed) }
+    }
+
+    /** A language picked in the dialog: the PC says which voice to show, of the ones remembered here (desktop D-078). */
+    fun pickLanguage(lang: String) {
+        val a = state.value.api ?: return
+        choosing?.cancel()
+        changeDialog { it.copy(choosing = true) }
+        choosing = viewModelScope.launch {
+            attempt(a) {
+                val voice = a.startVoice(lang, memory.convertVoice())
+                state.value.dialog?.let { pickVoice(voice, it.speed) }
+            }
+            changeDialog { it.copy(choosing = false) }
+        }
     }
 
     fun askAnyway(open: Boolean) = changeDialog { it.copy(askAnyway = open) }
 
-    fun dismissDialog() = state.update { it.copy(dialog = null) }
+    fun dismissDialog() {
+        choosing?.cancel()
+        state.update { it.copy(dialog = null) }
+    }
 
     /** Approves the dialog's book, with its chapters and the voice picked there. */
     fun convert() {
-        val q = state.value.dialog ?: return
+        val q = state.value.dialog?.takeIf { !it.choosing } ?: return
         val a = state.value.api ?: return
         val id = q.detail.id
         update(a) { it.copy(dialog = null, starting = it.starting + id) }

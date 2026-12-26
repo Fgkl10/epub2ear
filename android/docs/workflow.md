@@ -172,7 +172,7 @@ flowchart TD
   F --> G["PC cleans it: under Cleaning"]
   G -- "auto" --> J
   G --> R["Ready to convert (n): status 'cleaned'"]
-  R -- Convert --> Q["Voice dialog: Language ▸ Voice ▸ ▶ ▸ Speed<br/>starts on the book's voice, else the last one for its language"]
+  R -- Convert --> Q["Voice dialog: Language ▸ Voice ▸ ▶ ▸ Speed<br/>starts on the book's voice, else the one the PC picks (A-037)"]
   R -- Review --> H["Review: report, chapter text, picks, Language ▸ Voice + sample, speed<br/>(same start voice)"]
   R -- Discard --> X[Draft deleted]
   Q --> W{"Voice in another language,<br/>or would mix voices?"}

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import socket
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
@@ -216,8 +216,8 @@ class DraftDetail(Draft):
     book_voice: str | None = Field(None, description="The library book's voice (latest conversion), or null")
     book_speed: float | None = None
     start_voice: str | None = Field(description="The voice to start the picker on: the library book's, or its "
-                                                   "language's default when that one can't read it. null: the "
-                                                   "client's remembered voice for the language, else its default")
+                                                   "language's default when that one can't read it. null: "
+                                                   "ask /voices/start with the voices the client remembers")
     start_speed: float | None = Field(description="The library book's speed; null: the client's remembered speed")
 
 
@@ -416,6 +416,22 @@ def qr(ctx: Ctx, address: str = Query(description="A host name, IPv4 or [IPv6] a
     """A pairing QR code for an address typed by hand (e.g. a ZeroTier or VPN address the PC doesn't list)."""
     host, port = network.parse_address(address, ctx.port)
     return _address(ctx, host, "typed", port)
+
+
+class StartVoice(BaseModel):
+    language: str = Field(description="The language to show: the one asked for, or the engine's first language when it "
+                                      "has no voice for it")
+    voice: str = Field(description="The voice to show. Empty when the engine has no voices")
+
+
+@router.get("/voices/start", response_model=StartVoice, responses={503: {"model": Error}}, tags=["server"])
+def start_voice(ctx: Ctx, lang: str = Query(description="The language picked, or the book's: en or zh"),
+                prefer: Annotated[list[str] | None, Query(
+                    description="Voices the client would like, the best first: the book's, then the ones it "
+                                "remembers. Any language")] = None) -> dict:
+    """The voice a picker shows for a language (D-078): the first of `prefer` that is offered and speaks it, else the
+    language's default."""
+    return ctx.speech.start_voice(lang, prefer or [])
 
 
 class SavedSamples(BaseModel):

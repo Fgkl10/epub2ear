@@ -94,7 +94,7 @@ data class DraftDetail(
     /** The library book's voice and speed (latest conversion), or null. */
     @SerialName("book_voice") val bookVoice: String? = null,
     @SerialName("book_speed") val bookSpeed: Double? = null,
-    /** Where the voice picker starts; null: the voice and speed remembered on this phone. */
+    /** Where the voice picker starts; null: ask for a voice with the ones remembered on this phone. */
     @SerialName("start_voice") val startVoice: String? = null,
     @SerialName("start_speed") val startSpeed: Double? = null,
 )
@@ -129,6 +129,10 @@ data class DraftCreated(@SerialName("draft_id") val draftId: String, @SerialName
 
 @Serializable
 data class JobCreated(@SerialName("job_id") val jobId: String)
+
+/** The voice a picker shows for a language, and that language: the PC's first one when it doesn't have the asked one. */
+@Serializable
+data class StartVoice(val language: String, val voice: String)
 
 @Serializable
 data class ApproveRequest(val voice: String, val speed: Double, val chapters: List<Int>)

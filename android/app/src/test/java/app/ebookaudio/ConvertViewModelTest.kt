@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import app.ebookaudio.api.ApiError
 import app.ebookaudio.api.ConvertApi
 import app.ebookaudio.api.NotPaired
+import app.ebookaudio.api.Report
 import app.ebookaudio.api.ServerTooOld
 import app.ebookaudio.convert.ConfirmAction
 import app.ebookaudio.convert.ConvertViewModel
@@ -187,6 +188,77 @@ class ConvertViewModelTest {
         assertTrue(q.askAnyway)
         assertEquals(listOf("en", "zh"), q.languages.map { it.code })
         assertEquals(listOf(Triple("zh", "zf_001", 0.9)), memory.remembered)
+    }
+
+    /** AND-20e (A-037): the PC picks the voice, of the ones remembered here. */
+    @Test
+    fun theDialogStartsOnTheVoiceThePcPicks() = test {
+        memory.saved = ConvertVoice(mapOf("en" to "bm_george", "zh" to "zf_001"), "en", 1.0)
+        vm.resume()
+        runCurrent()
+        pc.detail = pc.detail.copy(report = Report(language = "zh"))
+        openDialog()
+        assertEquals("zf_001", state.dialog?.voice)
+        assertEquals(1, pc.count("startVoice zh [bm_george, zf_001]"))
+        vm.dismissDialog()
+        pc.detail = pc.detail.copy(startVoice = "af_heart") // chapters added to a library book: its own voice
+        openDialog()
+        assertEquals("af_heart", state.dialog?.voice)
+        assertEquals(1, pc.calls.count { it.startsWith("startVoice") })
+    }
+
+    @Test
+    fun anotherLanguageRestoresItsLastVoice() = test {
+        memory.saved = ConvertVoice(mapOf("en" to "bm_george", "zh" to "zf_001"), "zh", 1.0)
+        vm.resume()
+        runCurrent()
+        pc.detail = pc.detail.copy(startVoice = "zf_001")
+        openDialog()
+        vm.pickLanguage("en")
+        assertTrue(state.dialog!!.choosing)
+        vm.convert() // waits for the voice
+        assertEquals("d1", state.dialog?.detail?.id)
+        runCurrent()
+        assertEquals("bm_george" to false, state.dialog?.let { it.voice to it.choosing })
+        assertEquals(listOf(Triple("en", "bm_george", 1.0)), memory.remembered)
+    }
+
+    @Test
+    fun onlyTheNewestPickCounts() = test {
+        vm.resume()
+        runCurrent()
+        openDialog()
+        val late = pc.hold("startVoice zh []")
+        vm.pickLanguage("zh")
+        runCurrent()
+        vm.pickVoice("af_heart", 1.5) // only the speed: still waiting
+        assertTrue(state.dialog!!.choosing)
+        vm.pickVoice("bm_george", 1.5) // by hand
+        assertFalse(state.dialog!!.choosing)
+        late.complete(Unit)
+        runCurrent()
+        assertEquals("bm_george" to 1.5, state.dialog?.let { it.voice to it.speed })
+
+        val closed = pc.hold("startVoice zh []")
+        vm.pickLanguage("zh")
+        runCurrent()
+        vm.dismissDialog()
+        openDialog()
+        closed.complete(Unit)
+        runCurrent()
+        assertEquals("af_heart" to false, state.dialog?.let { it.voice to it.choosing })
+    }
+
+    @Test
+    fun aFailedLanguagePickKeepsTheVoice() = test {
+        vm.resume()
+        runCurrent()
+        openDialog()
+        pc.refused["startVoice zh []"] = ServerTooOld()
+        vm.pickLanguage("zh")
+        runCurrent()
+        assertEquals("af_heart" to false, state.dialog?.let { it.voice to it.choosing })
+        assertTrue(state.actionError is ServerTooOld)
     }
 
     @Test

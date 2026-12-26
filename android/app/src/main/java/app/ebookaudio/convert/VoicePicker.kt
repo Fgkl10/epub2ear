@@ -144,13 +144,14 @@ internal fun languageName(code: String) = when (code) {
 
 /**
  * Language and Voice dropdowns (the Voice list follows the Language, desktop D-043) with a ▶ sample button, and a
- * speed slider (0.5–2.0×, like the PC's page).
+ * speed slider (0.5–2.0×, like the PC's page). [onLanguage] asks the PC which voice to show (A-037).
  */
 @Composable
 fun VoiceAndSpeed(
     languages: List<VoiceLanguage>,
     voice: String,
     speed: Double,
+    onLanguage: (String) -> Unit,
     onVoice: (String) -> Unit,
     onSpeed: (Double) -> Unit,
     api: ConvertApi?,
@@ -170,7 +171,7 @@ fun VoiceAndSpeed(
         if (languages.size > 1) {
             DropdownField(stringResource(R.string.voice_language), languageName(lang),
                 languages.map { it.code to languageName(it.code) },
-                { code -> onVoice(ConvertRules.voiceFor(languages, voice, code)) }, Modifier.fillMaxWidth())
+                { code -> if (code != lang) onLanguage(code) }, Modifier.fillMaxWidth())
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             DropdownField(stringResource(R.string.voice), labels[voice] ?: voice, voices.map { it to labels.getValue(it) },

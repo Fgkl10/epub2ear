@@ -23,8 +23,8 @@ sealed interface ApproveLabel {
 data class MixedVoice(val voice: String, val speed: Double?)
 
 /**
- * What the Convert tab works out on the phone, because it depends on what is picked on screen, the voices remembered
- * here or the app's language. What a draft or job allows, its list, and the default chapters come from the PC
+ * What the Convert tab works out on the phone, because it depends on what is picked on screen, the language
+ * picked last or the app's language. What a draft or job allows, its list, and the default chapters come from the PC
  * (A-028). Pure functions, unit-tested in ConvertRulesTest. They return values, not text, so the screens can localize
  * them.
  */
@@ -66,15 +66,6 @@ object ConvertRules {
         languages.firstOrNull { voice in it.voices }?.code
 
     /**
-     * The voice to show for [lang]: [voice] when it speaks that language, else the language's default (a voice
-     * picked at upload in another language than the book's gives way, like on the PC's page).
-     */
-    fun voiceFor(languages: List<VoiceLanguage>, voice: String, lang: String): String {
-        val l = languages.firstOrNull { it.code == lang } ?: languages.firstOrNull() ?: return voice
-        return if (voice in l.voices) voice else l.defaultVoice.ifBlank { l.voices.firstOrNull() ?: voice }
-    }
-
-    /**
      * The voice's language when it isn't the book's (a Chinese voice for an English book), or null: they match, or
      * either is unknown (A-025).
      */
@@ -84,33 +75,12 @@ object ConvertRules {
     }
 
     /**
-     * The voice a conversion of [d] starts on, in Review and in Convert's dialog: the PC's (a library book's voice,
-     * A-028), else the one last picked on this phone for the book's language (desktop D-049, A-025).
+     * The language Upload starts on (app.js setVoiceLanguages): the one last picked ([lastLang]) while the PC still
+     * offers it, else the app's. Which voice to show in it, the PC says (desktop D-078).
      */
-    fun startVoiceFor(d: DraftDetail, languages: List<VoiceLanguage>, saved: Map<String, String>): String =
-        d.startVoice ?: preferredVoice(languages, saved, d.report?.language ?: "en")
-
-    /** The first voice when nothing is remembered: the app's language decides, Chinese for a Chinese interface. */
-    fun startVoice(languages: List<VoiceLanguage>, appLanguage: String): String =
-        voiceFor(languages, "", if (appLanguage.startsWith("zh")) "zh" else "en")
-
-    /**
-     * The voice for [lang] (app.js preferredVoice): the one last picked for it ([saved], by language) while the PC
-     * still offers it, else the language's default.
-     */
-    fun preferredVoice(languages: List<VoiceLanguage>, saved: Map<String, String>, lang: String): String =
-        voiceFor(languages, saved[lang].orEmpty(), lang)
-
-    /**
-     * The voice the Convert screen and Upload start on (app.js setVoiceLanguages): the language last picked
-     * ([lastLang]), else the app's language, with [preferredVoice] in it.
-     */
-    fun rememberedVoice(languages: List<VoiceLanguage>, saved: Map<String, String>, lastLang: String?,
-                        appLanguage: String): String {
-        val lang = lastLang?.takeIf { l -> languages.any { it.code == l } }
+    fun startLanguage(languages: List<VoiceLanguage>, lastLang: String?, appLanguage: String): String =
+        lastLang?.takeIf { l -> languages.any { it.code == l } }
             ?: if (appLanguage.startsWith("zh")) "zh" else "en"
-        return preferredVoice(languages, saved, lang)
-    }
 
     /**
      * What to call a voice, like the PC's page (desktop D-046): "Nicole · American woman, deep, calm (af_nicole)".

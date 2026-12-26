@@ -90,6 +90,7 @@ def test_and01_android_fixtures_match_the_server(api, monkeypatch):
         "jobs.json": api.get(f"{V1}/jobs").json(),
         # the PC's speech engine in the app's Settings (M12, A-025)
         "settings_tts.json": api.get(f"{V1}/settings/tts").json(),
+        "voice_start.json": api.get(f"{V1}/voices/start", params={"lang": "zh", "prefer": "zm_yunxi"}).json(),  # D-078
         "voice_samples.json": api.get(f"{V1}/voices/samples").json(),
     }
     live = {name: _scrub(body, api.ctx.tokens.token()) for name, body in live.items()}

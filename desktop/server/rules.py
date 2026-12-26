@@ -64,14 +64,20 @@ def draft_fields(draft: dict, converted: list[int]) -> dict:
     }
 
 
+def pick_voice(backend: Backend, lang: str, prefer: list[str]) -> str:
+    """The voice a picker shows for a language (D-078): the first of `prefer` that is offered and speaks it, else its
+    default. "" when the engine has no voice (Piper before a download)."""
+    return next((v for v in prefer if backend.voice_language(v) == lang), None) or backend.default_voice(lang)
+
+
 def start_voice(backend: Backend, book_voice: str | None, lang: str) -> str | None:
     """The voice to add chapters to a library book with: the book's own (D-035), or its language's default when the
     book's voice isn't offered or speaks another language (D-043). None when there is no book yet, or no voice for its
-    language: the client then starts on the voice it remembers for that language."""
+    language: the client then asks for a voice with the ones it remembers (pick_voice)."""
     if not book_voice:
         return None
     try:
-        return (backend.voice_for(book_voice, lang) or None) if lang in backend.languages() else None
+        return (pick_voice(backend, lang, [book_voice]) or None) if lang in backend.languages() else None
     except RuntimeError:  # a cloud backend's voice list can't be fetched (D-048): the draft can still be read
         return None
 

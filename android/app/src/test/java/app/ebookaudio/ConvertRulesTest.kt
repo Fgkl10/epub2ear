@@ -51,21 +51,12 @@ class ConvertRulesTest {
     }
 
     @Test
-    fun rememberedVoice() {
-        val langs = listOf(VoiceLanguage("en", listOf("af_heart", "bm_george"), "af_heart"),
-            VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
-        val saved = mapOf("en" to "bm_george", "zh" to "zm_yunxi")
-        // nothing remembered: the app's language and its default voice
-        assertEquals("af_heart", ConvertRules.rememberedVoice(langs, emptyMap(), null, "en"))
-        assertEquals("zf_xiaoxiao", ConvertRules.rememberedVoice(langs, emptyMap(), null, "zh"))
-        // the last language picked wins over the app's language, with the voice picked for it
-        assertEquals("zm_yunxi", ConvertRules.rememberedVoice(langs, saved, "zh", "en"))
-        assertEquals("bm_george", ConvertRules.rememberedVoice(langs, saved, null, "en"))
-        // a voice the PC no longer offers (another engine): the language's default
-        assertEquals("af_heart", ConvertRules.rememberedVoice(langs, mapOf("en" to "en_US-lessac"), "en", "en"))
-        // a language the PC no longer offers: the app's language
-        assertEquals("bm_george", ConvertRules.rememberedVoice(langs, saved, "ja", "en"))
-        assertEquals("zm_yunxi", ConvertRules.preferredVoice(langs, saved, "zh"))
+    fun startLanguage() {
+        val langs = listOf(VoiceLanguage("en", listOf("af_heart")), VoiceLanguage("zh", listOf("zf_xiaoxiao")))
+        assertEquals("en", ConvertRules.startLanguage(langs, null, "en")) // nothing remembered: the app's language
+        assertEquals("zh", ConvertRules.startLanguage(langs, null, "zh"))
+        assertEquals("zh", ConvertRules.startLanguage(langs, "zh", "en")) // the last one picked wins
+        assertEquals("en", ConvertRules.startLanguage(langs, "ja", "en")) // one the PC no longer offers
     }
 
     @Test
@@ -77,21 +68,6 @@ class ConvertRulesTest {
         assertNull(ConvertRules.otherLanguage(langs, "af_heart", "en"))
         assertNull(ConvertRules.otherLanguage(langs, "zf_001", "en"))  // a voice the PC doesn't list: unknown
         assertNull(ConvertRules.otherLanguage(langs, "af_heart", null)) // no report yet
-    }
-
-    @Test
-    fun startVoiceForABook() {
-        val langs = listOf(VoiceLanguage("en", listOf("af_heart", "bm_george"), "af_heart"),
-            VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
-        val saved = mapOf("en" to "bm_george", "zh" to "zm_yunxi")
-        fun book(lang: String, startVoice: String? = null) = DraftDetail(id = "d", actions = actions(true),
-            defaultChapters = emptyList(), report = Report(language = lang), startVoice = startVoice)
-        // the voice last picked for the book's language, not the app's or the upload's
-        assertEquals("zm_yunxi", ConvertRules.startVoiceFor(book("zh"), langs, saved))
-        assertEquals("bm_george", ConvertRules.startVoiceFor(book("en"), langs, saved))
-        assertEquals("af_heart", ConvertRules.startVoiceFor(book("en"), langs, emptyMap()))
-        // chapters added to a library book: the voice the PC gives
-        assertEquals("af_heart", ConvertRules.startVoiceFor(book("en", "af_heart"), langs, saved))
     }
 
     @Test
@@ -123,12 +99,6 @@ class ConvertRulesTest {
             VoiceLanguage("zh", listOf("zf_xiaoxiao", "zm_yunxi"), "zf_xiaoxiao"))
         assertEquals("zh", ConvertRules.languageOf(langs, "zm_yunxi"))
         assertNull(ConvertRules.languageOf(langs, "zf_001"))                          // a voice the PC no longer offers
-        assertEquals("zm_yunxi", ConvertRules.voiceFor(langs, "zm_yunxi", "zh"))      // speaks it: kept
-        assertEquals("zf_xiaoxiao", ConvertRules.voiceFor(langs, "bm_george", "zh"))  // English voice, Chinese book
-        assertEquals("af_heart", ConvertRules.voiceFor(langs, "zf_001", "en"))
-        assertEquals("zf_xiaoxiao", ConvertRules.startVoice(langs, "zh"))
-        assertEquals("af_heart", ConvertRules.startVoice(langs, "en"))
-        assertEquals("af_heart", ConvertRules.voiceFor(emptyList(), "af_heart", "zh"))  // no list yet: unchanged
     }
 
     @Test

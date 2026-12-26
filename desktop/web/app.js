@@ -111,17 +111,13 @@ async function loadInfo() {
 }
 
 // ---------------- voices (D-043): every picker is Language ▸ Voice; the Voice list follows the Language.
-// The last voice picked for each language is kept in this browser, else the server's default for it.
-let VOICE_LANGS = [];  // [{code, voices, default_voice}]
+// The last voice picked for each language is kept in this browser. Which voice to show, the server says (D-078).
+let VOICE_LANGS = [];  // [{code, voices, voice_details}]
 const PICKERS = ['#voice', '#stdvoice', '#rvvoice'];
 function savedVoices() {
   try { return JSON.parse(localStorage.getItem('ebookAudioVoices') || '{}'); } catch (e) { return {}; }
 }
 const voiceLang = (voice) => VOICE_LANGS.find(l => l.voices.includes(voice))?.code;
-function preferredVoice(lang) {
-  const l = VOICE_LANGS.find(x => x.code === lang), saved = savedVoices()[lang];
-  return l && l.voices.includes(saved) ? saved : l?.default_voice;
-}
 // What to call a voice (D-046): "Nicole · American woman, deep, calm (af_nicole)". The words come from the server's
 // measured traits; the id stays, so it can be matched with the command line. Literal keys: tests/test_web_i18n.py.
 function voiceLabel(d) {
@@ -137,15 +133,39 @@ function voiceLabel(d) {
   const desc = [d.name ? who : null, ...d.traits.map(x => word[x])].filter(Boolean).join(t('voice.join'));
   return desc ? t('voice.label', { name, desc, id: d.id }) : t('voice.label_plain', { name, id: d.id });
 }
-// Show `lang` in the picker whose Voice list is `sel`, with `voice` chosen when it speaks that language.
-function setVoice(sel, lang, voice) {
-  const l = VOICE_LANGS.find(x => x.code === lang) || VOICE_LANGS[0];
-  if (!l) return;
+const ASKED = {};  // picker -> its latest setVoice(): only that one's answer counts
+// Show `lang` in the picker whose Voice list is `sel`, with the voice the server picks: of `prefer`, then of the ones
+// kept here. Resolves to '' when it is shown, an error to show, or null when nothing changed, such as when
+// something newer was picked meanwhile.
+function setVoice(sel, lang, ...prefer) {
+  const ask = ASKED[sel] = {};
+  return ask.shown = askVoice(sel, lang, prefer, () => ASKED[sel] === ask);
+}
+async function askVoice(sel, lang, prefer, isLatest) {
+  if (!VOICE_LANGS.length) return '';
+  const query = new URLSearchParams({ lang });
+  [...prefer, ...Object.values(savedVoices())].filter(Boolean).forEach(v => query.append('prefer', v));
+  let choice, error = '';
+  try {
+    const r = await fetch(`${API}/voices/start?${query}`);
+    if (r.ok) choice = await r.json(); else error = await errText(r);
+  } catch (e) { error = e.message; }
+  if (!isLatest()) return null;
+  const l = VOICE_LANGS.find(x => x.code === choice?.language);
+  if (!l) {  // the list still has the old voices: back to their language
+    $(sel + 'lang').value = voiceLang($(sel).value) || '';
+    return error || null;
+  }
   $(sel + 'lang').value = l.code;
-  const pick = l.voices.includes(voice) ? voice : preferredVoice(l.code);
   const details = Object.fromEntries((l.voice_details || []).map(d => [d.id, d]));
-  $(sel).innerHTML = l.voices.map(v => `<option value="${esc(v)}"${v === pick ? ' selected' : ''}>${
+  $(sel).innerHTML = l.voices.map(v => `<option value="${esc(v)}"${v === choice.voice ? ' selected' : ''}>${
     esc(details[v] ? voiceLabel(details[v]) : v)}</option>`).join('');
+  return '';
+}
+// The voice in a picker, once the server has said which one it is.
+async function pickedVoice(sel) {
+  for (let ask; ask !== ASKED[sel];) { ask = ASKED[sel]; await ask?.shown; }
+  return $(sel).value;
 }
 function setVoiceLanguages(langs) {
   const keep = Object.fromEntries(PICKERS.map(s => [s, $(s).value]));  // a refresh after installing keeps choices
@@ -158,12 +178,15 @@ function setVoiceLanguages(langs) {
     setVoice(s, voiceLang(keep[s]) || start, keep[s]);
   });
 }
-document.querySelectorAll('.vlang').forEach(el => el.onchange = () => {
-  setVoice(el.dataset.for, el.value);
+document.querySelectorAll('.vlang').forEach(el => el.onchange = async () => {
+  const error = await setVoice(el.dataset.for, el.value);
+  if (error) alert(error);
+  if (error !== '') return;
   try { localStorage.setItem('ebookAudioVoiceLang', el.value); } catch (e) { /* this visit */ }
   $(el.dataset.for).dispatchEvent(new Event('change'));
 });
 PICKERS.forEach(s => $(s).addEventListener('change', () => {
+  delete ASKED[s];  // picked by hand: a late answer doesn't replace it
   try { localStorage.setItem('ebookAudioVoices', JSON.stringify({ ...savedVoices(), [voiceLang($(s).value)]: $(s).value })); }
   catch (e) { /* not remembered */ }
 }));
@@ -494,8 +517,8 @@ function draftList(target, drafts, empty) {
 async function quickConvert(id, btn) {
   const d = DRAFTS.find(x => x.id === id);
   if (!d) return;
-  const [voice, speed] = [$('#stdvoice').value, +$('#stdspeed').value];
   btn.disabled = true;
+  const [speed, voice] = [+$('#stdspeed').value, await pickedVoice('#stdvoice')];
   if ((d.converted || []).length) {  // chapters already in the library stay: warn when the voice would differ
     const det = await getJSON(`/drafts/${id}`);
     if (det.book_voice && (voice !== det.book_voice || speed !== det.book_speed)
@@ -559,7 +582,7 @@ $('#form').onsubmit = async (e) => {
   const file = $('#file').files[0];
   $('#go').disabled = true;
   formMsg('#cleanmsg', t('msg.uploading', { name: file.name }));
-  const err = await cleanUpload(file, $('#voice').value, $('#speed').value, $('#auto').checked, $('#ocr').value,
+  const err = await cleanUpload(file, await pickedVoice('#voice'), $('#speed').value, $('#auto').checked, $('#ocr').value,
                                 $('#ocrlang').value);
   $('#go').disabled = false;
   if (err) { formMsg('#cleanmsg', err, true); return; }
@@ -585,13 +608,13 @@ $('#ocrlang').onchange = ocrHint;
 $('#stdform').onsubmit = async (e) => {
   e.preventDefault();
   const file = $('#stdfile').files[0];
-  const [voice, speed] = [$('#stdvoice').value, $('#stdspeed').value];
+  $('#stdgo').disabled = true;
+  formMsg('#stdmsg', t('msg.uploading', { name: file.name }));
+  const [speed, voice] = [$('#stdspeed').value, await pickedVoice('#stdvoice')];
   const fd = new FormData();
   fd.append('file', file);
   fd.append('voice', voice);
   fd.append('speed', speed);
-  $('#stdgo').disabled = true;
-  formMsg('#stdmsg', t('msg.uploading', { name: file.name }));
   const r = await fetch(`${API}/drafts/cleaned`, { method: 'POST', body: fd });
   $('#stdgo').disabled = false;
   if (r.ok) {
@@ -627,15 +650,16 @@ let draft = null;
 const list = (items) => `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
 async function openReview(id) {
-  draft = await getJSON(`/drafts/${id}`);
-  const rep = draft.report;
-  show('#review'); window.scrollTo(0, 0);
-  $('#rvtitle').textContent = draft.file;
-  $('#rvmethod').textContent = rep.method;
+  const opened = await getJSON(`/drafts/${id}`), rep = opened.report;
   // Chapters added to a library book start on the voice and speed the server gives (D-035, D-057). Otherwise they
   // start on the Convert page's picker (D-049), which the Convert button would use too; when its voice speaks another
   // language than the book (D-043), on this browser's last voice for the book's language.
-  setVoice('#rvvoice', rep.language || voiceLang($('#stdvoice').value) || 'en', draft.start_voice || $('#stdvoice').value);
+  const std = await pickedVoice('#stdvoice');
+  await setVoice('#rvvoice', rep.language || voiceLang(std) || 'en', opened.start_voice, std);
+  draft = opened;
+  show('#review'); window.scrollTo(0, 0);
+  $('#rvtitle').textContent = draft.file;
+  $('#rvmethod').textContent = rep.method;
   $('#rvspeed').value = draft.start_speed || $('#stdspeed').value;
   $('#rvdownload').href = `${API}/drafts/${id}/std.epub`;
   $('#rvchecks').innerHTML = rep.checks.length
@@ -701,7 +725,8 @@ $('#rvnew').onclick = setPicks((n, conv) => !conv.has(n));
 
 $('#rvback').onclick = () => { show('#home'); draft = null; };
 $('#rvapprove').onclick = async () => {
-  const body = JSON.stringify({ voice: $('#rvvoice').value, speed: +$('#rvspeed').value, chapters: picked() });
+  const voice = await pickedVoice('#rvvoice');
+  const body = JSON.stringify({ voice, speed: +$('#rvspeed').value, chapters: picked() });
   const r = await fetch(`${API}/drafts/${draft.id}/approve`,
                         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   if (!r.ok) { alert(await errText(r)); return; }
