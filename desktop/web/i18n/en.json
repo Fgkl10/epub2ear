@@ -183,6 +183,8 @@
   "reader.back": "← Library",
   "reader.download": "Download this chapter",
   "reader.download_aria": "Download {title}",
+  "reader.download_all": "Download all",
+  "reader.download_some": "Download all ({n} of {total} chapters)",
   "player.prev": "‹ Sentence",
   "player.prev_title": "Restart this sentence, or go to the previous one",
   "player.next": "Sentence ›",

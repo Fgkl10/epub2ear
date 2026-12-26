@@ -34,8 +34,8 @@ Every route needs pairing (D-037). From the PC's own page (loopback, with a loca
 needed. From any other device, the
 request must carry the token from the QR code, as `Authorization: Bearer <token>`. A browser can't send a header with
 `<audio src>`, `<img>` and download links. For those, it calls `POST /session` with the header, which sets the cookie
-`epub2ear-token`. The cookie counts only for GET and HEAD of `/books/{id}/files/{name}`, `/drafts/{id}/std.epub` and
-`/voices/{voice}/sample`, and only when there is no Bearer header. `?token=` is ignored (D-067). Without the token
+`epub2ear-token`. The cookie counts only for GET and HEAD of `/books/{id}/files/{name}`, `/books/{id}/download`,
+`/drafts/{id}/std.epub` and `/voices/{voice}/sample`, and only when there is no Bearer header. `?token=` is ignored (D-067). Without the token
 the answer is 401
 `{"detail": "Pair this device: scan the QR code shown on the PC", "code": "not_paired"}`, before any of the body is
 read and also for an unknown path under `/api/v1/` (D-066).
@@ -74,6 +74,7 @@ Not under `/api/v1`, and open to every device: `GET /` (the web page), `/static/
 | `GET /books` | Library summary (`BookSummary`: title, author, cover, chapters converted, `chapters_total`, duration, size, `complete` = all chapters converted, `converting` = a job for it is queued or running) |
 | `GET /books/{id}` | The full `book.json` (`Book`), with the book's `language` (`en` or `zh`); every chapter has a `number`, `size_bytes` and `updated_ms`. 409 for a book in an old format, copied in while the server runs (a server doesn't start with one, D-059): `detail` has the upgrade command. Such a book isn't in `GET /books`, and `?download=1` below answers the same 409 |
 | `GET /books/{id}/files/{name}` | A chapter's audio or the cover, with HTTP Range (206). To download a book, fetch each chapter's `audio` file from the manifest; an interrupted download resumes with `Range: bytes=<have>-`. Without a query the file is served inline (no `Content-Disposition`), for `<audio>` and `<img>`. With `?download=1` it is sent as an attachment named `Book Title - Ch 01 - Chapter Title.m4a` (cover: `Book Title - cover.jpg`), with RFC 5987 `filename*` so non-ASCII titles survive (D-034) |
+| `GET /books/{id}/download` | The chapters converted so far and the cover in one zip, `Book Title.zip`, for the web page (D-074). The names inside are the `?download=1` names (the stored names, if a very long title makes those equal). It is made while it is sent: no `Content-Length` and no `Range`, so a client that has to resume fetches the files one by one. 409 when a chapter's audio is missing, when no chapter is converted, or for an old format |
 | `DELETE /books/{id}` | Delete a book folder; 409 while a conversion of it is queued or running (D-038) |
 
 Book and draft IDs are validated against `^[a-z0-9\-]{1,80}$` (a draft id must also be a known draft), and file

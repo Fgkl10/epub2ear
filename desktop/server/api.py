@@ -12,15 +12,17 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.normalize import OCR_LANGS, OCR_MODES
 from . import auth, network
 from .context import AppContext, Ctx
 from .errors import ServiceError
+from .library import zip_stream
 from .status import DraftStage, DraftStatus, ErrorCode, JobStatus
 
 API_VERSION = 1
@@ -556,6 +558,19 @@ def get_file(ctx: Ctx, book_id: str, name: str,
         return FileResponse(path, filename=ctx.library.download_name(book_id, name),
                             content_disposition_type="attachment")
     return FileResponse(path)
+
+
+@router.get("/books/{book_id}/download", response_class=StreamingResponse,
+            responses={200: {"content": {"application/zip": {}}}, 404: {"model": Error}, 409: {"model": Error}},
+            tags=["library"])
+def download_book(ctx: Ctx, book_id: str) -> StreamingResponse:
+    """The chapters converted so far and the cover in one zip, "Book Title.zip" (D-074). It is made while it is sent,
+    so there is no Content-Length and no Range: to resume a download, fetch the files one by one.
+
+    409 if a chapter's audio is missing or no chapter is converted."""
+    name, files = ctx.library.download_files(book_id)
+    return StreamingResponse(zip_stream(files), media_type="application/zip",
+                             headers={"Content-Disposition": f"attachment; filename*=utf-8''{quote(name, safe='')}"})
 
 
 @router.delete("/books/{book_id}", response_model=Ok, responses={404: {"model": Error}, 409: {"model": Error}},

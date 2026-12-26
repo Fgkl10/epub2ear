@@ -59,7 +59,7 @@ keyword, then read only that entry.
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
 | D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names), D-063 (the package's version) | [archive](decisions-archive.md) |
-| D-034 | Per-chapter download with a readable name | server, web | | [archive](decisions-archive.md) |
+| D-034 | Per-chapter download with a readable name | server, web | Amended by D-074 (a zip of the whole book) | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
 | D-037 | Pairing a phone: token and address choice | server, web | Extended by D-066 (checked before the body is read, `--host`); amended by D-067 (`?token=` removed) | here |
@@ -92,13 +92,14 @@ keyword, then read only that entry.
 | D-064 | `install.ps1`, `start.bat`, `--open` and pinned package versions | install, server, CI | Extends D-013, D-021, D-050 (pins); amends D-060 (CI's packages are pinned); extended by D-066 (`--host` with `--open`) | here |
 | D-065 | A smoke test with the real Kokoro, run by hand | tests | Extends D-013, D-062 | here |
 | D-066 | `--host`, an upload limit, pairing checked before the upload is read; plain HTTP stays | server, web | Extends D-037, D-057 (`too_large`), D-064 (`--open`) | here |
-| D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; android A-035 | here |
+| D-067 | The token is never in a URL the server reads: a cookie for browser files, a header in the app | server, web | Amends D-037; extended by D-074 (one more path); android A-035 | here |
 | D-068 | Dependabot for the actions and the app's libraries, not for Python | CI, android | Related to D-062 (required check), D-064 (Python pins), android A-002, A-020 | here |
 | D-069 | Short READMEs; a user guide in three languages; developer docs only in English | repo | Amends D-041; checked by DOC-03, DOC-04 | here |
 | D-070 | The PC stays awake while a book is cleaned or converted (Windows) | server | Related to D-010, D-029 (the two workers) | here |
 | D-071 | TXT encodings: GB18030, Big5 or cp1252, by how many characters are common | core | Amends D-042 | here |
 | D-072 | The page loads the library again only when a status or a chapter count changes | web | Related to D-049, D-057 | here |
 | D-073 | The page's behavior is tested with Node and a small fake page, without npm packages | tests, web, CI | Related to D-013, D-062 | here |
+| D-074 | Download a whole book as a zip, made while it is sent | server, web | Amends D-034; extends D-067 | here |
 
 ---
 
@@ -1697,3 +1698,25 @@ with JSON errors in D-072 was only found in a browser.
   covered yet (see the gap in `test-cases.md`).
 - If `app.js` uses a browser feature that the fake page doesn't have, the tests can fail until it's added.
 - Dependabot can update `setup-node` (D-068), but not the Node version in `ci.yml`. That is changed by hand.
+
+## D-074 Download a whole book as a zip, made while it is sent
+**Status:** Accepted · Amends D-034 (which had no zip) · Extends D-067 (the cookie's paths)
+**Context:** Saving a book from the web page took one click per chapter. The user asked for "Download all".
+**Decision:**
+- `GET /books/{id}/download` sends `Book Title.zip` with the chapters converted so far and the cover, under their D-034
+  names. The button is on the book's page and gives the count when the book is only partly converted.
+- `zip_stream()` makes the zip while it is sent, without compression.
+- When a chapter's audio is missing, the answer is 409 before anything is sent, not a zip with a gap.
+- A very long title pushes the chapter number out of the 200-byte name, so chapters would get equal names. Then all
+  files in the zip keep their stored names (`ch000.m4a`).
+- The pairing cookie counts for this path too: a browser loads it by itself, and it only reads files.
+**Why:**
+- One download per chapter from the page makes browsers ask for permission, and leaves many loose files.
+- A zip made first would need the book's size again on the disk, and a wait. `.m4a` hardly compresses.
+**Consequences:**
+- The size isn't sent ahead, so the browser shows no percentage. A broken download starts over. The Android app keeps
+  fetching the files one by one, which resume.
+- The zip has its sizes after each file, not before. Windows Explorer and Python read it. A tool that reads a zip from
+  front to back, without its index, may refuse it.
+- A chapter's file is open while it is sent, as in a single download, so BLD-G02 applies here too.
+- Checked in Chrome and Windows Explorer (UI-M49).

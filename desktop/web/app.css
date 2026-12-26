@@ -36,6 +36,7 @@ button.primary { background: var(--accent); color:#fff; border-color: var(--acce
 .addr.on { outline: 2px solid var(--accent); }
 #addrin { width: 230px; }
 #reader { display:none; }
+#rdownload { color:inherit; }
 .chapters { max-height: 200px; overflow:auto; }
 .chapters div { padding:4px 8px; border-radius:6px; cursor:pointer; }
 .chapters div.on { background: var(--hl); }

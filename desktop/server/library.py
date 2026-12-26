@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import re
 import shutil
-from collections.abc import Callable
+import zipfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ..paths import DataPaths
@@ -14,12 +15,74 @@ from .errors import Conflict, NotFound
 ID_RE = re.compile(r"^[a-z0-9\-]{1,80}$")  # book and draft ids: they become folder names
 _UNSAFE_NAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
 _MAX_NAME_BYTES = 200  # UTF-8 bytes, under the common 255-byte file name limit
+_CHUNK = 256 * 1024
 
 
 def _safe_name_part(text: str) -> str:
     """Text usable in a file name on Windows, macOS and Android: no reserved characters, one-line, trimmed."""
     text = " ".join(_UNSAFE_NAME_RE.sub(" ", text or "").split())
     return text.rstrip(". ")
+
+
+def _file_name(stem: str, suffix: str) -> str:
+    """stem + suffix within _MAX_NAME_BYTES: filesystems limit bytes (255 on ext4/f2fs), so trim whole characters."""
+    budget = _MAX_NAME_BYTES - len(suffix.encode())
+    if len(stem.encode()) > budget:
+        while len(stem.encode()) > budget:
+            stem = stem[:-1]
+        stem = stem.rstrip(". -")  # no dangling " - " separator after the cut
+    return stem + suffix
+
+
+def _download_name(m: dict, name: str) -> str:
+    """Library.download_name(), for a manifest that is already read."""
+    book = _safe_name_part(m.get("title") or "")
+    chapters = m["chapters"]
+    numbers = [ch["number"] for ch in chapters]
+    width = max(2, len(str(max([m.get("chapters_total") or 0, len(chapters), *numbers]))))
+    stem = None
+    for ch, number in zip(chapters, numbers, strict=False):
+        if ch.get("audio") == name:
+            parts = [book, f"Ch {number:0{width}d}", _safe_name_part(ch.get("title") or "")]
+            stem = " - ".join(p for p in parts if p)
+            break
+    else:
+        if book:
+            stem = f"{book} - {_safe_name_part(Path(name).stem)}"
+    return _file_name(stem, Path(name).suffix) if stem else name
+
+
+class _Sink:
+    """What ZipFile writes to: it keeps the bytes until they are taken. It can't seek, like a network connection."""
+
+    def __init__(self) -> None:
+        self._data = bytearray()
+
+    def write(self, data: bytes) -> int:
+        self._data += data
+        return len(data)
+
+    def flush(self) -> None:
+        pass
+
+    def take(self) -> bytes:
+        data = bytes(self._data)
+        self._data.clear()
+        return data
+
+
+def zip_stream(files: list[tuple[Path, str]]) -> Iterator[bytes]:
+    """A zip of (file, name in the zip), piece by piece as it is made: no temporary file (D-074). Not compressed:
+    the audio already is."""
+    sink = _Sink()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as z:  # type: ignore[call-overload]
+        for path, name in files:
+            info = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
+            with path.open("rb") as src, z.open(info, "w") as out:
+                while chunk := src.read(_CHUNK):
+                    out.write(chunk)
+                    yield sink.take()
+    yield sink.take()  # the zip's index, written on closing
 
 
 def _opened(d: Path) -> dict:
@@ -104,29 +167,29 @@ class Library:
         Files that are not chapter audio (the cover) become "Book Title - cover.jpg". Falls back to the stored name.
         """
         f = self.file(book_id, name)
-        m = _opened(f.parent)
-        book = _safe_name_part(m.get("title") or "")
-        chapters = m["chapters"]
-        numbers = [ch["number"] for ch in chapters]
-        width = max(2, len(str(max([m.get("chapters_total") or 0, len(chapters), *numbers]))))
-        stem = None
-        for ch, number in zip(chapters, numbers, strict=False):
-            if ch.get("audio") == name:
-                parts = [book, f"Ch {number:0{width}d}", _safe_name_part(ch.get("title") or "")]
-                stem = " - ".join(p for p in parts if p)
-                break
-        else:
-            if book:
-                stem = f"{book} - {_safe_name_part(f.stem)}"
-        if not stem:
-            return name
-        suffix = f.suffix
-        budget = _MAX_NAME_BYTES - len(suffix.encode())
-        if len(stem.encode()) > budget:  # trim whole characters; filesystems limit bytes (255 on ext4/f2fs)
-            while len(stem.encode()) > budget:
-                stem = stem[:-1]
-            stem = stem.rstrip(". -")  # no dangling " - " separator after the cut
-        return stem + suffix
+        return _download_name(_opened(f.parent), name)
+
+    def download_files(self, book_id: str) -> tuple[str, list[tuple[Path, str]]]:
+        """For downloading the whole book (D-074): the zip's name, and each file with its name in the zip, which is
+        its download_name(). The chapters converted so far, then the cover. Raises Conflict rather than leave a
+        chapter out."""
+        d = self._dir(book_id)
+        m = _opened(d)
+        if not m["chapters"]:
+            raise Conflict("This book has no converted chapters yet")
+        paths = []
+        for ch in m["chapters"]:
+            try:
+                paths.append(self.file(book_id, ch.get("audio") or ""))
+            except NotFound as e:
+                raise Conflict(f"The audio of chapter {ch['number']} is missing: convert it again") from e
+        if m.get("cover") and (d / m["cover"]).is_file():
+            paths.append(self.file(book_id, m["cover"]))
+        names = [_download_name(m, p.name) for p in paths]
+        if len({n.casefold() for n in names}) < len(names):  # a very long title: the chapter numbers were cut off
+            names = [p.name for p in paths]
+        title = _safe_name_part(m.get("title") or "") or book_id
+        return _file_name(title, ".zip"), list(zip(paths, names, strict=True))
 
     def delete(self, book_id: str) -> None:
         d = self._dir(book_id)

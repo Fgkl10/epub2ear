@@ -25,7 +25,7 @@ TOKEN_FILE = "server-token"
 PAIR_MESSAGE = "Pair this device: scan the QR code shown on the PC"
 COOKIE = "epub2ear-token"
 # What a browser loads by itself. Nothing else may accept the cookie: a browser also sends it without being asked to.
-COOKIE_PATHS = re.compile(r"/api/v1/(books/[^/]+/files/[^/]+|drafts/[^/]+/std\.epub|voices/[^/]+/sample)")
+COOKIE_PATHS = re.compile(r"/api/v1/(books/[^/]+/(files/[^/]+|download)|drafts/[^/]+/std\.epub|voices/[^/]+/sample)")
 
 
 class TokenStore:
