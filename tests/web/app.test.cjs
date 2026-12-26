@@ -1,4 +1,4 @@
-// What desktop/web/app.js does (UI-43 to UI-48 in desktop/docs/test-cases.md). tests/test_web_behavior.py runs this
+// What desktop/web/app.js does (UI-43 to UI-49 in desktop/docs/test-cases.md). tests/test_web_behavior.py runs this
 // file; on its own: node --test tests/web/app.test.cjs
 'use strict';
 const test = require('node:test');
@@ -199,4 +199,23 @@ test('UI-48: names and messages from books are shown as text, not HTML', async (
     assert.equal(html.split(safe).length - 1, 2, `${list}: both texts are escaped`);
     assert.ok(!html.includes('<img src=x'), list);
   }
+});
+
+test('UI-49: Download all links to the zip, and says when the book is only partly converted', async () => {
+  const chapters = [1, 2].map(number => ({ number, title: `Part ${number}`, audio: `ch00${number}.m4a`, duration_ms: 1000,
+    sentences: [] }));
+  const s = server();
+  const page = await openPage(s);
+  const open = async (over) => {
+    s.routes['GET /books/mill-1'] = { id: 'mill-1', title: 'The Mill', chapters, chapters_total: 2, ...over };
+    await page.$('#books').children[0].onclick();
+    return page.$('#rdownloadtext').textContent;
+  };
+  assert.equal(await open({}), 'Download all');
+  assert.equal(page.$('#rdownload').href, '/api/v1/books/mill-1/download');
+  assert.equal(page.$('#rdownload').hidden, false);
+  assert.equal(await open({ chapters_total: 5 }), 'Download all (2 of 5 chapters)');
+  assert.equal(await open({ chapters_total: null }), 'Download all');
+  await open({ chapters: [chapters[0]] });
+  assert.equal(page.$('#rdownloadtext').textContent, 'Download all (1 of 2 chapters)');
 });

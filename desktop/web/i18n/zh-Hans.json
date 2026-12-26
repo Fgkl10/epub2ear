@@ -183,6 +183,8 @@
   "reader.back": "← 书库",
   "reader.download": "下载本章",
   "reader.download_aria": "下载 {title}",
+  "reader.download_all": "下载全部",
+  "reader.download_some": "下载全部（{n} / {total} 章）",
   "player.prev": "‹ 上一句",
   "player.prev_title": "从本句开头重播，或回到上一句",
   "player.next": "下一句 ›",

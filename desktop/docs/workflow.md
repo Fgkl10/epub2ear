@@ -356,6 +356,10 @@ flowchart TD
     C --> O["A− / A+: --text-size 12–32 px,<br/>kept in localStorage (D-039)"]
     C --> L["click ⬇ in a chapter row<br/>(stopPropagation: no chapter switch)"]
     L --> M["GET /files/chNNN.m4a?download=1<br/>→ attachment 'Book - Ch 01 - Title.m4a'"]
+    C --> P["click Download all<br/>GET /books/{id}/download (D-074)"]
+    P --> Q{"every converted chapter's<br/>audio is there?"}
+    Q -- yes --> R["'Book.zip', made while it is sent:<br/>chapters so far + cover, not compressed"]
+    Q -- no --> S["409, nothing is sent"]
 ```
 
 ## 4. Server startup and discovery

@@ -1,11 +1,13 @@
 """API v1 contract tests (D-032): one test per endpoint, the error format, and the frontend/backend split.
 IDs refer to desktop/docs/test-cases.md (API-xx). The flow tests are in tests/test_server.py.
 """
+import io
 import json
 import os
 import re
 import threading
 import time
+import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -18,6 +20,7 @@ from desktop.server import drafts as drafts_module
 from desktop.server import errors
 from desktop.server.context import AppContext
 from desktop.server.drafts import CANCELLED_MESSAGE
+from desktop.server.library import zip_stream
 from tests.helpers import (
     AUDIO,
     FOUR,
@@ -64,6 +67,7 @@ EXPECTED_ROUTES = {
     ("GET", "/api/v1/books"),
     ("GET", "/api/v1/books/{book_id}"),
     ("GET", "/api/v1/books/{book_id}/files/{name}"),
+    ("GET", "/api/v1/books/{book_id}/download"),
     ("DELETE", "/api/v1/books/{book_id}"),
 }
 
@@ -319,6 +323,64 @@ def test_api18_download_name_uses_chapter_number(api):
     (d / "book.json").write_text(json.dumps(m), encoding="utf-8")
     assert api.ctx.library.download_name(d.name, "ch003.m4a") == "Partial - Ch 004 - Four.m4a"  # padded for 120 chapters
     assert api.get(f"{V1}/books/{d.name}").json()["chapters"][0]["number"] == 4
+
+
+def _zip(api, book_id):
+    """The whole book's download: the zip's name, and its files by name."""
+    r = api.get(f"{V1}/books/{book_id}/download")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip", r.text
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert z.testzip() is None
+        assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
+        assert len(set(z.namelist())) == len(z.namelist())
+        return _attachment_name(r), {n: z.read(n) for n in z.namelist()}
+
+
+def test_api29_download_a_whole_book(api, book):
+    (book / "ch001.tmp.m4a").write_bytes(b"half-written")
+    big = os.urandom(700_000)  # more than one chunk
+    (book / "ch000.m4a").write_bytes(big)
+    assert _zip(api, book.name) == ("A Made-Up Book.zip", {
+        "A Made-Up Book - Ch 01 - One.m4a": big,
+        "A Made-Up Book - cover.jpg": b"\xff\xd8 made-up cover"})
+    (book / "cover.jpg").unlink()
+    assert list(_zip(api, book.name)[1]) == ["A Made-Up Book - Ch 01 - One.m4a"]
+
+
+def test_api30_whole_book_names(api):
+    d = write_book(api, "zh-0123abcd", "蛤蟆/故事", ["第一章", "第二章", "第三章"])
+    m = json.loads((d / "book.json").read_text(encoding="utf-8"))
+    m["chapters"] = m["chapters"][1:]  # chapter 1 isn't converted
+    (d / "book.json").write_text(json.dumps(m), encoding="utf-8")
+    name, files = _zip(api, d.name)
+    assert name == "蛤蟆 故事.zip" and list(files) == ["蛤蟆 故事 - Ch 02 - 第二章.m4a", "蛤蟆 故事 - Ch 03 - 第三章.m4a"]
+    long = write_book(api, "long-0123abcd", "T" * 300, ["One", "Two"])  # the readable names are cut to the same text
+    name, files = _zip(api, long.name)
+    assert len(name) == 200 and list(files) == ["ch000.m4a", "ch001.m4a"]
+    assert _zip(api, write_book(api, "untitled-0123abcd", "", ["One"]).name)[0] == "untitled-0123abcd.zip"
+
+
+def test_api31_whole_book_refusals(api, book):
+    def refused(book_id, status, text):
+        r = api.get(f"{V1}/books/{book_id}/download")
+        assert r.status_code == status and text in r.json()["detail"], r.text
+
+    refused("nope", 404, "No such book")
+    gap = write_book(api, "gap-0123abcd", "Gap", ["One", "Two"])
+    (gap / "ch001.m4a").unlink()
+    refused(gap.name, 409, "chapter 2 is missing")
+    refused(write_book(api, "empty-0123abcd", "Empty", []).name, 409, "no converted chapters")
+    m = json.loads((book / "book.json").read_text(encoding="utf-8"))
+    (book / "book.json").write_text(json.dumps({**m, "format": 1}), encoding="utf-8")
+    refused(book.name, 409, "old format")
+
+
+def test_api32_a_stopped_zip_lets_go_of_the_files(api, book):
+    """Windows can't delete a file that is still open."""
+    stream = zip_stream(api.ctx.library.download_files(book.name)[1])
+    assert next(stream)
+    stream.close()
+    assert api.delete(f"{V1}/books/{book.name}").status_code == 200 and not book.exists()
 
 
 # ---------------------------------------------------------------- choosing chapters (D-035)

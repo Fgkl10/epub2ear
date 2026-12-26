@@ -407,7 +407,7 @@ and one start command, and shorter commands than `python -m desktop.xxx`.
 - A new module must go into one of the packages and follow the import rule, or `test_layers` fails.
 
 ## D-034 Per-chapter download with a readable file name
-Status: Accepted · Milestone: M3
+Status: Accepted, "no zip" reversed by D-074 · Milestone: M3
 **Context:** The reader only played chapters. Saving one from the browser gave `ch000.m4a`, which says nothing once
 it is in a Downloads folder or on a phone. The user wanted a download button per chapter and names like
 "Book Title - Ch 01 - Chapter Title.m4a", with inline playback unchanged and no zip download.

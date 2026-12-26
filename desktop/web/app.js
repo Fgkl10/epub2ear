@@ -726,6 +726,10 @@ async function openBook(id) {
   book = await getJSON(`/books/${id}`);
   show('#reader'); $('#player').hidden = false;
   $('#rtitle').textContent = book.title; $('#rauthor').textContent = book.author || '';
+  const n = book.chapters.length, total = book.chapters_total;
+  $('#rdownload').hidden = !n;
+  $('#rdownload').href = `${API}/books/${book.id}/download`;
+  $('#rdownloadtext').textContent = total && n < total ? t('reader.download_some', { n, total }) : t('reader.download_all');
   $('#chapters').innerHTML = book.chapters.map((c, i) => `<div data-i="${i}">${c.number}. ${esc(c.title)} <span class="muted">${fmt(c.duration_ms)}</span>`
     + `<a class="dl" href="${API}/books/${esc(book.id)}/files/${esc(c.audio)}?download=1" download title="${esc(t('reader.download'))}" aria-label="${esc(t('reader.download_aria', { title: c.title }))}">⬇</a></div>`).join('');
   document.querySelectorAll('#chapters div').forEach(el => el.onclick = () => loadChapter(+el.dataset.i, 0, true));

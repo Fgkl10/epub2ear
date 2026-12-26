@@ -111,6 +111,7 @@ def test_auth07_a_paired_browser_gets_a_cookie_for_files(api):
     assert phone.get(url, headers={"Range": "bytes=0-9"}).content == AUDIO[:10]
     r = phone.get(url, params={"download": 1})
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert phone.get(f"{V1}/books/{d.name}/download").content.startswith(b"PK")  # the whole book (D-074)
     assert phone.get(f"{V1}/drafts/nope/std.epub").status_code == 404  # let in, then not found
     assert phone.get(f"{V1}/voices/nope/sample").status_code == 404
     assert phone.get(url, headers={"Authorization": "Bearer wrong"}).status_code == 401  # a header comes first
@@ -123,9 +124,10 @@ def test_auth08_the_cookie_works_for_nothing_else(api):
     phone.cookies.set(auth.COOKIE, token)
     write_book(api, "paired-0123abcd", "Paired", ["One"])
     refused = [("GET", p) for p in ("/info", "/books", "/books/paired-0123abcd", "/drafts", "/jobs", "/qr?address=x.y",
-                                    "/voices/samples", "/books/a/files/b/c", "/books/a/files/", "/x/books/a/files/b")]
+                                    "/voices/samples", "/books/a/files/b/c", "/books/a/files/", "/x/books/a/files/b", "/books/a/download/b",
+                                    "/books/download")]
     refused += [("DELETE", "/books/paired-0123abcd"), ("DELETE", "/books/paired-0123abcd/files/ch000.m4a"),
-                ("POST", "/session"), ("PUT", "/drafts/a/std.epub"), ("POST", "/voices/a/sample"), ("POST", "/drafts"),
+                ("POST", "/session"), ("POST", "/books/paired-0123abcd/download"), ("PUT", "/drafts/a/std.epub"), ("POST", "/voices/a/sample"), ("POST", "/drafts"),
                 ("DELETE", "/voices/samples")]
     for method, path in refused:
         assert phone.request(method, V1 + path).status_code == 401, (method, path)
