@@ -85,7 +85,7 @@ keyword, then read only that entry.
 | D-057 | The server owns the convert rules, statuses and error codes | server, web | Amends D-032 (errors), D-049 (`defaultChapters()`); android A-028; extended by D-066 (`too_large`) | here |
 | D-058 | Replacing `book.json` waits for a reader (Windows) | core, tts | Extends D-008; extended by D-059 (reads) | here |
 | D-059 | One `book.json` format, and a one-time upgrade | tts, server, core | Amends D-035, D-038, D-042 (older books); extends D-058 | here |
-| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions) | here |
+| D-060 | ruff and mypy in CI, and no private names across modules | all | Extends D-013, D-033; amended by D-062 (where CI runs them), D-064 (pinned versions), D-076 (`server` is checked too) | here |
 | D-061 | AZW3 and MOBI unpacked into a temporary EPUB | core, server, web | Extends D-005, D-019; uses D-020, D-024; android A-032 | here |
 | D-062 | CI on Windows and Ubuntu, with Python 3.10 and 3.12 | tests, CI | Amends D-013, D-060; extended by D-065 | here |
 | D-063 | One version number, from the git tags | server, web, CI | Extends D-033 (`pyproject.toml`), D-056 (`desktop/version.py`); android A-033 | here |
@@ -101,6 +101,7 @@ keyword, then read only that entry.
 | D-073 | The page's behavior is tested with Node and a small fake page, without npm packages | tests, web, CI | Related to D-013, D-062 | here |
 | D-074 | Download a whole book as a zip, made while it is sent | server, web | Amends D-034; extends D-067 | here |
 | D-075 | Browsers check for new page files on every load | server, web | Related to D-074 | here |
+| D-076 | mypy checks the server too | server, CI | Amends D-060 | here |
 
 ---
 
@@ -1286,7 +1287,7 @@ the tools keeps a new version from failing an unrelated PR.
 - Until D-064, the other packages in `requirements-ci.txt` weren't pinned, so a new version with other types could fail
   mypy.
 - LAY-06 also refuses a private attribute of another object of the same class or file. Nothing needed one.
-- `server` and `ocr` aren't type-checked.
+- `ocr` isn't type-checked. `server` wasn't either until D-076.
 
 ## D-061 AZW3 and MOBI unpacked into a temporary EPUB
 Status: Accepted · Extends D-005, D-019 · Uses D-020, D-024
@@ -1734,3 +1735,15 @@ with JSON errors in D-072 was only found in a browser.
 **Why:** An unchanged file costs one small request (304). A version in every address would need a build step or
 rewriting the page, and someone to keep it right.
 **Consequences:** Checked in Chrome by replaying the update with one browser profile (UI-M50).
+
+## D-076 mypy checks the server too
+Status: Accepted · Amends D-060
+**Context:** mypy checked only `core` and `tts`, so newer server code (`limits.py`, `power.py`, the zip stream) wasn't
+type-checked.
+**Decision:**
+- `desktop.server` is in mypy's `packages`, with the same settings as the others.
+- The `pydantic.mypy` plugin is on. Without it, mypy says that model fields declared as `Field(None, ...)` are required.
+- `types-qrcode` is pinned in `requirements-dev.txt`, instead of ignoring the missing types of `qrcode`.
+**Why:** The 24 errors were fixed with types, with no new ignores. None was a bug that a user could meet.
+**Consequences:** `ocr` is still only followed for its types. On a PC with the speech and OCR engines installed, the
+first run takes a few minutes, because mypy also reads those packages. Later runs use its cache.

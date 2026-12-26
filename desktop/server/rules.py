@@ -23,14 +23,14 @@ _STAGES = {
 
 def stage(status: str) -> DraftStage:
     """Still cleaning (or failed), ready to convert, or converting and converted (D-049)."""
-    return _STAGES[status]
+    return _STAGES[DraftStatus(status)]
 
 
 def default_chapters(count: int, converted: list[int], last: list[int] | None, status: str) -> list[int]:
     """The chapters (1-based) a conversion takes unless the user picks others: the ones not converted yet. After an
     interrupted or failed run (back in review, with a last approval), only the ones that run was doing."""
-    resume = last is not None and status == DraftStatus.REVIEW
-    return [n for n in range(1, count + 1) if n not in converted and (not resume or n in last)]
+    resume = last if status == DraftStatus.REVIEW else None
+    return [n for n in range(1, count + 1) if n not in converted and (resume is None or n in resume)]
 
 
 def can_approve(status: str) -> bool:
