@@ -17,10 +17,11 @@ from desktop import PROJECT
 from desktop.paths import DataPaths
 from desktop.server import api as api_module
 from desktop.server import drafts as drafts_module
-from desktop.server import errors
+from desktop.server import errors, library
 from desktop.server.context import AppContext
 from desktop.server.drafts import CANCELLED_MESSAGE
 from desktop.server.library import zip_stream
+from desktop.tts.manifest import write_manifest
 from tests.helpers import (
     AUDIO,
     FOUR,
@@ -264,6 +265,59 @@ def test_api12_book_list_and_manifest(api, book):
     for bad in ("nope", "UPPER", "..%2Fdrafts"):
         r = api.get(f"{V1}/books/{bad}")
         assert r.status_code == 404 and "detail" in r.json(), bad
+
+
+def _count_reads(monkeypatch) -> list[str]:
+    """The folder names of the manifests the library reads from now on."""
+    reads = []
+    real = library.read_manifest
+    monkeypatch.setattr(library, "read_manifest", lambda folder: reads.append(folder.name) or real(folder))
+    return reads
+
+
+def test_api34_unchanged_books_are_not_read_again(api, book, monkeypatch):
+    write_book(api, "second-book", "Second", ["One", "Two"])
+    reads = _count_reads(monkeypatch)
+    first = api.get(f"{V1}/books").json()
+    assert len(first) == 2 and sorted(reads) == [book.name, "second-book"]
+    assert api.get(f"{V1}/books").json() == first and len(reads) == 2
+
+
+def test_api34_what_is_not_in_the_manifest_stays_up_to_date(api, book, monkeypatch):
+    busy = set()
+    lib = library.Library(api.ctx.paths, lambda: busy)
+    [before] = lib.books()
+    reads = _count_reads(monkeypatch)
+    busy.add(book.name)
+    (book / "ch001.m4a").write_bytes(AUDIO)  # the next chapter, before book.json is written again
+    assert lib.books() == [{**before, "converting": True, "size_bytes": before["size_bytes"] + len(AUDIO)}]
+    busy.clear()
+    (book / "ch001.m4a").unlink()
+    assert lib.books() == [before] and reads == []
+
+
+def test_api34_a_changed_book_shows_up(api, book, monkeypatch):
+    write_book(api, "second-book", "Second", ["One"])
+    assert len(api.get(f"{V1}/books").json()) == 2
+    reads = _count_reads(monkeypatch)
+
+    def titles():
+        return {b["id"]: b["title"] for b in api.get(f"{V1}/books").json()}
+
+    m = json.loads((book / "book.json").read_text(encoding="utf-8"))
+    write_manifest(book, {**m, "title": "A Renamed Book"})
+    assert titles() == {book.name: "A Renamed Book", "second-book": "Second"} and reads == [book.name]
+    st = (book / "book.json").stat()  # another size with the same time, as a copy or a sync tool can leave it
+    write_manifest(book, {**m, "title": "Short"})
+    os.utime(book / "book.json", ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert titles()[book.name] == "Short"
+    (book / "book.json").write_text("{damaged", encoding="utf-8")
+    assert titles() == {"second-book": "Second"}
+    write_manifest(book, m)  # repaired
+    assert titles()[book.name] == "A Made-Up Book"
+    assert api.delete(f"{V1}/books/{book.name}").status_code == 200
+    assert titles() == {"second-book": "Second"}
+    assert "second-book" not in reads
 
 
 def test_api13_file_download_with_range(api, book):

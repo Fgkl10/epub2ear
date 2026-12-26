@@ -102,6 +102,7 @@ keyword, then read only that entry.
 | D-074 | Download a whole book as a zip, made while it is sent | server, web | Amends D-034; extends D-067 | here |
 | D-075 | Browsers check for new page files on every load | server, web | Related to D-074 | here |
 | D-076 | mypy checks the server too | server, CI | Amends D-060 | here |
+| D-077 | The library list reads a `book.json` again only when it changed | server | Related to D-058, D-072 | here |
 
 ---
 
@@ -1747,3 +1748,18 @@ type-checked.
 **Why:** The 24 errors were fixed with types, with no new ignores. None was a bug that a user could meet.
 **Consequences:** `ocr` is still only followed for its types. On a PC with the speech and OCR engines installed, the
 first run takes a few minutes, because mypy also reads those packages. Later runs use its cache.
+
+## D-077 The library list reads a `book.json` again only when it changed
+Status: Accepted · Related to D-058, D-072
+**Context:** `GET /books` read every book's whole `book.json`, with the timestamps of every sentence, to send a few
+fields of each. That got slower with every book.
+**Decision:**
+- `Library.books()` keeps the fields it needs from each `book.json` in memory. It reads a file again when its
+  modification time or its size is different.
+- Both are looked up before the file is read, so a file that is replaced meanwhile is read again on the next request.
+- `converting` and `size_bytes` are worked out on every request, because they change without `book.json`.
+- A file that can't be used (damaged, an old format) isn't remembered. A deleted book is dropped with the next list.
+**Why:** `write_manifest()` replaces the file, so its modification time changes with every write. A summary file next
+to each `book.json` would be a second copy to keep right, and would only save the first request after a start.
+**Consequences:** The first list after a start still reads every book. An edit by hand that keeps both the time and the
+size of the file isn't noticed until the server starts again.
