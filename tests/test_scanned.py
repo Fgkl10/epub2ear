@@ -11,9 +11,10 @@ from desktop.core.normalize import normalize
 from desktop.core.parse import load_book
 from desktop.ocr import engine as ocr
 from desktop.ocr import scanned, words
-from desktop.ocr.scanned import paragraphs, rebuild, strip_margins, title_case
+from desktop.ocr.clean import main
+from desktop.ocr.scanned import paragraphs, read_scan, rebuild, strip_margins, title_case
 from desktop.ocr.words import Lexicon
-from tests.helpers import HU
+from tests.helpers import HU, upload_draft, wait_draft
 from tests.scan_factory import STEP, body, line, quiz_book, scanned_pdf, spread_image
 
 
@@ -166,7 +167,7 @@ def _fake_engine(pages):
 
 def test_scan10_normalize_scanned_pdf(tmp_path, monkeypatch):
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(quiz_book()))
-    out, report = normalize(scanned_pdf(tmp_path / "game.pdf"))
+    out, report = normalize(scanned_pdf(tmp_path / "game.pdf"), read_scan=read_scan)
     book = load_book(out)
     assert book.normalized and book.title == "The Word Game" and book.cover
     assert [c.title for c in book.chapters] == ["A Morning Walk", "The Lost Key"]
@@ -179,7 +180,7 @@ def test_scan10_missed_big_letter_listed_first_in_report(tmp_path, monkeypatch):
     pages = quiz_book()
     pages[5][2] = line("ou come home late and the key is gone. Which thought comes", 0.29, 0.16)  # 'Y' not read
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
-    _, report = normalize(scanned_pdf(tmp_path / "game.pdf"))
+    _, report = normalize(scanned_pdf(tmp_path / "game.pdf"), read_scan=read_scan)
     assert report.checks == ["The Lost Key: first word of the text (big first letter not read?): "
                              "'ou come home late and the key is gone. W'"]
     rendered = report.render()
@@ -191,7 +192,7 @@ def test_scan11_language_checked_on_ocr_text(tmp_path, monkeypatch):
     pages = [[line("ELSO FEJEZET", 0.16, 0.3)] + hu[0]] + hu[1:]
     monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(pages))
     with pytest.raises(ValueError, match="doesn't look like English") as refused:
-        normalize(scanned_pdf(tmp_path / "hu.pdf"))
+        normalize(scanned_pdf(tmp_path / "hu.pdf"), read_scan=read_scan)
     # read with English OCR, a refused scan points at the Chinese OCR language (a Chinese scan reads as noise)
     assert "choose Chinese as the OCR language" in str(refused.value)
 
@@ -222,7 +223,7 @@ EN_TEXT = ("The river ran quietly past the old mill while the morning light grew
 def test_scan15_ocr_always_reads_a_text_pdf_with_ocr(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(ocr, "make_engine", lambda lang: calls.append(lang) or _fake_engine(quiz_book()))
-    _, report = normalize(_text_pdf(tmp_path / "text.pdf"), ocr="always")
+    _, report = normalize(_text_pdf(tmp_path / "text.pdf"), read_scan=read_scan, ocr="always")
     assert calls == ["en"] and "scanned PDF read with OCR" in report.method and "OCR forced on" in report.method
     assert report.chapters[0][0] == "A Morning Walk"  # the chapters come from the OCR text, not the text layer
 
@@ -245,11 +246,33 @@ def test_scan15_ocr_never_uses_the_text_layer(tmp_path, monkeypatch):
         normalize(txt, ocr_lang="ja")
 
 
+def test_scan24_a_pdf_needs_a_scan_reader(tmp_path):
+    pdf = _text_pdf(tmp_path / "text.pdf")
+    for mode in ("auto", "always"):
+        with pytest.raises(ValueError, match="read_scan"):  # not silently read without OCR
+            normalize(pdf, ocr=mode)
+    assert not (tmp_path / "text.std.epub").exists()
+    _, report = normalize(pdf, read_scan=read_scan)  # not a scan: its own text, and no OCR engine
+    assert "OCR" not in report.method and report.chapters
+
+
+def test_scan25_the_command_and_the_server_read_scans(api, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ocr, "make_engine", lambda lang: _fake_engine(quiz_book()))
+    pdf = scanned_pdf(tmp_path / "game.pdf")
+    main([str(pdf)])
+    assert "scanned PDF read with OCR" in capsys.readouterr().out
+    titles = [c.title for c in load_book(tmp_path / "game.std.epub").chapters]
+    assert titles == ["A Morning Walk", "The Lost Key"]
+    d = wait_draft(api, upload_draft(api, "game.pdf", pdf.read_bytes()), "review", "error")
+    assert d["status"] == "review" and "scanned PDF read with OCR" in d["report"]["method"]
+    assert [title for title, _ in d["report"]["chapters"]] == titles
+
+
 def test_scan12_missing_ocr_package_explains_install(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "doctr", None)
     monkeypatch.setitem(sys.modules, "doctr.models", None)
     with pytest.raises(ValueError, match="requirements-ocr.txt"):
-        normalize(scanned_pdf(tmp_path / "scan.pdf"))
+        normalize(scanned_pdf(tmp_path / "scan.pdf"), read_scan=read_scan)
 
 
 # ---------------------------------------------------------------- OCR word fixes (D-023)

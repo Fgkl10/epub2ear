@@ -58,7 +58,7 @@ keyword, then read only that entry.
 | D-030 | OCR mode, Clean and Convert pages | ocr, server, web | Extends D-021, D-029; extended by D-054 | [archive](decisions-archive.md) |
 | D-031 | One TTS model for both voice languages; voice samples | tts, server | Amended by D-043, D-044 | here |
 | D-032 | Backend, JSON API v1 and web page as layers | server, web | Changes routes of D-029 to D-031; routes in [api.md](api.md) | here |
-| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names), D-063 (the package's version) | [archive](decisions-archive.md) |
+| D-033 | Subpackages and one-way imports | all | Amended by D-056 (`desktop/paths.py`); extended by D-060 (private names), D-063 (the package's version); amended by D-079 (`core` and OCR) | [archive](decisions-archive.md) |
 | D-034 | Per-chapter download with a readable name | server, web | Amended by D-074 (a zip of the whole book) | [archive](decisions-archive.md) |
 | D-035 | Choose chapters; add them to one library entry | tts, server, web | Amends D-017; older books amended by D-059 | here |
 | D-036 | Safe to stop with Ctrl+C | tts, server | | [archive](decisions-archive.md) |
@@ -104,6 +104,7 @@ keyword, then read only that entry.
 | D-076 | mypy checks the server too | server, CI | Amends D-060 | here |
 | D-077 | The library list reads a `book.json` again only when it changed | server | Related to D-058, D-072 | here |
 | D-078 | The server picks the voice for a language | server, web | Extends D-057; amends D-043; android A-037 | here |
+| D-079 | `core` is given the function that reads scanned PDFs | core, ocr, server | Amends D-033 | here |
 
 ---
 
@@ -1786,3 +1787,20 @@ it means the server has nothing to store for each device.
 - API v1 only gained a route. `start_voice` and `default_voice` stay, so older apps work as before.
 - A newer app needs a server with the route (android A-037).
 - Which voice a conversion uses is still checked when it is approved (`voice_for()`, D-043).
+
+## D-079 `core` is given the function that reads scanned PDFs
+Status: Accepted · Amends D-033
+**Context:** `core` must not depend on the other packages, but `normalize()` imported `desktop.ocr` inside the function
+to read PDFs. `test_layers.py` needed an exception for it, and `ocr` imports `core`, so the two depended on each other.
+**Decision:**
+- `normalize()` takes `read_scan`, a function that reads a PDF with OCR, or returns nothing when the mode is `auto` and
+  the PDF isn't a scan. `desktop.ocr.scanned.read_scan` is the one in use, and `Drafts` passes it.
+- A PDF without it is refused, unless the OCR mode is `never`. Otherwise a scan would be read without OCR and nobody
+  would know why its text is missing.
+- The command `epub2ear-normalize` reads scans too, so its `main()` moved from `core/normalize.py` to `ocr/clean.py`. Its
+  name and options are the same.
+**Why:** The dependencies now go one way with no exception. `normalize()` can be tested without OCR.
+**Consequences:** The installed command holds the module's name, so an existing install must run `install.ps1` or
+`pip install -e .` again after updating. Until then `epub2ear-normalize` stops with "cannot import name 'main'". The
+README's update steps already include `install.ps1`, and the guide's list of problems has the error. The server isn't
+affected.

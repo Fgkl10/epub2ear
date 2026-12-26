@@ -1,9 +1,7 @@
 """Clean any supported ebook into a standard EPUB: one XHTML file per chapter (decisions D-019, D-020).
 
-Usage:
-    epub2ear-normalize path/to/book.epub [--out path/to/book.std.epub] [--ignore-language] [--ocr auto|always|never]
-
-Writes <name>.std.epub plus <name>.std.report.txt next to the source. Open the .std.epub in any
+normalize() writes <name>.std.epub plus <name>.std.report.txt next to the source. The command epub2ear-normalize is in
+desktop/ocr/clean.py, because it can also read scanned PDFs (D-079). Open the .std.epub in any
 reader to check the chapters, fix it (e.g. in Sigil) if needed, then convert it:
     epub2ear-convert path/to/book.std.epub
 
@@ -14,14 +12,14 @@ drops front matter, contents pages, bibliography and index, and reports everythi
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import html
 import posixpath
 import re
-import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from .language import LANGUAGE_NAMES, check_language, detect_language
 from .parse import (
@@ -490,13 +488,29 @@ OCR_MODES = ("auto", "always", "never")
 OCR_LANGS = ("en", "zh")  # the language a scan is read in; the user picks it (D-054)
 
 
+class Scan(Protocol):
+    """What the report takes from a PDF that was read with OCR."""
+    removed: list[tuple[str, str]]
+    unconfirmed: list[str]
+    notes: list[str]
+    checks: list[str]
+    method: str
+
+
+# Reads a PDF with OCR: (path, "auto" or "always", OCR language, progress) -> the book, or None when it is "auto" and
+# the PDF isn't a scan. desktop.ocr.scanned.read_scan is one; core doesn't know about OCR (D-079).
+ScanReader = Callable[[Path, str, str, Callable[[int, int], None] | None], tuple[Book, Scan] | None]
+
+
 def normalize(source: str | Path, out: str | Path | None = None, ignore_language: bool = False,
-              progress=None, ocr: str = "auto", ocr_lang: str = "en") -> tuple[Path, Report]:
+              progress=None, ocr: str = "auto", ocr_lang: str = "en",
+              read_scan: ScanReader | None = None) -> tuple[Path, Report]:
     """Write a standard EPUB for source. Returns (path written, report). Raises ValueError.
     progress(done_pages, total_pages) is called while a scanned PDF is read with OCR.
     ocr (PDF only, D-030): "auto" reads a PDF with OCR when it is a scan, "always" reads every PDF with OCR
     (a garbled text layer, a partly scanned book), "never" uses only the PDF's own text layer.
-    ocr_lang (D-054): "en" reads a scan with docTR, "zh" with the Chinese OCR engine."""
+    ocr_lang (D-054): "en" reads a scan with docTR, "zh" with the Chinese OCR engine.
+    read_scan reads a PDF with OCR. A PDF needs it, unless ocr is "never"."""
     if ocr not in OCR_MODES:
         raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}")
     if ocr_lang not in OCR_LANGS:
@@ -505,24 +519,26 @@ def normalize(source: str | Path, out: str | Path | None = None, ignore_language
     if source.suffix.lower() in KINDLE_TYPES:
         from .kindle import as_epub  # only for a Kindle file: it needs the mobi package
         with as_epub(source) as unpacked:
-            return _normalize(source, out, ignore_language, progress, ocr, ocr_lang, unpacked)
-    return _normalize(source, out, ignore_language, progress, ocr, ocr_lang)
+            return _normalize(source, out, ignore_language, progress, ocr, ocr_lang, read_scan, unpacked)
+    return _normalize(source, out, ignore_language, progress, ocr, ocr_lang, read_scan)
 
 
 def _normalize(source: Path, out: str | Path | None, ignore_language: bool, progress, ocr: str, ocr_lang: str,
-               unpacked: Path | None = None) -> tuple[Path, Report]:
+               read_scan: ScanReader | None, unpacked: Path | None = None) -> tuple[Path, Report]:
     """unpacked: the temporary EPUB of a Kindle book (D-061). Only its text comes from there; names and the hash
     come from the original file."""
     out_arg = out
     out = Path(out) if out else source.with_name(source.name.rsplit(".", 1)[0].removesuffix(".std") + ".std.epub")
     report = Report(str(source))
     pdf = source.suffix.lower() == ".pdf"
-    if pdf:  # OCR lives in desktop.ocr; core imports it only for a PDF, so core depends on nothing else (D-033)
-        from ..ocr.engine import is_scanned
-        from ..ocr.scanned import load_scanned_pdf
-    scanned = pdf and (ocr == "always" or (ocr == "auto" and is_scanned(source)))
-    if scanned:  # before load_book: an image-only scan has no text layer to load (D-021)
-        book, scan = load_scanned_pdf(source, progress, ocr_lang)
+    scanned = None
+    if pdf and ocr != "never":  # before load_book: an image-only scan has no text layer to load (D-021)
+        if read_scan is None:
+            raise ValueError("This PDF may be a scan, and normalize() was given nothing to read one with: "
+                             "pass read_scan, or ocr=\"never\" for the PDF's own text")
+        scanned = read_scan(source, ocr, ocr_lang, progress)
+    if scanned:
+        book, scan = scanned
         report.removed += scan.removed
         report.unconfirmed += scan.unconfirmed
         report.notes += scan.notes
@@ -587,34 +603,3 @@ def _normalize(source: Path, out: str | Path | None, ignore_language: bool, prog
     write_std_epub(book, out, source_hash)
     out.with_name(out.name.removesuffix(".epub") + ".report.txt").write_text(report.render(), encoding="utf-8")
     return out, report
-
-
-def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="Clean an ebook into a standard EPUB for review before converting.")
-    ap.add_argument("source")
-    ap.add_argument("--out", help="output path (default: <name>.std.epub next to the source)")
-    ap.add_argument("--ignore-language", action="store_true", help="skip the English check")
-    ap.add_argument("--ocr", choices=OCR_MODES, default="auto",
-                    help="PDF only: auto = OCR scanned PDFs (default), always = OCR every page, never = text layer only")
-    ap.add_argument("--ocr-lang", choices=OCR_LANGS, default="en",
-                    help="language of a scanned book: en = English (docTR, default), zh = Chinese")
-    args = ap.parse_args(argv)
-
-    def progress(done: int, total: int) -> None:
-        sys.stderr.write(f"\rReading scanned pages with OCR: {done}/{total}")
-        if done == total:
-            sys.stderr.write("\n")
-
-    try:
-        out, report = normalize(args.source, args.out, args.ignore_language, progress, args.ocr, args.ocr_lang)
-    except ValueError as e:
-        sys.exit(f"error: {e}")
-    print(report.render())
-    if out == Path(args.source):
-        print(f"{out} is already cleaned; nothing written. Convert it with: epub2ear-convert \"{out}\"")
-        return
-    print(f"Wrote {out}\nCheck it in an ebook reader, then: epub2ear-convert \"{out}\"")
-
-
-if __name__ == "__main__":
-    main()

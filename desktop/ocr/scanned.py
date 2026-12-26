@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from ..core.parse import Book, Chapter, meta_text
-from .engine import Line, Page
+from .engine import Line, Page, is_scanned
 from .words import Lexicon, load_lexicon
 
 TOP, BOTTOM = 0.12, 0.90  # running headers / page numbers live above TOP or below BOTTOM
@@ -465,3 +465,11 @@ def load_scanned_pdf(path: Path, progress=None, lang: str = "en") -> tuple[Book,
     if cover:
         book.cover, book.cover_ext = cover, ".png"
     return book, result
+
+
+def read_scan(path: Path, ocr: str, lang: str, progress=None) -> tuple[Book, ScanResult] | None:
+    """What core's normalize() is given to read PDFs with (D-079). ocr "always" reads every PDF, "auto" only a scan:
+    None for any other PDF."""
+    if ocr != "always" and not is_scanned(path):
+        return None
+    return load_scanned_pdf(path, progress, lang)

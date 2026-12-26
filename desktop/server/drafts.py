@@ -20,6 +20,7 @@ from typing import BinaryIO
 from ..core.language import detect_language
 from ..core.normalize import OCR_LANGS, OCR_MODES, normalize, write_std_epub
 from ..core.parse import KINDLE_TYPES, Book, load_book
+from ..ocr.scanned import read_scan
 from ..paths import DataPaths
 from ..tts.build import chapter_text_sha1, make_book_id, select_chapters
 from .errors import Conflict, Invalid, NotCleaned, NotFound
@@ -380,7 +381,8 @@ class Drafts:
         try:
             self.update(draft_id, message="Cleaning the book")
             _std, report = normalize(d / draft["source"], d / STD, progress=progress,
-                                     ocr=draft.get("ocr", "auto"), ocr_lang=draft.get("ocr_lang", "en"))
+                                     ocr=draft.get("ocr", "auto"), ocr_lang=draft.get("ocr_lang", "en"),
+                                     read_scan=read_scan)
             self.set_report(draft_id, asdict(report))
             self.update(draft_id, status=DraftStatus.REVIEW, message="Ready for review")
             if draft["auto"]:

@@ -231,6 +231,7 @@ For connection, playback and speed problems, see the README's [Troubleshooting](
 | A book is refused as "not English or Chinese" | Only English and Chinese voices exist. If the book really is in one of them, use `--ignore-language` on the command line |
 | "The upload is too large" | Start the server with a higher limit, e.g. `--max-upload-mb 2048` |
 | An AZW3 or MOBI book is refused | Books protected by DRM, KFX books and Print Replica books aren't supported |
+| `epub2ear-normalize` stops with "cannot import name 'main'" after an update | Run `install.ps1` again (or `.venv\Scripts\pip install -e .`) |
 | "No module named 'mobi'" after an update | Stop the server and run `install.ps1` again (or `.venv\Scripts\pip install -r requirements.txt`) |
 | A scanned PDF has no text | Install `requirements-ocr.txt` and choose OCR **Always** |
 | A scanned Chinese book is refused or garbled | Choose **Chinese** as the scan language, and install the Chinese OCR (⚙ Settings ▸ Chinese OCR ▸ Download) |

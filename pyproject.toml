@@ -25,11 +25,11 @@ dependencies = []
 
 [project.scripts]
 epub2ear-server = "desktop.server.app:main"
-epub2ear-normalize = "desktop.core.normalize:main"
+epub2ear-normalize = "desktop.ocr.clean:main"
 epub2ear-convert = "desktop.tts.build:main"
 # The names before the rename (D-053), kept so old habits and scripts keep working
 ebook-server = "desktop.server.app:main"
-ebook-normalize = "desktop.core.normalize:main"
+ebook-normalize = "desktop.ocr.clean:main"
 ebook-convert = "desktop.tts.build:main"
 
 [tool.setuptools]
@@ -86,7 +86,7 @@ check_untyped_defs = true
 plugins = ["pydantic.mypy"]  # so that a field with a default can be left out
 
 [[tool.mypy.overrides]]
-module = "desktop.ocr.*"  # core and server import it, but it isn't checked itself
+module = "desktop.ocr.*"  # server imports it, but it isn't checked itself
 follow_imports = "silent"
 
 [[tool.mypy.overrides]]

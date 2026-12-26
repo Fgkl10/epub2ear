@@ -15,8 +15,6 @@ PACKAGES = ("core", "ocr", "tts", "server")
 # What each package may import from the others (besides itself and the `desktop` root: __init__.py, paths.py and
 # version.py, which import no package, see LAY-02).
 ALLOWED = {"core": set(), "ocr": {"core"}, "tts": {"core"}, "server": {"core", "ocr", "tts"}}
-# The one deliberate exception: normalize() imports OCR inside the function, only for a PDF.
-LAZY_ALLOWED = {("core/normalize.py", "ocr")}
 NO_WEB = ("fastapi", "starlette", "uvicorn", "pydantic", "zeroconf", "qrcode")
 NO_GPU_TOP_LEVEL = ("torch", "kokoro", "doctr", "misaki")
 
@@ -57,13 +55,11 @@ def test_lay01_dependencies_go_one_way():
     for package in PACKAGES:
         for f in _files(package):
             rel = f.relative_to(DESKTOP).as_posix()
-            for module, at_top in _imports(f):
+            for module, _ in _imports(f):
                 target = _package_of(module)
                 if target is None or target == package:
                     continue
                 if target in ALLOWED[package]:
-                    continue
-                if not at_top and (rel, target) in LAZY_ALLOWED:
                     continue
                 problems.append(f"{rel} imports {module}")
     assert problems == []

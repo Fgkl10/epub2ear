@@ -1,6 +1,6 @@
 # Desktop component: workflows
 
-## 0. Clean a book, review it, then convert (`epub2ear-normalize` = `desktop/core/normalize.py`, D-019/D-020)
+## 0. Clean a book, review it, then convert (`epub2ear-normalize`: `desktop/core/normalize.py`, D-019/D-020)
 
 The CLI only converts cleaned files (`.std.epub`). The web UI cleans too and stops for review (section 2, D-029).
 EPUBs are cut at confirmed headings, AZW3 and MOBI are first unpacked into an EPUB (0a), scanned PDFs are rebuilt from OCR (0b), and text PDFs and TXT are repackaged.
@@ -70,8 +70,8 @@ flowchart TD
 
 ## 0b. Scanned PDF: OCR and rebuild (`desktop/ocr/engine.py`, `desktop/ocr/scanned.py`, D-021/D-022)
 
-`normalize()` (core) imports these only when a PDF is read with OCR (D-033), so cleaning EPUB and TXT never loads
-the OCR package. The upload's OCR language (`ocr_lang`, D-054) picks the engine and the rebuild: English (below) or
+The server and `epub2ear-normalize` give `normalize()` (core) the function `read_scan()`, which it calls for a PDF unless
+the mode is `never` (D-079). The OCR engines are only imported when a page is read. The upload's OCR language (`ocr_lang`, D-054) picks the engine and the rebuild: English (below) or
 Chinese (section 0c).
 
 ```mermaid
